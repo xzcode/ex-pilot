@@ -3,7 +3,7 @@
 Execvori EX's Tauri 2 shell displays the same Vue console as the local Web interface. A desktop
 package includes the Web-enabled server JAR and a Java 21 runtime built for that platform.
 End users do not need Node, Rust, Maven or a separately installed JVM. Linux needs WebKitGTK
-4.1; Windows uses WebView2. Current packages are unsigned development candidates, not a signed
+4.1; Windows requires Windows 10 1903 or later and uses WebView2. Current packages are unsigned development candidates, not a signed
 or notarized public release. Signing, upgrades and broader distribution remain productization work.
 
 ## Local ownership and security
@@ -25,6 +25,13 @@ startup failure with Windows verbatim paths. Special device/UNC paths and canoni
 long to convert safely fail with an explicit unsupported-path message before Java starts;
 use a shorter local installation and application-data directory with ordinary Windows names.
 Spaces and Unicode remain intact in the executable, JAR and database arguments.
+The staged Windows Java launcher also receives an application manifest setting for the UTF-8
+process code page. Its original execution level, UI access, compatibility and other manifest
+settings are preserved and verified. The package carries the original/updated manifests,
+source/result hashes and a modification notice. Changing executable resources invalidates any
+existing signature; this modified development runtime is not claimed to retain vendor-signature
+validity. The minimum Windows version is a documented compatibility requirement, not an
+installer-enforced operating-system gate.
 
 The desktop uses a persistent database in Tauri's per-user application data directory for
 `io.execvori.desktop`, separate from the standalone server's default `~/.execvori/execvori.db`.
@@ -51,6 +58,10 @@ Build on each target OS with its supported full JDK 21, Node 24 and Rust 1.100.1
 prerequisites are listed in the [official Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
 On Linux the required development packages include `libwebkit2gtk-4.1-dev`, `libxdo-dev`,
 `libssl-dev` and `librsvg2-dev`; a C/C++ toolchain and `pkg-config` are also required.
+Windows builds also require the Windows SDK `mt.exe` manifest tool (normally included with
+the C++ desktop build tools). The preparation step fails if the tool or manifest verification
+is unavailable. The [Microsoft UTF-8 process-code-page documentation](https://learn.microsoft.com/en-us/windows/apps/design/globalizing/use-utf8-code-page)
+describes the per-executable setting and Windows 10 1903 compatibility boundary.
 The official [Tauri resources guide](https://v2.tauri.app/develop/resources/) explains the bundle
 resource mapping used by this package. Icon formats are generated from the pinned EX Brand
 V1.0 asset, without redesigning it.
@@ -85,6 +96,9 @@ component. It stages a `jlink` runtime, the server, Apache license/notices, pinn
 published Rust dependency license files and an inventory of bundled files with SHA-256 values.
 Java's own runtime license files remain in the `runtime/legal` directory. The build never copies
 provider homes, credentials, project files, task histories or local configuration into the package.
+On Windows, `runtime-notices/windows-java-launcher` records the launcher manifest adjustment
+before the final inventory hashes are generated. Only the staged copy is modified; the build
+host's installed JDK remains the source of the runtime.
 The generated `resources` directory is ignored by Git and rebuilt for each platform.
 
 For development, prepare resources before `npm run dev` in `apps/desktop`. Rebuild the Web

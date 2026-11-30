@@ -238,7 +238,7 @@ fn bundle_smoke(resources: &std::path::Path) -> Result<(), String> {
         .map_err(|e| e.to_string())?
         .as_nanos();
     let data = std::env::temp_dir().join(format!(
-        "execvori-desktop-package-{}-{stamp}",
+        "execvori desktop 数据-{}-{stamp}",
         std::process::id()
     ));
     // Atomically claim a new disposable directory; never follow an existing test path.

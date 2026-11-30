@@ -125,3 +125,39 @@ Two Windows regression groups cover spaces/Unicode and rejection of unsafe speci
 paths. The next installed-native gate uses an installation directory containing spaces and
 Chinese characters and still requires normal startup, HTTP access, shutdown and same-origin
 restart. This source fix is not claimed accepted on Windows until that real gate passes.
+
+## Windows Unicode launch diagnosis
+
+At commit `31f84b53d7a80e892a84b3bdacc830a223feb384`,
+[run 46476231170](https://github.com/xzcode/execvori-ex/actions/runs/46476231170) passed Linux and
+macOS native acceptance. Windows job `142051036307` passed all **5 Rust tests** and installed
+the NSIS candidate into a directory containing spaces and Chinese characters. Native startup
+then exposed a separate Java 21 launcher conversion issue: even an ordinary path became
+`execvori installed ??` in the JVM's `Unable to access jarfile` error.
+
+A short, isolated [Windows investigation job 142062032253](https://github.com/xzcode/execvori-ex/actions/runs/46479322896/job/142062032253)
+at commit `9795fb1c7e9dbe90f1410babca0e3cf06cc01d22` copied that exact owned package's runtime
+and server into disposable Unicode directories and observed:
+
+| Variant | Observed result |
+| --- | --- |
+| Original launcher, absolute Unicode JAR path | No readiness, exit 1; path characters became `?` |
+| Original launcher, relative ASCII JAR name | No readiness, exit 2; launcher could not locate `java.dll` in its Unicode runtime path |
+| Only the copied `java.exe` manifest changed to `activeCodePage=UTF-8` | **Readiness, normal exit 0, and the exact Unicode database file all verified; stderr empty** |
+
+The third variant also retained the original manifest settings after extraction and re-reading
+the actual modified executable resource. Its source Java executable SHA-256 was
+`780196e053dbbcedd94682aa755d6af037a8fe844ae7e687f4ec10c109cbbcd0`; the experimental modified
+copy was `869d1e3fd5e1c2440035b24041578eef2df705419b027eb1590219d57a00500d`.
+The experiment changed no production resources or system locale and made no model call.
+
+Preparation now applies this verified manifest operation only to the staged Windows launcher,
+records original/result executable and manifest hashes plus a signature notice, and includes
+that provenance in the final package inventory. Changing resources invalidates any existing
+signature; no claim is made that the modified runtime retains a valid vendor signature.
+The original execution level and all other manifest settings are checked before and after
+the operation. The temporary workflow dependency on a historical artifact has been removed.
+
+The production installed-native gate must still pass with both installation and disposable
+database directories containing spaces and Unicode. A successful diagnostic variant alone is
+not recorded as final native acceptance.

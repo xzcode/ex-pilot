@@ -12,6 +12,8 @@ import sys
 import tempfile
 import zipfile
 
+from windows_jvm_manifest import enable_utf8_manifest
+
 ROOT = Path(__file__).resolve().parents[1]
 TAURI = ROOT / "apps/desktop/src-tauri"
 VERSION = "0.3.0-SNAPSHOT"
@@ -46,10 +48,16 @@ def main():
         run([str(jlink), "--add-modules", "java.se,jdk.unsupported,jdk.crypto.ec,jdk.zipfs,jdk.charsets",
              "--strip-debug", "--no-header-files", "--no-man-pages", "--compress=zip-6",
              "--output", str(stage / "runtime")])
+        if os.name == "nt":
+            enable_utf8_manifest(stage / "runtime/bin/java.exe", stage / "runtime-notices/windows-java-launcher")
         (stage / "server").mkdir()
         shutil.copy2(jar, stage / "server/execvori-server.jar")
         shutil.copy2(ROOT / "LICENSE", stage / "LICENSE")
         shutil.copy2(ROOT / "NOTICE", stage / "NOTICE")
+        if os.name == "nt":
+            with (stage / "NOTICE").open("a", encoding="utf-8") as notice:
+                notice.write("\nThe bundled Windows Java launcher's manifest is modified for Unicode paths.\n"
+                             "See runtime-notices/windows-java-launcher for source/result hashes and signature notice.\n")
         shutil.copytree(ROOT / "assets/ex-brand", stage / "brand")
         notices = stage / "third-party"
         notices.mkdir()
