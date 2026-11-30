@@ -18,17 +18,22 @@ def verbatim(path):
     return "\\\\?\\UNC\\" + text[2:] if text.startswith("\\\\") else "\\\\?\\" + text
 
 
-def probe(resources, extended):
+def probe(resources, extended, *, relative_jar=False, unicode_data=False):
     java = resources / ("runtime/bin/java.exe" if os.name == "nt" else "runtime/bin/java")
     jar = resources / "server/execvori-server.jar"
     path_arg = verbatim if extended else lambda path: str(path.resolve())
     output = {"pathForm": "verbatim" if extended else "normal"}
     with tempfile.TemporaryDirectory(prefix="execvori-native-diagnostic-") as temporary:
-        argv = [path_arg(java), "-jar", path_arg(jar), "--server.address=127.0.0.1", "--server.port=0",
-                "--execvori.desktop.enabled=true", f"--execvori.database.path={Path(temporary) / 'execvori.db'}",
+        data = Path(temporary) / "database 中文" if unicode_data else Path(temporary)
+        data.mkdir(exist_ok=True)
+        database = data / "execvori.db"
+        argv = [path_arg(java), "-jar", jar.name if relative_jar else path_arg(jar),
+                "--server.address=127.0.0.1", "--server.port=0",
+                "--execvori.desktop.enabled=true", f"--execvori.database.path={database}",
                 "--spring.main.banner-mode=off", "--logging.level.root=ERROR"]
         output["argv"] = argv
-        process = subprocess.Popen(argv, cwd=temporary, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        process = subprocess.Popen(argv, cwd=jar.parent if relative_jar else data,
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, creationflags=0x08000000 if os.name == "nt" else 0)
         ready = queue.Queue()
         streams = {"stdout": bytearray(), "stderr": bytearray()}
@@ -62,6 +67,7 @@ def probe(resources, extended):
             output["forcedDiagnosticCleanup"] = True
         for reader in readers:
             reader.join(timeout=5)
+        output["databaseExists"] = database.is_file()
         output.update({name: bytes(value).decode("utf-8", errors="replace") for name, value in streams.items()})
     return output
 
