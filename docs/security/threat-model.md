@@ -1,43 +1,48 @@
-# M0 threat model
+# Local execution threat model: M1
 
-## Supported deployment and assets
+## Supported deployment and stored assets
 
-M0 is a developer-run local process providing system information and a deterministic in-memory demo. The CLI invokes the same control facade directly. There is no model credential store, shell execution, workspace file access, persistence, remote worker or authenticated user account.
+M1 is a single-user local service with one owning server process for each SQLite database. CLI persistent commands connect over loopback HTTP. Stub scenarios exercise scheduling, approval and cancellation without a model, shell or project-file access.
 
-The assets in scope are process availability, integrity of demonstration state/events and the host's network exposure. Future project content and credentials are not handled by this milestone, so M0 protections must not be presented as sufficient for a production agent.
+The persistent assets now include project names, local workspace paths, prompts, sessions, run state, approval decisions and event history. **SQLite contents are plaintext.** The application does not provide a credential store or database encryption. Local OS account and filesystem permissions remain the boundary for stored data.
 
-## Trust boundaries and controls
+## Controls and their limits
 
-| Boundary or risk | M0 control | Remaining limitation |
+| Boundary or risk | Implemented control | Remaining limit |
 | --- | --- | --- |
-| Network clients reaching an unauthenticated API | Default loopback bind; startup rejects a non-loopback address | Other local processes can call the API; a proxy or tunnel can expose it |
-| A second management listener bypassing the bind policy | Explicit `management.server.port` is rejected | This is a configuration guard, not a host firewall |
-| Browser-origin state-changing requests | Reject unsafe methods carrying `Origin`; require JSON for the demo; no CORS allowlist | Origin checks are not identity checks and local clients can omit headers |
-| Large HTTP requests consuming memory | Default 64 KiB body buffer and 16,384 UTF-16-code-unit prompt limit | No comprehensive rate limiting or hostile multi-user service protection |
-| Invalid execution state | Immutable values, checked transitions and immutable terminal states | No durable transactions, crash reconciliation or cross-process locking |
-| Unexpected adapter behavior | Capabilities are explicit; unsupported operations fail | Only the stub is implemented; third-party protocols are unvalidated |
-| Resource lifecycle | Cooperative runtime cancellation and session close contract | Cooperative cancellation is not OS process termination or isolation |
-| Input disclosure in the demo | Stub uses fixed text and does not send/echo raw prompts to a provider | Callers should still avoid supplying secrets; shells and debuggers may retain input |
-| Diagnostic disclosure | HTTP error responses omit stack traces and request bodies; only health is exposed by default | Operator-enabled logging and local process inspection remain outside this guarantee |
+| Unauthenticated network API | Loopback-only bind; separate management port rejected | Local software can call it; tunnels/proxies can expose it |
+| Browser-origin mutations | Reject unsafe methods with `Origin`; JSON required for creation/decisions | Header checks do not establish identity or prevent malicious local clients |
+| Oversized input/workload | Request/prompt/page bounds and configurable active-run concurrency | No hostile multi-user rate limiting or tenancy system |
+| Competing schedulers for one DB | File lock enforces one owning Execvori process | It is not a distributed lease or a guard against unrelated SQLite editors |
+| Partial state/event updates | Transactional state changes and event appends before publication | Disk, OS and storage failures remain possible; tests are not a hardware-durability proof |
+| Lost SSE connection | Durable sequence/ID and cursor-based replay | Clients must manage their processed cursor; network delivery is not exactly once |
+| Repeating work after interruption | Pause in-flight runs, expire pending approvals and require explicit retry | No provider checkpoint recovery or side-effect reconciliation exists yet |
+| Reusing stale decisions | Approval state validated transactionally; conflicting decisions or expired requests are rejected | Identical decisions are idempotent; fixture approval does not authorize a future shell or provider tool |
+| Local data disclosure | No prompt echo from the stub; safe HTTP storage errors | Prompts and paths are persisted and readable by authorized local processes |
+| Terminal result mutation | Checked transitions; new ID for retry | Direct external database edits are unsupported |
 
-These controls are implemented behavior with tests and smoke checks recorded separately in the [verification record](../verification/m0.md). They are not a security certification.
+The actual acceptance evidence is in [M1 verification](../verification/m1.md). These controls are not a security certification or OS sandbox.
 
-## Explicit exclusions
+## SQLite operating boundary
 
-- Loopback binding is not authentication. It does not protect against malicious or compromised software on the same machine.
-- Do not expose M0 through a reverse proxy, port-forward, tunnel or public container port. The application cannot prove that every local peer originated locally.
-- No OS sandbox is provided. The stub happens to have no tool execution capability; that does not make future adapters safe by inheritance.
-- No credential storage, encryption design, secret scanning, tenant separation or audit retention is implemented.
-- A successful demonstration is not evidence that an arbitrary task, model, external runtime or workspace is safe or correct.
+Store the database on local disk. SQLite WAL requires processes to share local state and does not support network filesystems in this deployment. Its `-wal` file can contain committed transactions; preserve the database and sidecars together after a crash and let SQLite recover them. See [SQLite's WAL documentation](https://www.sqlite.org/wal.html).
 
-## Required work before real tools
+The ownership lock and WAL solve different problems: the lock prevents multiple Execvori schedulers from claiming the same tasks; SQLite transactions protect committed records. Neither encrypts contents. Do not copy only a live main database file or delete sidecar files as a repair procedure. No automated backup/retention system is included in M1.
 
-Before introducing shell, filesystem, provider or deployment access, specify tool/workspace grants, input validation, resource limits and the approval policy. Resolve paths against authorized roots and handle symlinks and race conditions; path checks do not replace OS isolation. A Git worktree only separates changes and does not isolate host secrets or network access.
+## Local trust and explicit exclusions
 
-Model output, repository content, tool responses and adapter logs are untrusted data. They must not override user/system authorization. Secrets need an explicit storage and redaction design and must not be placed in prompts, event logs or frontend responses.
+Loopback binding is not authentication. Any local process able to reach the listener can create/read runs and decide fixture approvals. M1 does not distinguish separate OS users through an application login or provide team isolation. Do not expose the server through a reverse proxy, tunnel or public container port.
 
-Operations with uncertain side effects after interruption require reconciliation. Do not automatically replay an uncertain push, deployment, deletion or other non-idempotent action merely because the process restarted. Durable state and acceptance evidence belong to the control plane.
+No API key, provider subscription, shell, arbitrary network tool, project-file editing or remote worker is implemented. The registered workspace path is project metadata, not permission to execute within that directory. M1 writes its configured database, not the user's project files.
 
-Remote access additionally requires authentication, transport protection, scoped credentials, revocation and user-visible enrollment. Browser clients require a deliberate origin/CSRF and session design before the current rejection policy is relaxed. Remote workers require leases and reconnect semantics rather than trusting a stale process identifier.
+The `approval` and `wait` scenarios are control-plane fixtures. Their behavior must not be presented as permission enforcement for an integrated runtime. The stub's capability declaration continues to describe only the adapter's actual implementation.
 
-Revisit this document with every newly introduced trust boundary. Report observed limitations directly and keep planned controls separate from implemented ones.
+## Requirements before real tools or remote access
+
+Introduce scoped tool/workspace grants, input validation, resource limits, explicit isolation and a concrete approval policy before allowing shell or filesystem effects. Resolve authorized paths carefully, including symlinks and races. A Git worktree separates changes, not host privileges or secrets.
+
+Repository content, model output, tool responses and adapter logs are untrusted input. They must not override authorization. Secret storage and redaction need their own design before accepting provider credentials; plaintext prompt/history tables are unsuitable for that purpose.
+
+External actions with uncertain effects after failure require reconciliation before replay. The M1 explicit-retry mechanism records a new attempt; it does not by itself make deployments, pushes or destructive commands safe to repeat.
+
+Remote or browser clients need authentication, transport protection, origin/CSRF policy and credential revocation. Remote workers also need enrollment, leases and reconnect semantics. Revisit this threat model when those boundaries are introduced and retain clear distinctions between implemented protections and future work.

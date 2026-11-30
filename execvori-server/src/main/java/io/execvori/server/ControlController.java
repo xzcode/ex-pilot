@@ -27,8 +27,8 @@ class ControlController {
     @GetMapping("/system")
     SystemInfo system() {
         String version = ExecvoriServer.class.getPackage().getImplementationVersion();
-        return new SystemInfo("Execvori EX", version == null ? "0.1.0-SNAPSHOT" : version,
-                "M0", "IN_MEMORY", false);
+        return new SystemInfo("Execvori EX", version == null ? "0.2.0-SNAPSHOT" : version,
+                "M1", "SQLITE", false);
     }
 
     @GetMapping("/runtimes")

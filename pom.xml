@@ -5,7 +5,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>io.execvori</groupId>
   <artifactId>execvori-ex</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.2.0-SNAPSHOT</version>
   <packaging>pom</packaging>
   <name>Execvori EX</name>
   <description>AI Agent Control &amp; Execution Platform</description>
@@ -30,17 +30,29 @@
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     <project.build.outputTimestamp>2026-11-30T09:00:00Z</project.build.outputTimestamp>
     <spring-boot.version>3.5.16</spring-boot.version>
+    <sqlite-jdbc.version>3.54.1.0</sqlite-jdbc.version>
   </properties>
   <modules>
     <module>execvori-domain</module>
     <module>execvori-runtime-spi</module>
     <module>execvori-runtime-stub</module>
     <module>execvori-control</module>
+    <module>execvori-storage</module>
     <module>execvori-server</module>
     <module>execvori-cli</module>
   </modules>
   <dependencyManagement>
     <dependencies>
+      <dependency>
+        <groupId>org.xerial</groupId>
+        <artifactId>sqlite-jdbc</artifactId>
+        <version>${sqlite-jdbc.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.execvori</groupId>
+        <artifactId>execvori-storage</artifactId>
+        <version>${project.version}</version>
+      </dependency>
       <dependency>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-dependencies</artifactId>

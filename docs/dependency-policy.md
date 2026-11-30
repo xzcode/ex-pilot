@@ -1,18 +1,27 @@
 # Dependency and attribution policy
 
-## M0 baseline
+## M1 baseline
 
 Project-owned source is Apache-2.0. The [LICENSE](../LICENSE) is the canonical full text published by the [Apache Software Foundation](https://www.apache.org/licenses/LICENSE-2.0.txt); the project [NOTICE](../NOTICE) records attribution. Third-party packages keep their own licenses and notices.
 
 | Area | Current dependency boundary |
 | --- | --- |
-| Domain, runtime SPI, stub and control | JDK only at runtime |
-| CLI | Project modules only at runtime |
+| Domain, runtime SPI, stub and control | JDK only at runtime; the control module defines storage interfaces without importing an implementation |
+| SQLite storage adapter | `org.xerial:sqlite-jdbc:3.54.1.0` plus BOM-managed `jackson-databind` for known event payload records |
+| CLI | Project modules and JDK HTTP client only; no JDBC, SQLite or Jackson dependency |
 | Server | Spring Boot / WebFlux / Actuator and their managed dependencies |
 | Unit tests | JUnit Jupiter; server tests also use Spring's test facilities |
 | Build | Maven Wrapper, centrally pinned Maven plugins and Spring Boot dependency BOM |
 
-The exact dependency graph is determined by POMs and the resolved Maven artifacts, not this summary. M0 does not claim a completed automated vulnerability scan or exhaustive transitive-license audit. The build and smoke checks verify compilation and behavior, not the security or license status of every dependency.
+The exact dependency graph is determined by POMs and the resolved Maven artifacts, not this summary. M1 does not claim a completed automated vulnerability scan or exhaustive transitive-license audit. The build and smoke checks verify compilation and behavior, not the security or license status of every dependency.
+
+## M1 storage dependencies
+
+The root POM pins Xerial SQLite JDBC to `3.54.1.0`. The storage module owns JDBC connections, migrations and the local database lock; other core modules depend on `ExecutionStore`, not the driver. The CLI communicates with the server over the JDK HTTP client and never opens its database directly.
+
+Jackson Databind follows the explicitly versioned Spring Boot BOM. `EventCodec` maps each known event type to a specific payload record. It does not enable arbitrary class-name polymorphism or accept a class name from stored JSON. Changes to payload types or codec behavior need migration/compatibility consideration and a relevant round-trip test.
+
+The JDBC package includes platform-specific native components. Verify supported packaged targets when upgrading it, preserve its notices, and distinguish the driver's redistribution terms from those of the SQLite engine it embeds. Keep this dependency inside the storage adapter; do not copy native binaries into the source repository.
 
 ## Adding or updating a dependency
 
@@ -26,7 +35,7 @@ Maven distribution updates must update the wrapper distribution URL and checksum
 
 ## Source and distribution rules
 
-Do not copy code, branding, fixtures or assets from reference products without recording their origin and applicable terms. Studying an interface or architectural pattern does not require importing that product's implementation. M0 imports no source from Codex, T3 Code or other agent products.
+Do not copy code, branding, fixtures or assets from reference products without recording their origin and applicable terms. Studying an interface or architectural pattern does not require importing that product's implementation. The M1 baseline imports no source from Codex, T3 Code or other agent products.
 
 Preserve applicable `LICENSE`, `NOTICE` and copyright files when packaging project source and dependencies. The server's nested dependencies retain their own embedded metadata. Before publishing a distributable release, review the resolved runtime graph and ship additional attributions required by the actual packaged artifacts. Source licensing does not settle trademarks, model-service terms or subscription authentication rules.
 

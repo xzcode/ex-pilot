@@ -1,0 +1,524 @@
+package io.execvori.storage;
+
+import io.execvori.control.store.EventPage;
+import io.execvori.control.store.ExecutionStore;
+import io.execvori.control.store.StoreConflictException;
+import io.execvori.control.store.StoreException;
+import io.execvori.control.store.StoreNotFoundException;
+import io.execvori.domain.Approval;
+import io.execvori.domain.ApprovalStatus;
+import io.execvori.domain.ManagedRun;
+import io.execvori.domain.Project;
+import io.execvori.domain.Run;
+import io.execvori.domain.RunState;
+import io.execvori.domain.Session;
+import io.execvori.runtime.spi.EventPayload;
+import io.execvori.runtime.spi.EventType;
+import io.execvori.runtime.spi.RuntimeEvent;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Single-owner local SQLite store. One synchronized JDBC connection serializes transactions;
+ * every state transition and its canonical event commit together before a method returns.
+ */
+public final class SqliteExecutionStore implements ExecutionStore {
+    private static final String CONTROL_SOURCE = "control";
+    private final DatabaseLease lease;
+    private final Connection connection;
+    private final EventCodec codec = new EventCodec();
+    private boolean closed;
+
+    public SqliteExecutionStore(Path dbPath) {
+        DatabaseLease acquired = DatabaseLease.acquire(dbPath);
+        Connection opened = null;
+        try {
+            Class.forName("org.sqlite.JDBC");
+            opened = DriverManager.getConnection("jdbc:sqlite:" + acquired.database());
+            try (var statement = opened.createStatement()) {
+                statement.execute("PRAGMA busy_timeout=5000");
+                statement.execute("PRAGMA foreign_keys=ON");
+                statement.execute("PRAGMA journal_mode=WAL");
+                statement.execute("PRAGMA synchronous=FULL");
+            }
+            SchemaMigrator.migrate(opened);
+            lease = acquired;
+            connection = opened;
+        } catch (SQLException | ClassNotFoundException | RuntimeException e) {
+            if (opened != null) {
+                try { opened.close(); } catch (SQLException suppressed) { e.addSuppressed(suppressed); }
+            }
+            try { acquired.close(); } catch (RuntimeException suppressed) { e.addSuppressed(suppressed); }
+            if (e instanceof StoreException storeError) throw storeError;
+            throw new StoreException("Cannot open the local execution database", e);
+        }
+    }
+
+    @Override
+    public synchronized Project createProject(Project project) {
+        Objects.requireNonNull(project, "project");
+        return transaction(() -> {
+            update("INSERT INTO projects(id,name,workspace,created_at) VALUES(?,?,?,?)",
+                    project.id(), project.name(), project.workspace(), project.createdAt());
+            return project;
+        });
+    }
+
+    @Override
+    public synchronized Optional<Project> findProject(UUID id) {
+        Objects.requireNonNull(id, "id");
+        return read(() -> one("SELECT * FROM projects WHERE id=?", this::projectRow, id));
+    }
+
+    @Override
+    public synchronized List<Project> listProjects(int limit, long offset) {
+        validatePage(limit, offset);
+        return read(() -> rows("SELECT * FROM projects ORDER BY rowid LIMIT ? OFFSET ?", this::projectRow, limit, offset));
+    }
+
+    @Override
+    public synchronized Session createSession(Session session) {
+        Objects.requireNonNull(session, "session");
+        return transaction(() -> {
+            if (one("SELECT * FROM projects WHERE id=?", this::projectRow, session.projectId()).isEmpty()) {
+                throw new StoreNotFoundException("Project does not exist");
+            }
+            update("INSERT INTO sessions(id,project_id,runtime_id,created_at) VALUES(?,?,?,?)",
+                    session.id(), session.projectId(), session.runtimeId(), session.createdAt());
+            return session;
+        });
+    }
+
+    @Override
+    public synchronized Optional<Session> findSession(UUID id) {
+        Objects.requireNonNull(id, "id");
+        return read(() -> one("SELECT * FROM sessions WHERE id=?", this::sessionRow, id));
+    }
+
+    @Override
+    public synchronized List<Session> listSessions(UUID projectId, int limit, long offset) {
+        Objects.requireNonNull(projectId, "projectId");
+        validatePage(limit, offset);
+        return read(() -> rows("SELECT * FROM sessions WHERE project_id=? ORDER BY rowid LIMIT ? OFFSET ?",
+                this::sessionRow, projectId, limit, offset));
+    }
+
+    @Override
+    public synchronized ManagedRun createRun(ManagedRun managed) {
+        Objects.requireNonNull(managed, "run");
+        if (managed.run().state() != RunState.QUEUED) {
+            throw new StoreConflictException("A new attempt must be queued");
+        }
+        return transaction(() -> {
+            Run run = managed.run();
+            if (one("SELECT * FROM sessions WHERE id=?", this::sessionRow, run.sessionId()).isEmpty()) {
+                throw new StoreNotFoundException("Session does not exist");
+            }
+            if (managed.previousRunId() != null) {
+                ManagedRun previous = requireRun(managed.previousRunId());
+                if (!previous.run().sessionId().equals(run.sessionId())) {
+                    throw new StoreConflictException("A retry must belong to the previous attempt's session");
+                }
+            }
+            update("INSERT INTO runs(id,session_id,prompt,scenario,previous_run_id,state,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
+                    run.id(), run.sessionId(), managed.prompt(), managed.scenario(), managed.previousRunId(),
+                    run.state(), run.createdAt(), run.updatedAt());
+            return managed;
+        });
+    }
+
+    @Override
+    public synchronized Optional<ManagedRun> findRun(UUID id) {
+        Objects.requireNonNull(id, "id");
+        return read(() -> one("SELECT * FROM runs WHERE id=?", this::runRow, id));
+    }
+
+    @Override
+    public synchronized List<ManagedRun> listRuns(UUID sessionId, int limit, long offset) {
+        validatePage(limit, offset);
+        return read(() -> sessionId == null
+                ? rows("SELECT * FROM runs ORDER BY rowid LIMIT ? OFFSET ?", this::runRow, limit, offset)
+                : rows("SELECT * FROM runs WHERE session_id=? ORDER BY rowid LIMIT ? OFFSET ?", this::runRow, sessionId, limit, offset));
+    }
+
+    @Override
+    public synchronized List<ManagedRun> queuedRuns(int limit) {
+        validatePage(limit, 0);
+        return read(() -> rows("""
+                SELECT r.* FROM runs r WHERE r.state='QUEUED'
+                  AND r.rowid=(SELECT MIN(q.rowid) FROM runs q WHERE q.session_id=r.session_id AND q.state='QUEUED')
+                  AND NOT EXISTS (SELECT 1 FROM runs active WHERE active.session_id=r.session_id
+                    AND active.state IN ('RUNNING','WAITING_APPROVAL','RECOVERING'))
+                ORDER BY r.rowid LIMIT ?
+                """, this::runRow, limit));
+    }
+
+    @Override
+    public synchronized RuntimeEvent append(UUID runId, UUID eventId, String source, EventType type,
+                                             EventPayload payload, RunState expected, RunState next, Instant now) {
+        if (type == EventType.APPROVAL_REQUESTED || type == EventType.APPROVAL_RESOLVED) {
+            throw new StoreConflictException("Approval events require an atomic approval operation");
+        }
+        if (next == RunState.WAITING_APPROVAL && expected != next) {
+            throw new StoreConflictException("Entering approval wait requires an atomic approval request");
+        }
+        return transaction(() -> appendInternal(runId, eventId, source, type, payload, expected, next, now));
+    }
+
+    @Override
+    public synchronized Approval requestApproval(UUID runId, UUID approvalId, String description, Instant now) {
+        Approval requested = new Approval(approvalId, runId, description, ApprovalStatus.PENDING, now, null);
+        return transaction(() -> {
+            Optional<Approval> existing = one("SELECT * FROM approvals WHERE id=?", this::approvalRow, approvalId);
+            if (existing.isPresent()) {
+                Approval old = existing.get();
+                if (!old.runId().equals(runId) || !old.description().equals(description)) {
+                    throw new StoreConflictException("Approval id is already used for a different request");
+                }
+                return old;
+            }
+            ManagedRun current = requireRun(runId);
+            if (current.run().state() != RunState.RUNNING) {
+                throw new StoreConflictException("Only a running attempt can request approval");
+            }
+            update("INSERT INTO approvals(id,run_id,description,status,created_at,resolved_at) VALUES(?,?,?,?,?,NULL)",
+                    approvalId, runId, description, ApprovalStatus.PENDING, now);
+            appendInternal(runId, UUID.randomUUID(), CONTROL_SOURCE, EventType.APPROVAL_REQUESTED,
+                    new EventPayload.ApprovalRequested(approvalId, description), RunState.RUNNING, RunState.WAITING_APPROVAL, now);
+            return requested;
+        });
+    }
+
+    @Override
+    public synchronized Approval decideApproval(UUID approvalId, boolean approved, Instant now) {
+        Objects.requireNonNull(approvalId, "approvalId");
+        Objects.requireNonNull(now, "now");
+        ApprovalStatus target = approved ? ApprovalStatus.APPROVED : ApprovalStatus.DENIED;
+        return transaction(() -> {
+            Approval approval = requireApproval(approvalId);
+            if (approval.status() == target) return approval;
+            if (approval.status() != ApprovalStatus.PENDING) {
+                throw new StoreConflictException("Approval is no longer pending or has a different decision");
+            }
+            ManagedRun current = requireRun(approval.runId());
+            if (current.run().state() != RunState.WAITING_APPROVAL) {
+                throw new StoreConflictException("Approval no longer belongs to a waiting attempt");
+            }
+            Approval resolved = resolved(approval, target, now);
+            update("UPDATE approvals SET status=?,resolved_at=? WHERE id=?", target, now, approvalId);
+            appendInternal(approval.runId(), UUID.randomUUID(), CONTROL_SOURCE, EventType.APPROVAL_RESOLVED,
+                    new EventPayload.ApprovalResolved(approvalId, target), RunState.WAITING_APPROVAL, RunState.WAITING_APPROVAL, now);
+            return resolved;
+        });
+    }
+
+    @Override
+    public synchronized Optional<Approval> findApproval(UUID id) {
+        Objects.requireNonNull(id, "id");
+        return read(() -> one("SELECT * FROM approvals WHERE id=?", this::approvalRow, id));
+    }
+
+    @Override
+    public synchronized List<Approval> listApprovals(UUID runId) {
+        Objects.requireNonNull(runId, "runId");
+        return read(() -> {
+            requireRun(runId);
+            return rows("SELECT * FROM approvals WHERE run_id=? ORDER BY rowid", this::approvalRow, runId);
+        });
+    }
+
+    @Override
+    public synchronized ManagedRun cancelRun(UUID runId, Instant now) {
+        Objects.requireNonNull(runId, "runId");
+        Objects.requireNonNull(now, "now");
+        return transaction(() -> {
+            ManagedRun current = requireRun(runId);
+            if (current.run().state() == RunState.CANCELED) return current;
+            if (current.run().state().isTerminal()) {
+                throw new StoreConflictException("A completed attempt cannot be canceled");
+            }
+            expirePending(current, now);
+            appendInternal(runId, UUID.randomUUID(), CONTROL_SOURCE, EventType.RUN_FINISHED,
+                    new EventPayload.RunFinished(RunState.CANCELED, "Attempt canceled by the user."),
+                    current.run().state(), RunState.CANCELED, now);
+            return requireRun(runId);
+        });
+    }
+
+    @Override
+    public synchronized List<ManagedRun> recoverInterrupted(Instant now) {
+        Objects.requireNonNull(now, "now");
+        return transaction(() -> {
+            List<ManagedRun> interrupted = rows("SELECT * FROM runs WHERE state IN ('RUNNING','WAITING_APPROVAL','RECOVERING') ORDER BY rowid",
+                    this::runRow);
+            List<ManagedRun> recovered = new ArrayList<>();
+            for (ManagedRun current : interrupted) {
+                expirePending(current, now);
+                appendInternal(current.run().id(), UUID.randomUUID(), CONTROL_SOURCE, EventType.STATE_CHANGED,
+                        new EventPayload.StateChanged(current.run().state(), RunState.PAUSED),
+                        current.run().state(), RunState.PAUSED, now);
+                recovered.add(requireRun(current.run().id()));
+            }
+            return List.copyOf(recovered);
+        });
+    }
+
+    @Override
+    public synchronized EventPage readEvents(UUID runId, long after, int limit) {
+        Objects.requireNonNull(runId, "runId");
+        validatePage(limit, after);
+        return transaction(() -> {
+            ManagedRun current = requireRun(runId);
+            long tail = scalarLong("SELECT COALESCE(MAX(sequence),0) FROM events WHERE run_id=?", runId);
+            List<RuntimeEvent> events = rows("SELECT * FROM events WHERE run_id=? AND sequence>? ORDER BY sequence LIMIT ?",
+                    this::eventRow, runId, after, limit);
+            return new EventPage(events, current.run().state().isTerminal(), tail);
+        });
+    }
+
+    private RuntimeEvent appendInternal(UUID runId, UUID eventId, String source, EventType type,
+                                        EventPayload payload, RunState expected, RunState next, Instant now) throws SQLException {
+        Objects.requireNonNull(expected, "expected");
+        Objects.requireNonNull(next, "next");
+        // Validate envelope and type before checking an idempotent repeat.
+        new RuntimeEvent(eventId, runId, 1, now, source, 1, type, payload);
+        validateTransitionEvent(type, payload, expected, next);
+        Optional<StoredEvent> duplicate = one("SELECT * FROM events WHERE event_id=?", row ->
+                new StoredEvent(eventRow(row), RunState.valueOf(row.getString("expected_state")),
+                        RunState.valueOf(row.getString("next_state"))), eventId);
+        if (duplicate.isPresent()) {
+            StoredEvent old = duplicate.get();
+            if (!old.event().runId().equals(runId) || !old.event().source().equals(source) || old.event().type() != type
+                    || !old.event().payload().equals(payload) || old.expected() != expected || old.next() != next) {
+                throw new StoreConflictException("Event id is already used for different contents or transition");
+            }
+            return old.event();
+        }
+        ManagedRun current = requireRun(runId);
+        Run run = current.run();
+        if (run.state() != expected || run.state().isTerminal()) {
+            throw new StoreConflictException("Attempt state changed or is already terminal");
+        }
+        if (now.isBefore(run.updatedAt())) {
+            throw new StoreConflictException("Event time must not precede the last state update");
+        }
+        if (expected != next && !expected.canTransitionTo(next)) {
+            throw new StoreConflictException("Attempt state transition is invalid");
+        }
+        if (next == RunState.RUNNING && expected != RunState.RUNNING
+                && scalarLong("SELECT COUNT(*) FROM runs WHERE session_id=? AND id<>? AND state IN ('RUNNING','WAITING_APPROVAL','RECOVERING')",
+                run.sessionId(), runId) != 0) {
+            throw new StoreConflictException("Another attempt is already active in this session");
+        }
+        if (expected == RunState.WAITING_APPROVAL && next == RunState.RUNNING) {
+            Optional<Approval> latest = one("SELECT * FROM approvals WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
+                    this::approvalRow, runId);
+            if (latest.isEmpty() || latest.get().status() != ApprovalStatus.APPROVED) {
+                throw new StoreConflictException("A waiting attempt requires an approved decision before continuing");
+            }
+        }
+        if (next.isTerminal()) {
+            expirePending(current, now);
+        }
+        long sequence = scalarLong("SELECT COALESCE(MAX(sequence),0)+1 FROM events WHERE run_id=?", runId);
+        RuntimeEvent event = new RuntimeEvent(eventId, runId, sequence, now, source, 1, type, payload);
+        update("UPDATE runs SET state=?,updated_at=? WHERE id=?", next, now, runId);
+        update("INSERT INTO events(event_id,run_id,sequence,timestamp,source,schema_version,type,payload,expected_state,next_state) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                eventId, runId, sequence, now, source, 1, type, codec.encode(payload), expected, next);
+        return event;
+    }
+
+    private static void validateTransitionEvent(EventType type, EventPayload payload, RunState expected, RunState next) {
+        boolean valid = switch (payload) {
+            case EventPayload.StateChanged change -> change.previous() == expected && change.current() == next && !next.isTerminal();
+            case EventPayload.TextDelta ignored -> expected == next && !expected.isTerminal();
+            case EventPayload.RunFinished finished -> finished.state() == next && next.isTerminal() && expected != next;
+            case EventPayload.ApprovalRequested ignored -> expected == RunState.RUNNING && next == RunState.WAITING_APPROVAL;
+            case EventPayload.ApprovalResolved ignored -> expected == next && !expected.isTerminal();
+        };
+        if (!valid) throw new StoreConflictException("Event payload does not describe the requested state transition");
+    }
+
+    private void expirePending(ManagedRun current, Instant now) throws SQLException {
+        for (Approval approval : rows("SELECT * FROM approvals WHERE run_id=? AND status='PENDING' ORDER BY rowid",
+                this::approvalRow, current.run().id())) {
+            resolved(approval, ApprovalStatus.EXPIRED, now);
+            update("UPDATE approvals SET status='EXPIRED',resolved_at=? WHERE id=?", now, approval.id());
+            appendInternal(current.run().id(), UUID.randomUUID(), CONTROL_SOURCE, EventType.APPROVAL_RESOLVED,
+                    new EventPayload.ApprovalResolved(approval.id(), ApprovalStatus.EXPIRED),
+                    current.run().state(), current.run().state(), now);
+        }
+    }
+
+    private static Approval resolved(Approval approval, ApprovalStatus status, Instant now) {
+        if (now.isBefore(approval.createdAt())) {
+            throw new StoreConflictException("Approval resolution must not precede its creation");
+        }
+        return new Approval(approval.id(), approval.runId(), approval.description(), status, approval.createdAt(), now);
+    }
+
+    private ManagedRun requireRun(UUID id) throws SQLException {
+        return one("SELECT * FROM runs WHERE id=?", this::runRow, id)
+                .orElseThrow(() -> new StoreNotFoundException("Attempt does not exist"));
+    }
+
+    private Approval requireApproval(UUID id) throws SQLException {
+        return one("SELECT * FROM approvals WHERE id=?", this::approvalRow, id)
+                .orElseThrow(() -> new StoreNotFoundException("Approval does not exist"));
+    }
+
+    private Project projectRow(ResultSet row) throws SQLException {
+        return new Project(UUID.fromString(row.getString("id")), row.getString("name"),
+                Path.of(row.getString("workspace")), Instant.parse(row.getString("created_at")));
+    }
+
+    private Session sessionRow(ResultSet row) throws SQLException {
+        return new Session(UUID.fromString(row.getString("id")), UUID.fromString(row.getString("project_id")),
+                row.getString("runtime_id"), Instant.parse(row.getString("created_at")));
+    }
+
+    private ManagedRun runRow(ResultSet row) throws SQLException {
+        Run run = new Run(UUID.fromString(row.getString("id")), UUID.fromString(row.getString("session_id")),
+                RunState.valueOf(row.getString("state")), Instant.parse(row.getString("created_at")),
+                Instant.parse(row.getString("updated_at")));
+        String previous = row.getString("previous_run_id");
+        return new ManagedRun(run, row.getString("prompt"), row.getString("scenario"), previous == null ? null : UUID.fromString(previous));
+    }
+
+    private Approval approvalRow(ResultSet row) throws SQLException {
+        String resolved = row.getString("resolved_at");
+        return new Approval(UUID.fromString(row.getString("id")), UUID.fromString(row.getString("run_id")),
+                row.getString("description"), ApprovalStatus.valueOf(row.getString("status")),
+                Instant.parse(row.getString("created_at")), resolved == null ? null : Instant.parse(resolved));
+    }
+
+    private RuntimeEvent eventRow(ResultSet row) throws SQLException {
+        if (row.getInt("schema_version") != 1) throw new StoreException("Stored event schema is unsupported");
+        EventType type = EventType.valueOf(row.getString("type"));
+        return new RuntimeEvent(UUID.fromString(row.getString("event_id")), UUID.fromString(row.getString("run_id")),
+                row.getLong("sequence"), Instant.parse(row.getString("timestamp")), row.getString("source"),
+                row.getInt("schema_version"), type, codec.decode(type, row.getString("payload")));
+    }
+
+    private int update(String sql, Object... values) throws SQLException {
+        try (PreparedStatement statement = prepare(sql, values)) {
+            return statement.executeUpdate();
+        }
+    }
+
+    private long scalarLong(String sql, Object... values) throws SQLException {
+        try (PreparedStatement statement = prepare(sql, values); ResultSet rows = statement.executeQuery()) {
+            if (!rows.next()) throw new StoreException("Expected a scalar database result");
+            return rows.getLong(1);
+        }
+    }
+
+    private <T> Optional<T> one(String sql, RowMapper<T> mapper, Object... values) throws SQLException {
+        try (PreparedStatement statement = prepare(sql, values); ResultSet rows = statement.executeQuery()) {
+            return rows.next() ? Optional.of(mapper.map(rows)) : Optional.empty();
+        }
+    }
+
+    private <T> List<T> rows(String sql, RowMapper<T> mapper, Object... values) throws SQLException {
+        try (PreparedStatement statement = prepare(sql, values); ResultSet rows = statement.executeQuery()) {
+            List<T> results = new ArrayList<>();
+            while (rows.next()) results.add(mapper.map(rows));
+            return List.copyOf(results);
+        }
+    }
+
+    private PreparedStatement prepare(String sql, Object... values) throws SQLException {
+        PreparedStatement statement = connection.prepareStatement(sql);
+        try {
+            for (int i = 0; i < values.length; i++) {
+                Object value = values[i];
+                if (value instanceof UUID || value instanceof Instant || value instanceof Path || value instanceof Enum<?>) {
+                    statement.setString(i + 1, value.toString());
+                } else {
+                    statement.setObject(i + 1, value);
+                }
+            }
+            return statement;
+        } catch (SQLException | RuntimeException e) {
+            try { statement.close(); } catch (SQLException suppressed) { e.addSuppressed(suppressed); }
+            throw e;
+        }
+    }
+
+    private <T> T read(SqlWork<T> work) {
+        ensureOpen();
+        try {
+            return work.run();
+        } catch (SQLException e) {
+            throw sqlFailure(e);
+        }
+    }
+
+    private <T> T transaction(SqlWork<T> work) {
+        ensureOpen();
+        try {
+            connection.setAutoCommit(false);
+            try {
+                T result = work.run();
+                connection.commit();
+                return result;
+            } catch (SQLException | RuntimeException e) {
+                try { connection.rollback(); } catch (SQLException suppressed) { e.addSuppressed(suppressed); }
+                if (e instanceof SQLException sql) throw sqlFailure(sql);
+                throw e;
+            } finally {
+                connection.setAutoCommit(true);
+            }
+        } catch (SQLException e) {
+            throw sqlFailure(e);
+        }
+    }
+
+    private static StoreException sqlFailure(SQLException error) {
+        if ((error.getErrorCode() & 0xff) == 19) {
+            return new StoreConflictException("A database uniqueness or relationship constraint was violated", error);
+        }
+        return new StoreException("Local execution database operation failed", error);
+    }
+
+    private static void validatePage(int limit, long offset) {
+        if (limit < 1 || limit > 1000 || offset < 0) {
+            throw new IllegalArgumentException("Page limit must be 1..1000 and offset must not be negative");
+        }
+    }
+
+    private void ensureOpen() {
+        if (closed) throw new StoreException("Execution store is closed");
+    }
+
+    @Override
+    public synchronized void close() {
+        if (closed) return;
+        closed = true;
+        try {
+            connection.close();
+        } catch (SQLException e) {
+            throw new StoreException("Cannot close the execution database", e);
+        } finally {
+            lease.close();
+        }
+    }
+
+    @FunctionalInterface
+    private interface SqlWork<T> { T run() throws SQLException; }
+
+    @FunctionalInterface
+    private interface RowMapper<T> { T map(ResultSet row) throws SQLException; }
+
+    private record StoredEvent(RuntimeEvent event, RunState expected, RunState next) { }
+}

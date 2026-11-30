@@ -1,80 +1,62 @@
-# M0 completion and M1 handoff
+# M1 completion and M2 handoff
 
-Date: 2026-11-30. M0 is complete; the next implementation milestone is M1.
+Date: 2026-11-30. M1 is complete at `0.2.0-SNAPSHOT`; the next implementation milestone is M2.
 
 ## Implemented baseline
 
-- Java 21, Maven Wrapper 3.9.11 and centrally managed dependencies/plugins.
-- Six working modules: `execvori-domain`, `execvori-runtime-spi`, `execvori-runtime-stub`,
-  `execvori-control`, `execvori-server`, `execvori-cli`.
-- Immutable project/session/run values, guarded state transitions, runtime capabilities,
-  typed versioned events, cancellation and lifecycle contracts.
-- A deterministic in-memory stub with per-session concurrency protection, observer backpressure,
-  cancellation and cleanup. It does not invoke a model or execute tools.
-- A shared demonstration service exposed through a packaged CLI and a local WebFlux HTTP server.
-- Loopback-only startup, no separate management listener, browser-origin write rejection,
-  bounded JSON requests and structured client errors.
-- Apache-2.0 source license, dependency policy, four ADRs, threat model, English/Chinese
-  READMEs and developer instructions.
+- Java 21, Maven Wrapper 3.9.11 and centrally managed dependency/plugin versions.
+- Seven working modules: domain, runtime SPI, stub, control, SQLite storage, server and CLI.
+- Persistent projects, sessions, managed runs, approval records and ordered per-run events.
+- SQLite migrations, transactional state/event changes, WAL and single-process database ownership.
+- Background dispatch with configurable concurrency, default `4`, and one active attempt per session. Additional runs in that session remain queued rather than being rejected at creation.
+- JSON event pages, SSE delivery and reconnect from a retained event sequence.
+- Approval decisions, cancellation, stable terminal results and explicit linked retries.
+- Crash recovery that pauses interrupted runs, expires pending approvals and preserves committed history. Queued work may start after restart.
+- HTTP APIs and CLI commands for persistent resources. The CLI uses the JDK HTTP client and never opens SQLite directly.
+- Existing standalone in-memory demo, UTF-8 CLI output, loopback access restrictions, request bounds, Apache-2.0 licensing and English/Chinese documentation.
 
-The server defaults to `127.0.0.1:7820`. See [development.md](development.md) for its four
-routes and CLI commands. The runtime's Java interface is documented in
-[runtime-contract.md](runtime-contract.md).
+The only runtime remains the deterministic `stub`. The `normal`, `approval` and `wait` scenarios exercise control-plane behavior; they do not call a model, execute commands or modify project files. The approval scenario is a control-plane fixture and does not advertise provider `APPROVALS` support.
+
+The server defaults to `127.0.0.1:7820`, with a database at `~/.execvori/execvori.db`. Prompts and workspace paths are stored in plaintext. See [development.md](development.md) for commands/configuration and [runtime-contract.md](runtime-contract.md) for lifecycle boundaries.
 
 ## Verification
 
-A clean Maven build passed **36 tests with zero failures, errors or skipped tests**. The
-packaged applications passed five smoke groups, including CLI Unicode input and exit codes,
-real HTTP responses, event ordering, and rejected invalid/browser-origin requests. A second
-clean package operation produced identical CLI and server SHA-256 values in the same environment.
+The Maven tests and both packaged smoke scripts passed locally. The baseline smoke checks CLI output/encoding, real HTTP responses, demo events and rejected invalid/browser-origin requests. The M1 smoke verifies persisted resources and CLI reads, SSE replay/reconnect, approval, cancellation, an actual forced JVM termination followed by restart against the same database, retained event IDs, recovery/approval expiry and linked retries.
 
-The hosted Windows smoke exposed a native-console encoding difference. CLI stdout/stderr
-now explicitly use UTF-8; a child-JVM regression forces a Windows-1252 console to verify the fix.
+Exact commands, current test counts, evidence and any hosted-runner results belong in [verification/m1.md](verification/m1.md). Do not infer a hosted CI result from a checked-in workflow. Historical M0 verification, including its packaging and encoding work, remains unchanged in [verification/m0.md](verification/m0.md).
 
-Exact commands, coverage boundaries and hashes are in [verification/m0.md](verification/m0.md).
-The GitHub Actions workflow runs the build and packaged smoke on Ubuntu, Windows and macOS;
-hosted runner outcomes must be read from the actual workflow run.
+## Start M2 here
 
-## Start M1 here
+Build the first real Codex integration as a local vertical slice:
 
-Build one local durable vertical slice while preserving the existing Java runtime boundary:
+1. Inspect the installed/supported Codex interface and its current official protocol documentation. Select and pin a supported integration path; record version negotiation, authentication requirements and capability differences.
+2. Implement a separate Codex runtime adapter behind the existing SPI. Map session lifecycle, text/tool events, failures, cancellation and terminal output without replacing provider errors with success. Expose only capabilities demonstrated by the adapter.
+3. Introduce the local execution boundary required by that integration: authorized workspace, owned process lifecycle, bounded output/resources and explicit cleanup. A registered project path alone is not an execution grant.
+4. Route real adapter events through the durable store before publishing them. Decide how provider event identities and replay checkpoints relate to Execvori run IDs and canonical sequences; do not blindly reuse the stub-specific event translation.
+5. Map any supported provider approvals into actual scoped decisions. The M1 demonstration gate is useful regression coverage but is not a substitute for provider tool authorization.
+6. Verify a real coding task in an authorized disposable repository, showing the actual diff and build/test output. Exercise cancellation and provider/process failure, and ensure recovery reports uncertainty instead of replaying external effects automatically.
 
-1. Add SQLite storage and versioned migrations for projects, sessions, attempts, approvals
-   and the per-run event log. Define transaction and ownership boundaries before adding routes.
-2. Persist events before publication; implement sequence-based replay and stable IDs so a
-   reconnect cannot silently duplicate or lose visible events.
-3. Add application services and HTTP/CLI operations to create and inspect projects, sessions
-   and runs. Introduce background execution with bounded concurrency and explicit shutdown.
-4. Add streaming events, approval transitions, cancellation and explicit retry attempts.
-   Extend the test runtime only with declared fixture scenarios needed to verify those flows.
-5. Validate process restart and replay against a real temporary database. Reconcile
-   interrupted attempts instead of reporting them as successful or blindly replaying effects.
-
-M1 acceptance is the roadmap's create/run/stream/approve/cancel/restart/replay workflow.
-Real Codex integration remains M2, graphical clients M3, and native model/tool execution M4.
-Do not represent the stub as an integration with a provider.
+M2 acceptance requires evidence of real provider execution and local integration. Fixtures can keep tests deterministic but cannot satisfy that gate by themselves. Graphical clients remain M3, and the independently implemented native model/tool harness remains M4.
 
 ## Boundaries to preserve
 
-- Domain and runtime SPI have no Spring or vendor dependencies.
-- The HTTP demo currently returns all events in a JSON response, not SSE.
-- Current IDs and event sequences are ephemeral; there is no run lookup, persisted memory,
-  approval endpoint, HTTP cancellation or restart recovery yet.
-- Keep local access restrictions until authentication and authorization actually exist.
-  Git worktrees alone are not a sandbox, and the M0 project path is metadata, not an execution grant.
-- A terminal run cannot be reopened. Retry/recovery semantics need their own attempt record.
-- Validate external event provenance, terminal ordering and schema compatibility before
-  adding a real adapter; M0's event producer is a trusted fixture.
-- No UI localization/theme implementation is claimed. Preserve English-default/Chinese-optional
-  documentation and the planned EX series client preferences.
+- Domain, runtime SPI and control remain free of Spring/vendor/JDBC dependencies. SQLite and JSON persistence belong to the storage adapter; HTTP serialization belongs to the server.
+- Canonical state changes and their events commit atomically. A published cursor must refer to retained events. An event page's `lastSequence` is the log tail, not necessarily the last row returned by that page.
+- The Java SPI rejects concurrent execution on one runtime session; the control service queues additional work for the same persisted session. Keep these two layers distinct.
+- `PAUSED` is not terminal. An SSE stream for a paused run may remain open; completed runs close their stream after all retained events are delivered.
+- M1 recovery does not resume provider execution. `POST /api/v1/runs/{id}/retry` creates a new attempt and `previousRunId` link while retaining the original record.
+- Preserve local access controls until authentication and authorization are implemented. A worktree is not an OS sandbox, and the current database is not encrypted secret storage.
+- Provider-originated data requires provenance, schema and lifecycle validation. The current producer is a controlled fixture; do not assume an external process behaves identically.
+- No UI/theme/localization implementation is claimed. Preserve the English-default/Chinese-optional documentation and planned EX series client preferences.
 
 ## Commands
 
 ```bash
 ./mvnw -B -ntp clean verify
 python3 scripts/smoke.py
-java -jar execvori-cli/target/execvori-cli-0.1.0-SNAPSHOT.jar doctor
-java -jar execvori-server/target/execvori-server-0.1.0-SNAPSHOT.jar
+python3 scripts/m1-smoke.py
+java -jar execvori-cli/target/execvori-cli-0.2.0-SNAPSHOT.jar doctor
+java -jar execvori-server/target/execvori-server-0.2.0-SNAPSHOT.jar
 ```
 
-Use `mvnw.cmd` on Windows. Run from the repository root with a full JDK 21 installation.
+Use `mvnw.cmd` on Windows and an available Python 3 launcher. Run from the repository root with a full JDK 21 installation. The smoke scripts use isolated temporary databases rather than the default user database.

@@ -1,10 +1,31 @@
 package io.execvori.runtime.spi;
 
 import io.execvori.domain.RunState;
+import io.execvori.domain.ApprovalStatus;
 import java.util.Objects;
+import java.util.UUID;
 
 /** Version 1 payloads are typed and contain no provider credentials. */
 public sealed interface EventPayload {
+    record ApprovalRequested(UUID approvalId, String description) implements EventPayload {
+        public ApprovalRequested {
+            Objects.requireNonNull(approvalId, "approvalId");
+            if (description == null || description.isBlank()) {
+                throw new IllegalArgumentException("Approval description must not be blank");
+            }
+        }
+    }
+
+    record ApprovalResolved(UUID approvalId, ApprovalStatus status) implements EventPayload {
+        public ApprovalResolved {
+            Objects.requireNonNull(approvalId, "approvalId");
+            Objects.requireNonNull(status, "status");
+            if (status == ApprovalStatus.PENDING) {
+                throw new IllegalArgumentException("An approval resolution cannot be pending");
+            }
+        }
+    }
+
     record StateChanged(RunState previous, RunState current) implements EventPayload {
         public StateChanged {
             Objects.requireNonNull(previous, "previous");

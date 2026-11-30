@@ -4,6 +4,7 @@ import io.execvori.control.DemoService;
 import io.execvori.domain.RunState;
 import io.execvori.runtime.spi.EventPayload;
 import java.io.PrintWriter;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.stream.Collectors;
@@ -34,6 +35,14 @@ public final class ExecvoriCli {
     /** Returns 0 on success, 2 for invalid usage, 1 for an execution failure. */
     public int run(String[] args, PrintWriter out, PrintWriter err) {
         try {
+            URI server = ControlClient.DEFAULT_SERVER;
+            if (args.length > 0 && "--server".equals(args[0])) {
+                if (args.length < 3) {
+                    throw new IllegalArgumentException("Usage: --server <loopback-http-url> <command>");
+                }
+                server = ControlClient.validateServer(args[1]);
+                args = Arrays.copyOfRange(args, 2, args.length);
+            }
             if (args.length == 0) {
                 printHelp(out);
                 return 0;
@@ -45,7 +54,7 @@ public final class ExecvoriCli {
                 }
                 case "version", "--version", "-V" -> {
                     requireSingleArgument(args);
-                    out.println("Execvori EX " + VERSION + " (M0)");
+                    out.println("Execvori EX " + VERSION + " (M1)");
                 }
                 case "runtimes" -> {
                     requireSingleArgument(args);
@@ -61,12 +70,16 @@ public final class ExecvoriCli {
                 }
                 case "doctor" -> {
                     requireSingleArgument(args);
-                    out.println("Execvori EX " + VERSION + " (M0)");
+                    out.println("Execvori EX " + VERSION + " (M1)");
                     out.println("Java: " + Runtime.version());
-                    out.println("Storage: IN_MEMORY (not persisted)");
+                    out.println("Local demo storage: IN_MEMORY (not persisted)");
+                    out.println("Persistent commands: local HTTP control server backed by SQLite.");
                     out.println("Available runtimes: " + demos.runtimes().stream().map(r -> r.id())
                             .collect(Collectors.joining(", ")));
                     out.println("External providers: not implemented; no model credentials required.");
+                }
+                case "projects", "sessions", "runs", "approvals" -> {
+                    return new PersistentCommands(server).run(args, out, err);
                 }
                 default -> throw new IllegalArgumentException("Unknown command: " + args[0]);
             }
@@ -116,8 +129,8 @@ public final class ExecvoriCli {
     }
 
     private static void printHelp(PrintWriter out) {
-        out.println("Execvori EX " + VERSION + " — local M0 command line");
-        out.println("Usage: java -jar execvori-cli-" + VERSION + ".jar <command>");
+        out.println("Execvori EX " + VERSION + " — local M1 command line");
+        out.println("Usage: java -jar execvori-cli-" + VERSION + ".jar [--server URL] <command>");
         out.println();
         out.println("Commands:");
         out.println("  help, --help                 Show this help");
@@ -126,11 +139,26 @@ public final class ExecvoriCli {
         out.println("  demo [--prompt <text>]        Run the deterministic in-memory stub");
         out.println("  doctor                       Show local runtime prerequisites");
         out.println();
-        out.println("M0 does not call models, execute commands, or save sessions.");
+        out.println("Persistent commands (require the running local server):");
+        out.println("  projects list [--limit N] [--offset N]");
+        out.println("  projects create --name NAME --workspace PATH");
+        out.println("  sessions list --project ID [--limit N] [--offset N]");
+        out.println("  sessions create --project ID [--runtime stub]");
+        out.println("  runs list [--session ID] [--limit N] [--offset N]");
+        out.println("  runs start --session ID --prompt TEXT [--scenario normal|approval|wait]");
+        out.println("  runs show|cancel|retry ID");
+        out.println("  runs events ID [--after N] [--limit N]");
+        out.println("  runs watch ID [--after N]");
+        out.println("  approvals list --run ID");
+        out.println("  approvals approve|deny ID");
+        out.println();
+        out.println("Default server: http://127.0.0.1:7820; only loopback HTTP URLs are supported.");
+        out.println("Place --server before the command. Persistent output is JSON; watch emits SSE.");
+        out.println("The local demo is ephemeral. All M1 execution scenarios are fixtures, not AI work.");
     }
 
     private static String implementationVersion() {
         String version = ExecvoriCli.class.getPackage().getImplementationVersion();
-        return version == null ? "0.1.0-SNAPSHOT" : version;
+        return version == null ? "0.2.0-SNAPSHOT" : version;
     }
 }

@@ -3,6 +3,11 @@ spring:
     name: execvori-ex
   codec:
     max-in-memory-size: 64KB
+execvori:
+  database:
+    path: ${user.home}/.execvori/execvori.db
+  execution:
+    max-concurrency: 4
 server:
   address: 127.0.0.1
   port: 7820

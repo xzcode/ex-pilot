@@ -31,7 +31,7 @@ class LocalOnlyConfigurationTest {
                 .withBean(ServerProperties.class, () -> properties).run(context -> {
                     assertThat(context).hasFailed();
                     assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(IllegalStateException.class)
-                            .hasStackTraceContaining("M0 requires a loopback server.address");
+                            .hasStackTraceContaining("requires a loopback server.address");
                 });
     }
 
@@ -45,7 +45,7 @@ class LocalOnlyConfigurationTest {
                 .run(context -> {
                     assertThat(context).hasFailed();
                     assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(IllegalStateException.class)
-                            .hasStackTraceContaining("M0 does not support management.server.port");
+                            .hasStackTraceContaining("does not support management.server.port");
                 });
     }
 }

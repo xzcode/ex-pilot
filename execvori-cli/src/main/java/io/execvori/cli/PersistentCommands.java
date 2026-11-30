@@ -1,0 +1,251 @@
+package io.execvori.cli;
+
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.net.URI;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/** Maps explicit command arguments to the local control API. */
+final class PersistentCommands {
+    private final URI server;
+
+    PersistentCommands(URI server) {
+        this.server = server;
+    }
+
+    int run(String[] args, PrintWriter out, PrintWriter err) {
+        Request request = parse(args);
+        try (ControlClient client = new ControlClient(server)) {
+            return request.watch() ? client.watch(request.path(), out, err)
+                    : client.request(request.method(), request.path(), request.json(), out, err);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            err.println("Operation interrupted.");
+            return 1;
+        } catch (IOException exception) {
+            err.println("Local server request failed: " + exception.getClass().getSimpleName());
+            return 1;
+        }
+    }
+
+    private static Request parse(String[] args) {
+        if (args.length < 2) {
+            throw new IllegalArgumentException("A subcommand is required; run help for usage");
+        }
+        return switch (args[0]) {
+            case "projects" -> projects(args);
+            case "sessions" -> sessions(args);
+            case "runs" -> runs(args);
+            case "approvals" -> approvals(args);
+            default -> throw new IllegalArgumentException("Unknown command");
+        };
+    }
+
+    private static Request projects(String[] args) {
+        return switch (args[1]) {
+            case "list" -> {
+                Map<String, String> options = options(args, 2, Set.of("--limit", "--offset"));
+                yield get("/api/v1/projects?" + pagination(options));
+            }
+            case "create" -> {
+                Map<String, String> options = options(args, 2, Set.of("--name", "--workspace"));
+                yield post("/api/v1/projects", json(Map.of("name", required(options, "--name"),
+                        "workspace", required(options, "--workspace"))));
+            }
+            default -> throw new IllegalArgumentException("Unknown projects subcommand");
+        };
+    }
+
+    private static Request sessions(String[] args) {
+        return switch (args[1]) {
+            case "list" -> {
+                Map<String, String> options = options(args, 2, Set.of("--project", "--limit", "--offset"));
+                yield get("/api/v1/sessions?projectId=" + uuid(required(options, "--project")) + "&" + pagination(options));
+            }
+            case "create" -> {
+                Map<String, String> options = options(args, 2, Set.of("--project", "--runtime"));
+                yield post("/api/v1/sessions", json(Map.of("projectId", uuid(required(options, "--project")),
+                        "runtimeId", options.getOrDefault("--runtime", "stub"))));
+            }
+            default -> throw new IllegalArgumentException("Unknown sessions subcommand");
+        };
+    }
+
+    private static Request runs(String[] args) {
+        return switch (args[1]) {
+            case "list" -> {
+                Map<String, String> options = options(args, 2, Set.of("--session", "--limit", "--offset"));
+                String query = pagination(options);
+                if (options.containsKey("--session")) {
+                    query += "&sessionId=" + uuid(options.get("--session"));
+                }
+                yield get("/api/v1/runs?" + query);
+            }
+            case "start" -> {
+                Map<String, String> options = options(args, 2, Set.of("--session", "--prompt", "--scenario"));
+                String scenario = options.getOrDefault("--scenario", "normal");
+                if (!Set.of("normal", "approval", "wait").contains(scenario)) {
+                    throw new IllegalArgumentException("--scenario must be normal, approval or wait");
+                }
+                yield post("/api/v1/runs", json(Map.of("sessionId", uuid(required(options, "--session")),
+                        "prompt", required(options, "--prompt"), "scenario", scenario)));
+            }
+            case "show", "cancel", "retry" -> {
+                requireLength(args, 3);
+                String path = "/api/v1/runs/" + uuid(args[2]);
+                yield args[1].equals("show") ? get(path) : post(path + "/" + args[1], "{}");
+            }
+            case "events", "watch" -> {
+                if (args.length < 3) {
+                    throw new IllegalArgumentException("A run ID is required");
+                }
+                boolean watch = args[1].equals("watch");
+                Map<String, String> options = options(args, 3, watch ? Set.of("--after") : Set.of("--after", "--limit"));
+                String path = "/api/v1/runs/" + uuid(args[2]) + "/events" + (watch ? "/stream" : "")
+                        + "?after=" + nonnegative(options.getOrDefault("--after", "0"), "--after");
+                if (!watch) {
+                    path += "&limit=" + limit(options);
+                }
+                yield new Request("GET", path, null, watch);
+            }
+            default -> throw new IllegalArgumentException("Unknown runs subcommand");
+        };
+    }
+
+    private static Request approvals(String[] args) {
+        return switch (args[1]) {
+            case "list" -> {
+                Map<String, String> options = options(args, 2, Set.of("--run"));
+                yield get("/api/v1/runs/" + uuid(required(options, "--run")) + "/approvals");
+            }
+            case "approve", "deny" -> {
+                requireLength(args, 3);
+                yield post("/api/v1/approvals/" + uuid(args[2]) + "/decision",
+                        json(Map.of("approved", args[1].equals("approve"))));
+            }
+            default -> throw new IllegalArgumentException("Unknown approvals subcommand");
+        };
+    }
+
+    private static Request get(String path) {
+        return new Request("GET", path, null, false);
+    }
+
+    private static Request post(String path, String json) {
+        return new Request("POST", path, json, false);
+    }
+
+    private static Map<String, String> options(String[] args, int start, Set<String> allowed) {
+        Map<String, String> result = new LinkedHashMap<>();
+        for (int index = start; index < args.length; index += 2) {
+            String option = args[index];
+            if (!allowed.contains(option) || index + 1 >= args.length || result.containsKey(option)) {
+                throw new IllegalArgumentException("Unknown, duplicate or incomplete option: " + option);
+            }
+            result.put(option, args[index + 1]);
+        }
+        return result;
+    }
+
+    private static String required(Map<String, String> options, String key) {
+        String value = options.get(key);
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(key + " requires a non-blank value");
+        }
+        return value;
+    }
+
+    private static String pagination(Map<String, String> options) {
+        return "limit=" + limit(options) + "&offset=" + nonnegative(options.getOrDefault("--offset", "0"), "--offset");
+    }
+
+    private static long limit(Map<String, String> options) {
+        long value = nonnegative(options.getOrDefault("--limit", "100"), "--limit");
+        if (value < 1 || value > 1000) {
+            throw new IllegalArgumentException("--limit must be 1..1000");
+        }
+        return value;
+    }
+
+    private static long nonnegative(String value, String name) {
+        try {
+            long parsed = Long.parseLong(value);
+            if (parsed < 0) {
+                throw new NumberFormatException();
+            }
+            return parsed;
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException(name + " must be a nonnegative integer");
+        }
+    }
+
+    private static String uuid(String value) {
+        try {
+            UUID parsed = UUID.fromString(value);
+            if (!parsed.toString().equalsIgnoreCase(value)) {
+                throw new IllegalArgumentException();
+            }
+            return parsed.toString();
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("Expected a UUID identifier");
+        }
+    }
+
+    private static void requireLength(String[] args, int length) {
+        if (args.length != length) {
+            throw new IllegalArgumentException("Expected exactly one identifier after " + args[1]);
+        }
+    }
+
+    static String json(Map<String, ?> fields) {
+        StringBuilder output = new StringBuilder("{");
+        boolean first = true;
+        for (var field : fields.entrySet()) {
+            if (!first) {
+                output.append(',');
+            }
+            first = false;
+            quote(output, field.getKey());
+            output.append(':');
+            if (field.getValue() instanceof Boolean value) {
+                output.append(value);
+            } else if (field.getValue() instanceof String value) {
+                quote(output, value);
+            } else {
+                throw new IllegalArgumentException("Unsupported JSON field type");
+            }
+        }
+        return output.append('}').toString();
+    }
+
+    private static void quote(StringBuilder output, String value) {
+        output.append('"');
+        for (int index = 0; index < value.length(); index++) {
+            char character = value.charAt(index);
+            switch (character) {
+                case '"' -> output.append("\\\"");
+                case '\\' -> output.append("\\\\");
+                case '\n' -> output.append("\\n");
+                case '\r' -> output.append("\\r");
+                case '\t' -> output.append("\\t");
+                case '\b' -> output.append("\\b");
+                case '\f' -> output.append("\\f");
+                default -> {
+                    if (character < 0x20 || Character.isSurrogate(character)) {
+                        output.append("\\u");
+                        String hex = Integer.toHexString(character);
+                        output.append("0".repeat(4 - hex.length())).append(hex);
+                    } else {
+                        output.append(character);
+                    }
+                }
+            }
+        }
+        output.append('"');
+    }
+
+    private record Request(String method, String path, String json, boolean watch) {}
+}

@@ -23,6 +23,8 @@ public record RuntimeEvent(UUID eventId, UUID runId, long sequence, Instant time
             case EventPayload.StateChanged ignored -> EventType.STATE_CHANGED;
             case EventPayload.TextDelta ignored -> EventType.TEXT_DELTA;
             case EventPayload.RunFinished ignored -> EventType.RUN_FINISHED;
+            case EventPayload.ApprovalRequested ignored -> EventType.APPROVAL_REQUESTED;
+            case EventPayload.ApprovalResolved ignored -> EventType.APPROVAL_RESOLVED;
         };
         if (type != expected) {
             throw new IllegalArgumentException("Event type and payload do not match");

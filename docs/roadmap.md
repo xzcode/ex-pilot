@@ -1,11 +1,11 @@
 # Development roadmap
 
-Milestones are acceptance gates, not delivery-date promises. Status: **M0 complete (2026-11-30)**; M1 is next. See the [verification record](verification/m0.md) and [handoff](handoff.md).
+Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete (2026-11-30)**; M2 is next. See the [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
 
 | Stage | Scope | Acceptance gate |
 | --- | --- | --- |
 | M0 — complete | Repository baseline, architecture, ADRs, build scaffolding | Six modules, documented runtime contract, clean build, packaged smoke, reproducible JARs and Apache-2.0 |
-| M1 | Domain, local persistence, control API, fake runtime, CLI | Create project/session/run; stream typed events; approve, cancel, restart and replay without data loss |
+| M1 — complete | Domain, local persistence, control API, fake runtime, CLI | Create project/session/run; stream typed events; approve, cancel, restart and retain/replay committed history |
 | M2 | First real external runtime (Codex), local worker | Execute a real coding task in an authorized test repo, show diff and actual test output, handle cancellation and provider failure |
 | M3 | Claude Code / OpenCode adapters, desktop/Web UI | Multiple projects and sessions, runtime capability discovery, Git worktree workflow, approvals, reconnect and consistent UI |
 | M4 | Native harness foundation | Direct model API, typed tool loop, scoped file and shell tools, streaming, budget and cancellation |
@@ -31,7 +31,20 @@ Security, observability, accessibility and validation are continuous requirement
 - [x] Verify a clean build: 36 tests, zero failures/errors/skips; packaged CLI/HTTP smoke passed.
 - [x] Repeat clean packaging without rerunning tests; both executable JAR SHA-256 values are unchanged in the same environment.
 
-M0 is a runnable engineering foundation. Its HTTP demo returns a collected JSON result; it does not yet provide durable sessions, SSE, an approval API, a real model connection or a graphical client. Those remain explicit later gates.
+M0 delivered the runnable engineering foundation. Its original HTTP demo still returns a collected, non-persistent JSON result; the separate M1 execution API provides the durable workflow.
+
+## M1 implementation checklist
+
+- [x] Add SQLite storage, versioned/checksummed migrations, transactional state/events and single-process database ownership.
+- [x] Persist and query projects, sessions, run inputs, attempts and approvals through HTTP and CLI.
+- [x] Dispatch queued work with bounded concurrency and one executing attempt per session.
+- [x] Read ordered events through JSON pages and SSE; reconnect using retained sequence IDs.
+- [x] Exercise approval, cancellation and linked explicit retries through deterministic fixture scenarios.
+- [x] Pause interrupted work on restart, expire stale approvals and preserve completed history.
+- [x] Pass automated tests, five foundation smoke groups and six durable-workflow smoke groups, including a forced JVM termination and restart against the same database; exact counts are in the verification record.
+- [x] Extend the Ubuntu/Windows/macOS workflow to run both packaged smoke scripts and retain reports/artifacts.
+
+M1 validates the local control plane. The runtime remains a fixture with no model calls, shell execution or project-file modification. The next acceptance gate is a real Codex task in an explicitly authorized test workspace, with captured changes and verification evidence.
 
 ## Development policy
 

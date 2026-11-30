@@ -13,13 +13,13 @@ import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
-/** Browser clients are not part of M0; reject their state-changing requests. */
+/** Browser authentication is not implemented; reject browser state-changing requests. */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class BrowserOriginFilter implements WebFilter {
     private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS");
     private static final byte[] REJECTION = ("{\"code\":\"BROWSER_ORIGIN_FORBIDDEN\","
-            + "\"message\":\"M0 accepts state-changing requests from local command-line clients only.\"}")
+            + "\"message\":\"This local server accepts state-changing requests from command-line clients only.\"}")
             .getBytes(StandardCharsets.UTF_8);
 
     @Override

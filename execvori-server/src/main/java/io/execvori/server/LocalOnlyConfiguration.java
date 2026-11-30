@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
-/** Prevents configuration overrides from exposing the unauthenticated M0 API. */
+/** Prevents configuration overrides from exposing the unauthenticated local API. */
 @Configuration(proxyBeanMethods = false)
 class LocalOnlyConfiguration {
     @Bean
@@ -22,11 +22,11 @@ class LocalOnlyConfiguration {
     static void requireLoopback(InetAddress address, String managementPort) {
         if (address == null || !address.isLoopbackAddress()) {
             throw new IllegalStateException(
-                    "M0 requires a loopback server.address (127.0.0.1 or ::1); remote access is not implemented.");
+                    "The local API requires a loopback server.address (127.0.0.1 or ::1); remote access is not implemented.");
         }
         if (managementPort != null) {
             throw new IllegalStateException(
-                    "M0 does not support management.server.port; health uses the same loopback listener.");
+                    "The local API does not support management.server.port; health uses the same loopback listener.");
         }
     }
 }

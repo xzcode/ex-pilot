@@ -21,7 +21,7 @@ class ExecvoriCliTest {
         assertTrue(help.stdout().contains("demo [--prompt <text>]"));
         Result version = execute("--version");
         assertEquals(0, version.status());
-        assertTrue(version.stdout().contains("Execvori EX 0.1.0-SNAPSHOT (M0)"));
+        assertTrue(version.stdout().contains("Execvori EX 0.2.0-SNAPSHOT (M1)"));
     }
 
     @Test
@@ -53,7 +53,7 @@ class ExecvoriCliTest {
     void doctorReportsVolatileStorageAndNoProviderIntegration() {
         Result result = execute("doctor");
         assertEquals(0, result.status());
-        assertTrue(result.stdout().contains("Storage: IN_MEMORY (not persisted)"));
+        assertTrue(result.stdout().contains("Local demo storage: IN_MEMORY (not persisted)"));
         assertTrue(result.stdout().contains("External providers: not implemented"));
     }
 
@@ -91,7 +91,7 @@ class ExecvoriCliTest {
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(output)).toString();
             assertEquals(0, process.exitValue(), new String(errors, StandardCharsets.UTF_8));
-            assertTrue(help.contains(" — local M0 command line"));
+            assertTrue(help.contains(" — local M1 command line"));
             assertTrue(help.contains("demo [--prompt <text>]"));
         } finally {
             if (process.isAlive()) {

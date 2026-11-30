@@ -1,4 +1,4 @@
-name: M0 build and smoke
+name: Build and smoke
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: m0-${{ github.workflow }}-${{ github.ref }}
+  group: build-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -41,28 +41,34 @@ jobs:
         run: .\mvnw.cmd -B -ntp clean verify
       - name: Packaged application smoke (Linux/macOS)
         if: runner.os != 'Windows'
-        run: python3 scripts/smoke.py
+        run: |
+          python3 scripts/smoke.py
+          python3 scripts/m1-smoke.py
       - name: Packaged application smoke (Windows)
         if: runner.os == 'Windows'
-        run: python scripts/smoke.py
+        run: |
+          python scripts/smoke.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/m1-smoke.py
       - name: Keep test evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: m0-evidence-${{ matrix.os }}
+          name: m1-evidence-${{ matrix.os }}
           path: |
             **/target/surefire-reports/
             target/smoke/
+            target/m1-smoke/
           if-no-files-found: ignore
           retention-days: 7
       - name: Keep executable JARs
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: execvori-ex-m0-java21
+          name: execvori-ex-m1-java21
           path: |
-            execvori-server/target/execvori-server-0.1.0-SNAPSHOT.jar
-            execvori-cli/target/execvori-cli-0.1.0-SNAPSHOT.jar
+            execvori-server/target/execvori-server-0.2.0-SNAPSHOT.jar
+            execvori-cli/target/execvori-cli-0.2.0-SNAPSHOT.jar
             LICENSE
             NOTICE
           if-no-files-found: error

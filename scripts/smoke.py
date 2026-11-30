@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise packaged M0 applications with only Python's standard library and Java."""
+"""Exercise packaged foundation applications with Python's standard library and Java."""
 
 import argparse
 import json
@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
@@ -80,11 +81,13 @@ def main():
 
     log_path = evidence / "server.log"
     server = None
+    database_directory = tempfile.TemporaryDirectory(prefix="execvori-foundation-")
     try:
         with log_path.open("w", encoding="utf-8") as log:
             server = subprocess.Popen(
                 [args.java, "-Dfile.encoding=UTF-8", "-jar", str(jars["server"]),
-                 "--server.address=127.0.0.1", "--server.port=0"],
+                 "--server.address=127.0.0.1", "--server.port=0",
+                 "--execvori.database.path=" + str(Path(database_directory.name) / "control.db")],
                 cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
             )
             deadline = time.monotonic() + args.startup_timeout
@@ -107,9 +110,9 @@ def main():
             passed("packaged WebFlux server starts on an ephemeral loopback port; health UP")
 
             status, system = request(base_url, "/api/v1/system")
-            require(status == 200 and system.get("milestone") == "M0", f"Unexpected system response: {system}")
-            require(system.get("storageMode") == "IN_MEMORY", f"M0 must identify volatile storage: {system}")
-            require(system.get("externalRuntimesAvailable") is False, f"M0 must not claim real adapters: {system}")
+            require(status == 200 and system.get("milestone") == "M1", f"Unexpected system response: {system}")
+            require(system.get("storageMode") == "SQLITE", f"M1 must identify persistent storage: {system}")
+            require(system.get("externalRuntimesAvailable") is False, f"M1 must not claim real adapters: {system}")
             status, runtimes = request(base_url, "/api/v1/runtimes")
             require(status == 200 and len(runtimes) == 1 and runtimes[0]["id"] == "stub", f"Unexpected runtimes: {runtimes}")
             passed("system capability report and stub runtime discovery")
@@ -140,15 +143,16 @@ def main():
             except subprocess.TimeoutExpired:
                 server.kill()
                 server.wait(timeout=5)
+        database_directory.cleanup()
 
     result = {"status": "PASSED", "version": version, "checks": checks}
     (evidence / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"M0 smoke passed ({len(checks)} groups); evidence: target/smoke/result.json")
+    print(f"Foundation smoke passed ({len(checks)} groups); evidence: target/smoke/result.json")
 
 
 if __name__ == "__main__":
     try:
         main()
     except (AssertionError, OSError, subprocess.SubprocessError, ValueError) as error:
-        print(f"M0 smoke FAILED: {error}", file=sys.stderr)
+        print(f"Foundation smoke FAILED: {error}", file=sys.stderr)
         sys.exit(1)

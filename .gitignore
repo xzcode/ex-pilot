@@ -14,8 +14,13 @@ Thumbs.db
 *.db
 *.db-shm
 *.db-wal
+*.db-journal
+*.db.lock
 *.sqlite
 *.sqlite3
+*.sqlite-shm
+*.sqlite-wal
+*.sqlite.lock
 .execvori/
 node_modules/
 dist/
