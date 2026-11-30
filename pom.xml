@@ -37,6 +37,7 @@
     <module>execvori-runtime-spi</module>
     <module>execvori-runtime-stub</module>
     <module>execvori-runtime-codex</module>
+    <module>execvori-runtime-external</module>
     <module>execvori-control</module>
     <module>execvori-storage</module>
     <module>execvori-server</module>
@@ -129,6 +130,11 @@
           <version>3.5.4</version>
           <configuration>
             <argLine>-Dfile.encoding=UTF-8</argLine>
+            <environmentVariables>
+              <GIT_CONFIG_NOSYSTEM>1</GIT_CONFIG_NOSYSTEM>
+              <GIT_CONFIG_GLOBAL>${maven.multiModuleProjectDirectory}/.mvn/fixture.gitconfig</GIT_CONFIG_GLOBAL>
+              <GIT_CONFIG_COUNT>0</GIT_CONFIG_COUNT>
+            </environmentVariables>
           </configuration>
         </plugin>
         <plugin>

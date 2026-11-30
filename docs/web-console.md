@@ -1,7 +1,8 @@
-# Local Web control console (M3 candidate)
+# Local Web control console
 
-This slice adds an optional Vue 3 / TypeScript interface to the existing M2 candidate. It does not
-close the M2 real-provider gate or the remaining M3 provider, worktree and desktop gates.
+The Vue 3 / TypeScript console controls the durable local execution service from a browser or
+the Tauri desktop shell. Runtime implementation, desktop packages and live-provider acceptance
+are tracked separately in the [M3 verification record](verification/m3.md).
 
 ## Build and launch
 
@@ -22,7 +23,8 @@ can omit the frontend and continue to use the API/CLI. Do not commit the generat
 ## Workflow
 
 - Register a project with a name and absolute local path. Registration is metadata, not an
-  execution grant. Choose its session and the runtime that is actually available.
+  execution grant. Choose an available runtime when creating a session. The status panel shows
+  supported capabilities as well as the reason a configured runtime is unavailable.
 - Create a run from the prompt; the stub explicitly offers normal, approval and wait fixtures.
   For optional Codex, enable it separately using its own supported login, verify runtime status,
   and explicitly type the exact workspace path to grant execution. The Codex integration is
@@ -56,8 +58,8 @@ programs, whose origin-less CLI calls remain supported.
 
 Use a browser that supports Fetch Metadata and EventSource. Do not expose the service through
 a reverse proxy, tunnel or remote bind. Local malicious programs remain outside this boundary.
-See the [threat model](security/threat-model.md). The initial mark is temporary, not official
-EX brand artwork. More languages, desktop packaging, mobile and other runtimes remain future work.
+See the [threat model](security/threat-model.md). The console uses the pinned EX Brand V1.0 icon. The [desktop shell](desktop.md) reuses these
+views and the same origin checks. Mobile controls and wider localization remain future work.
 
 ## Browser acceptance
 
@@ -73,17 +75,27 @@ and shuts down that process afterward. It exercises real browser rendering, crea
 reopening, SSE replay, cancellation, persisted theme and language switching using the stub.
 No real model is invoked. See [verification](verification/m3-web.md) for actual observed outcomes.
 
-## M3: installation discovery and worktree inventory
+## Provider sessions and managed worktrees
 
-The runtime status panel distinguishes installed command candidates from executable adapters.
-Claude Code (claude) and OpenCode (opencode) are discovered via the server process PATH without
-executing them or accessing their configuration or credentials. Their status is unavailable for
-execution until the provider protocol and isolation gates pass. A PATH hit is not a verified
-version, login, executable health or account capability.
+The runtime status panel reports the real configured adapters. All external execution is disabled
+by default. Enabling Claude Code or OpenCode opts into supported CLI probes; executable/version
+availability alone does not establish model access. Only available runtimes appear in new-session
+selection. See [provider configuration and isolation](external-runtimes.md).
 
-After explicitly granting a registered existing Git worktree root, click Inspect in Git worktrees.
-The server runs a bounded read-only Git inventory and returns the registered worktrees, HEAD,
-branch, detached/locked/prunable flags and the current worktree. The API is
-GET /api/v1/projects/{id}/worktrees. Results describe repository metadata only; other paths are
-not new grants. No worktree is created, deleted, switched, unlocked or pruned by this operation.
-A revoked grant, nested non-root directory or invalid repository is rejected.
+After authorizing a Git project, **Inspect** reads existing worktree metadata and a paginated list
+of managed worktrees. **New worktree** accepts a project name, new absolute directory under an
+existing canonical parent, unused branch, starting commit/ref and available runtime. It creates
+a separate checkout, project and initial session, then opens that session. The new directory has
+no execution grant until its exact path is explicitly authorized.
+
+Return to the source project to inspect or remove its managed worktrees. Removal requires the
+exact recorded path and refuses dirty, untracked, ignored, locked-by-others or occupied checkouts.
+The branch and persisted history are retained. A removed checkout can still open its session to
+read history; new attempts and new grants for it are refused.
+
+Interrupted operations show **Recovery required**. Confirm the recorded path and verify that the
+prior Git operation and its children have stopped before using **Check interrupted worktree**.
+The server checks ownership and repository state and never resets user files or recreates an
+execution grant automatically. API routes and detailed conflict cases are documented in the
+[managed worktree guide](managed-worktrees.md). Existing unmanaged inventory paths are never
+adopted or removed automatically.

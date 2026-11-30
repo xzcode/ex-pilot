@@ -1,8 +1,8 @@
-# Local execution threat model: M2
+# Local execution threat model: M3 candidate
 
 ## Supported deployment and stored assets
 
-Execvori is a single-user local service with one owning server process for each SQLite database. CLI persistent commands connect over loopback HTTP. The default stub exercises orchestration without a model or project-file access. The optional Codex adapter is disabled by default; enabling it permits externally authenticated provider execution in explicitly authorized local Git workspaces.
+Execvori is a single-user local service with one owning server process for each SQLite database. CLI persistent commands connect over loopback HTTP. The default stub exercises orchestration without a model or project-file access. Optional Codex, Claude Code and OpenCode adapters are disabled by default; enabling one permits its supported provider execution mode in explicitly authorized local Git workspaces.
 
 Persistent assets include project names, workspace paths/grants, prompts, sessions, run state, approval decisions, tool output and retained artifacts. **SQLite contents are plaintext.** The application provides no credential store or database encryption. Local OS account and filesystem permissions remain the boundary for stored data. Codex may send project context and prompts to its configured provider using the existing supported login; Execvori does not read or copy that login's authentication files.
 
@@ -28,7 +28,7 @@ Persistent assets include project names, workspace paths/grants, prompts, sessio
 | Terminal result mutation | Checked transitions; new ID for retry | Direct external database edits are unsupported |
 | Mistaking output for verified correctness | Preserve artifact provenance/truncation/hash; independent real acceptance verifier | Provider success or a reported passing command does not prove the resulting code correct |
 
-Observed acceptance and blockers are in [M2 verification](../verification/m2.md); historical durable-control evidence remains in [M1 verification](../verification/m1.md). A simulated protocol pass is not real provider execution, a sandbox penetration test or a security certification.
+Observed acceptance and blockers are in [M2 verification](../verification/m2.md) and [M3 verification](../verification/m3.md); historical durable-control evidence remains in [M1 verification](../verification/m1.md). A simulated protocol pass is not real provider execution, a sandbox penetration test or a security certification. Codex-specific effective-sandbox controls in this table do not imply that Claude/OpenCode inherit the Codex sandbox; their narrower tool boundary is described below.
 
 ## Workspace authorization and supported approval
 
@@ -79,3 +79,51 @@ Remote or browser clients need authentication, transport protection, origin/CSRF
 The browser console is same-origin static content from the packaged server. The filter rejects unrecognized Host/port values to reduce DNS rebinding exposure, rejects cross-origin requests and requires same-origin fetch metadata plus an unguessable process-scoped header for browser writes. Capability acquisition requires the custom browser header and same-origin fetch metadata. The token is held only in page memory and regenerated on restart. No CORS permission, external scripts, embedding, credential persistence or public listener is added. A stale-token mutation fails visibly and is not automatically retried.
 
 These controls address hostile websites, not malicious local programs, which can send native requests or forge headers. Local host trust remains required. Vue escapes provider text and artifacts instead of interpreting them as HTML. The browser cannot automatically reconcile a retained workspace guard. Remote authentication and stronger host isolation remain separate gates.
+
+## M3 Claude Code and OpenCode file tools
+
+The new adapters expose explicit regular-file reads/searches and completely reviewed writes/edits.
+They deny shell, arbitrary network tools, agents, directory globbing and unsupported tools. Paths
+are canonicalized, aliases/symlinks and protected control paths are rejected, and the current
+file must still match the approved snapshot before a mutation is allowed. A broad workspace
+grant does not approve each write: supported writes still require a single-use durable decision.
+Configured and managed deny rules remain effective. Automatic instructions, custom plugins,
+agent overrides and formatter side effects are checked or refused rather than silently exposed.
+OpenCode uses guard-owned file implementations to avoid implicit formatter commands and
+instruction loading in its built-in file tools. The exact supported subset is in
+[external-runtimes.md](../external-runtimes.md).
+
+OpenCode's server can execute scheduled work from its persistent database, while that same
+database may supply an organization identity and policy. The adapter therefore refuses ordinary
+shared-state mode. An explicitly selected one-shot database mode is accepted only after
+read-only schema and account-presence checks against known persistent locations. These queries
+do not select credential values, account IDs or task history. Saved identities, legacy credential
+files, unknown schemas and unverifiable paths block the mode; their policies are not bypassed
+by copying authentication or simply selecting another database. Persistent OAuth integration is
+not supported by this milestone. The operator must keep provider account/configuration state
+stable for an attempt; this preflight is not a lock against unrelated host-side changes.
+
+Provider executables, their dependencies and their normal model connections remain trusted.
+These restrictions do not supply an OS sandbox, container, separate user or protection from
+malicious replacement binaries. An independent deadline and owned-process cleanup handle a
+provider blocked on protocol input; uncertainty still pauses the attempt and retains its guard.
+
+## M3 worktree and desktop boundaries
+
+Managed worktrees are checkout organization, not privilege isolation. Creation/removal requires
+a source grant and records durable intent first. The child project receives no inherited grant.
+Git common-directory identity, pointer/backlink, UUID owner marker and lock are checked before
+cleanup. Dirty tracked/untracked/ignored files, hidden index flags, dependent work and unresolved
+execution state block removal. Checkout filters and executable hooks are refused without
+silently removing the user's policies. Branches and history remain after successful removal.
+Git process identities are not durably retained; interrupted-operation reconciliation requires
+the operator to verify the prior Git process and children stopped before confirming the path.
+
+The desktop package starts only its bundled Java service with private application data and an
+OS-assigned first port. Readiness must come from its owned child PID. Later launches preserve
+that port for browser preferences and fail if another listener occupies it; they do not attach
+to an existing service. Navigation stays at the exact owned loopback origin, native IPC is
+disabled and new-window/download requests are rejected. Closing the application requests normal
+server shutdown through the parent pipe and waits for cleanup; uncertain shutdown is not
+reported as stopped. The separate WebView smoke path is trusted test code, not a production
+capability. Packages remain unsigned development candidates.

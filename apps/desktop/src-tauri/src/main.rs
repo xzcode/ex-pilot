@@ -214,17 +214,24 @@ fn bundle_smoke(resources: &std::path::Path) -> Result<(), String> {
     let data = std::env::temp_dir().join(format!("execvori-desktop-package-{}-{stamp}", std::process::id()));
     // Atomically claim a new disposable directory; never follow an existing test path.
     std::fs::create_dir(&data).map_err(|e| e.to_string())?;
+    eprintln!("Desktop package smoke: start bundled server");
     let mut backend = Backend::start(resources, &data)?;
     let first_port = backend.port;
+    eprintln!("Desktop package smoke: read bundled Web console");
     let check = backend.smoke_check();
+    eprintln!("Desktop package smoke: stop first server");
     backend.shutdown(Duration::from_secs(30))?;
     check?;
+    eprintln!("Desktop package smoke: reopen the saved origin");
     let mut reopened = Backend::start(resources, &data)?;
     let stable_origin = reopened.port == first_port;
+    eprintln!("Desktop package smoke: read reopened Web console");
     let check = reopened.smoke_check();
+    eprintln!("Desktop package smoke: stop reopened server");
     reopened.shutdown(Duration::from_secs(30))?;
     if !stable_origin { return Err("The desktop origin changed on restart".into()); }
     check?;
+    eprintln!("Desktop package smoke: remove disposable data");
     std::fs::remove_dir_all(data).map_err(|e| e.to_string())?;
     println!("{{\"desktopBundle\":\"passed\",\"loopback\":true,\"bundledJava\":true,\"gracefulStop\":true,\"stableOriginOnRestart\":true}}");
     Ok(())

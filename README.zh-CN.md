@@ -10,29 +10,34 @@
 
 Execvori EX 是本地优先的 AI Agent 管理与执行平台，长期采用第三方运行时适配与自研 Harness 并行发展的路线。
 
-## 当前范围：M2 可选 Codex 接入
+## 当前范围：M3 桌面与本地执行候选版本
 
-Execvori 已具备 SQLite 项目、会话、任务、事件与审批存储，以及本地 WebFlux API 和 CLI。M2 加入可选的 Codex app-server 适配、明确的工作区授权、受管理的子进程执行、工具事件及文本产物留存。**Codex 默认关闭。** 无需供应商账号即可继续使用确定性的 stub 演示运行时。
+Execvori 已具备 SQLite 项目、会话、任务、有序事件、审批与产物存储，以及本地 WebFlux API、
+CLI、Vue 控制台和 Tauri 桌面端。可选 Codex、Claude Code 和 OpenCode 适配器共用工作区授权、
+持久化事件、取消和恢复流程。**外部运行时默认关闭。** 无需供应商账号即可使用确定性的 stub。
 
-| 已提供 | 后续计划 |
+| 已实现 | 后续阶段 |
 | --- | --- |
-| 项目、会话、任务的持久化创建与查询 | Claude Code、OpenCode 接入 |
-| 可选 Codex 进程适配与工作区授权 | 自研 Harness 及其工具 |
-| 有序持久化事件、JSON 分页与 SSE 重连 | 上下文压缩、供应商检查点续跑 |
-| 限定范围的文件审批、取消和关联重试 | 自动化 worktree 管理及更广的审批策略 |
-| 工具事件、带来源和哈希的产物元数据 | 通用的独立成果验证服务 |
-| 本地 API、CLI、分开的模拟与真实供应商验收脚本 | 远程 Worker、Tauri 桌面端及多 Agent 调度 |
+| 持久化项目、会话、任务、审批和产物 | 原生模型 API 与工具循环 Harness（M4） |
+| 可选 Codex app-server、Claude Code stdio、OpenCode ACP 接入 | 上下文压缩与供应商检查点恢复 |
+| 限定范围的文件变更审批、取消和关联重试 | 更广的工具执行与审批策略 |
+| Git 工作树创建、会话关联、安全清理与恢复 | 多 Agent 调度与自动合并 |
+| 本地 Web 控制台与自带 Java 的原生桌面包 | 有认证的远程 Worker 和移动控制 |
+| 中英文、系统语言与四种主题 | 签名发布、升级和更多语言 |
 
-适配器实现与实际验收证据分别记录。`scripts/m2-smoke.py` 使用明确标注的模拟协议进程，不能证明真实模型调用或供应商沙箱有效。`scripts/m2-codex-smoke.py` 是需要明确启用的真实验收：真实 Codex 修改必须修复一个原本失败的独立验证程序，并观察真实进程的取消与故障处理。当前结果及环境阻塞见 [M2 验收记录](docs/verification/m2.md)。版本和登录预检成功，不代表 app-server 能启动、模型可用或额度充足。
+实现与真实验收分开记录。[M3 验收记录](docs/verification/m3.md)列出实际结果与剩余账号验收条件。
+版本预检、协议模拟或 CLI 握手成功均不等于真实模型任务成功。
+此前的 [M2 Codex 真实验收](docs/verification/m2.md)继续独立跟踪，不会因 M3 推进而自动完成。
 
-提示词、工作区路径、工具输出和运行历史以明文保存在 SQLite 中。启用后的 Codex 任务可以向配置的供应商发送项目上下文，并修改授权的 Git 工作区。Execvori 不读取或复制 Codex 认证文件，不提供订阅，也不存储供应商凭据。启用前请阅读[本地执行边界](docs/security/threat-model.md)。
+提示词、工作区路径和保留的输出以明文存入 SQLite。启用后的供应商可以接收项目上下文并修改明确
+授权的 Git 工作区。Execvori 不复制供应商认证文件，不提供订阅，也不存储供应商凭据。
+详见[本地执行边界](docs/security/threat-model.md)。
 
-## 本地 Web 控制台（M3 开发中）
+## Web 与桌面工作流程
 
-首版 Vue 3 / TypeScript 控制台在构建前端后随服务端 JAR 打包。可创建项目、会话与任务、
-查看运行时可用性、订阅持久化 SSE 事件、查看审批及产物、取消和创建关联重试。支持英文、
-简体中文和跟随系统语言，提供纯黑、灰色、柔和白、白色及跟随系统主题，并保存本地外观偏好。
-尚未开放远程监听、供应商线程续跑或新增供应商适配器。
+Vue 3 / TypeScript 控制台可管理项目、会话和任务，显示实际运行时可用性与能力，订阅持久化 SSE
+事件，查看审批与产物，取消任务和创建关联重试。支持英文、简体中文、跟随系统语言，以及纯黑、灰色、
+柔和白、白色和跟随系统主题，并保留外观偏好。界面使用已核准的 EX Brand V1.0 图标。
 
 先构建前端，再构建 Maven 工程（CI 使用 Node.js 24）：
 
@@ -42,18 +47,42 @@ Execvori 已具备 SQLite 项目、会话、任务、事件与审批存储，以
     cd ../..
     ./mvnw -B -ntp clean verify
 
-启动下文的服务端 JAR 后，在本机浏览器直接访问 http://127.0.0.1:7820/。
-不构建前端也可继续使用 Java API 和 CLI。浏览器修改请求要求回环同源校验及进程级随机凭证。
-不要通过代理或隧道暴露本地服务。详见[控制台指南](docs/web-console.md)。
+启动服务端 JAR 后，在本机访问 [http://127.0.0.1:7820/](http://127.0.0.1:7820/)。
+不构建前端也可使用 Java API 与 CLI。浏览器修改请求要求准确的本机同源校验和进程级凭证。
+详见[控制台指南](docs/web-console.md)。
 
-M3 已加入授权项目的 Git 工作树只读查看，以及服务端 PATH 中 Claude Code、OpenCode 的安装发现。
-发现过程不会启动 CLI，也不验证登录、版本、模型或执行就绪状态；两者暂不能创建会话。
-查看工作树不会创建、删除、切换或自动授权其他工作树。M2 真实供应商验收、M3 的实际
-Claude Code/OpenCode 执行适配、工作树生命周期管理及桌面打包仍待完成；系统 API 继续报告 M2。
+[Tauri 桌面包](docs/desktop.md)包含同一控制台、服务端和针对目标平台生成的 Java 21 运行时。
+原生窗口管理自己的动态回环端口服务，跨启动保留数据库，并通过正常生命周期关闭服务，无需另装
+Java。当前包为未签名的开发候选版本；Linux 使用 WebKitGTK，Windows 使用 WebView2。
+桌面不会向 Web 内容授予原生 shell 或文件系统 IPC。
+
+在已授权的 Git 项目中，点击“新建工作树”可创建新分支、独立检出目录、项目和初始会话。
+新目录必须单独授权执行。“移除工作树”会拒绝存在修改、未跟踪、被忽略内容或运行占用的目录，
+并保留分支和执行历史。中断操作需要先核实原操作进程已停止，再显式恢复检查。
+详见[工作树指南](docs/managed-worktrees.md)。
+
+## 启用 Claude Code 或 OpenCode
+
+Claude Code 先通过自己的受支持 CLI 安装和登录，再显式启用适配器：
+
+```bash
+java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar \
+  --execvori.providers.claude.enabled=true \
+  --execvori.providers.claude.executable=/absolute/path/to/claude
+```
+
+创建会话时选择 `claude-code` 或 `opencode`，并准确确认工作区路径以授权执行。
+每个任务使用新的供应商会话，不恢复旧供应商线程。当前支持限定范围的文件读取和编辑，文件变更逐项
+审批；这些适配器不开放 shell、网络工具、委派或第三方工具，保留原有强制策略和供应商认证。
+OpenCode 当前仅支持已审阅的官方 `@opencode/cli` 2.4.3，并需显式选择一次性状态模式。
+共享数据库及 OAuth 模式暂不支持：服务启动可能执行已保存计划任务，换数据库又可能遗漏组织策略。
+检测到已保存身份或无法验证账号状态时，适配器会拒绝一次性模式；它不会移动或复制凭证。
+旧 `opencode-ai` 1.x 不视为兼容安装。
+设置、协议版本、限制和独立真实供应商验收命令见[外部运行时指南](docs/external-runtimes.md)。
 
 ## 构建
 
-需要 **JDK 21**，首次构建需联网下载依赖。Maven Wrapper 固定使用 **Maven 3.9.11**；冒烟脚本另需 Python 3，M2 脚本与 Codex 适配器还需要 Git。
+需要 **JDK 21**，首次构建需联网下载依赖。Maven Wrapper 固定使用 **Maven 3.9.11**；冒烟脚本另需 Python 3，外部供应商和工作树流程还需要 Git。
 
 ```bash
 ./mvnw -B -ntp clean verify
@@ -62,7 +91,7 @@ python3 scripts/m1-smoke.py
 python3 scripts/m2-smoke.py
 ```
 
-Windows 将 `./mvnw` 换为 `mvnw.cmd`，Python 使用 `python` 或 `py -3`。打包后的冒烟测试使用临时数据库和工作区。普通 CI 使用模拟协议进程，无需供应商登录；真实供应商结果必须独立记录，并注明平台和 Codex 版本。
+Windows 将 `./mvnw` 换为 `mvnw.cmd`，Python 使用 `python` 或 `py -3`。打包后的冒烟测试使用临时数据库和工作区。普通 CI 使用模拟协议进程，无需供应商登录；真实供应商结果必须独立记录，并注明平台和供应商版本。Node 工具边界测试与浏览器验收见[开发指南](docs/development.md)。
 
 ## 启动与使用
 
@@ -146,12 +175,13 @@ Codex 会话仅支持 `normal` 场景。每次尝试使用新的 app-server 进�
 | `execvori-runtime-spi` | 能力声明、生命周期、取消和类型化事件 |
 | `execvori-runtime-stub` | 不调用模型、不操作工作区的演示运行时 |
 | `execvori-runtime-codex` | 可选 app-server 协议、限定范围审批和所属进程生命周期 |
+| `execvori-runtime-external` | Claude Code stdio、OpenCode ACP、受限文件工具和所属进程管理 |
 | `execvori-control` | 执行编排与存储接口 |
 | `execvori-storage` | SQLite 迁移、持久化记录/事件和进程所有权 |
 | `execvori-server` | Spring Boot 3.5.16 / WebFlux API 与 SSE |
 | `execvori-cli` | 本地诊断与 HTTP 控制命令 |
 
-首版本地 Web 控制台采用 Vue 3 / TypeScript，支持中英文、跟随系统语言，以及纯黑、灰色、柔和白和白色主题；Tauri 桌面外壳、其他语言及移动控制端仍为后续计划。其他供应商、自研 Harness、远程 Worker 和通用成果验证服务属于后续阶段。
+Web 控制台与 Tauri 桌面共享 Vue 3 / TypeScript 界面、语言和主题。自研 Harness、远程 Worker、移动控制、更多供应商和通用成果验证服务仍属于后续阶段。
 
 产品不设置任意的项目、会话或任务总数上限；后台并发可配置，默认 `4`，请求、事件分页和供应商输出有明确大小边界。一个会话同时仅执行一个任务，工作区执行也会串行安排以避免重叠写入。
 

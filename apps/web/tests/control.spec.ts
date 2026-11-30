@@ -10,22 +10,26 @@ let temporary: string
 let base: string
 let workspace: string
 let managedSource: string
+let fixtureEnv: NodeJS.ProcessEnv
 let log = ''
 
 test.beforeAll(async () => {
   temporary = await mkdtemp(join(tmpdir(), 'execvori-browser-'))
+  const gitConfig = join(temporary, 'gitconfig')
+  await writeFile(gitConfig, '')
+  fixtureEnv = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: gitConfig, GIT_CONFIG_COUNT: '0' }
   workspace = join(temporary, 'workspace')
   await mkdir(workspace)
-  execFileSync('git', ['-C', workspace, 'init'], {stdio:'ignore'})
+  execFileSync('git', ['-C', workspace, 'init'], {stdio:'ignore',env:fixtureEnv})
   managedSource = join(temporary, 'managed-source')
   await mkdir(managedSource)
-  execFileSync('git', ['-C', managedSource, 'init'], {stdio:'ignore'})
+  execFileSync('git', ['-C', managedSource, 'init'], {stdio:'ignore',env:fixtureEnv})
   await writeFile(join(managedSource, 'README.md'), '# Browser worktree acceptance\n')
-  execFileSync('git', ['-C', managedSource, 'add', 'README.md'], {stdio:'ignore'})
-  execFileSync('git', ['-C', managedSource, '-c', 'user.name=Execvori test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'Seed'], {stdio:'ignore'})
+  execFileSync('git', ['-C', managedSource, 'add', 'README.md'], {stdio:'ignore',env:fixtureEnv})
+  execFileSync('git', ['-C', managedSource, '-c', 'user.name=Execvori test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'Seed'], {stdio:'ignore',env:fixtureEnv})
   const jar = resolve('../../execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar')
   server = spawn('java', ['-jar', jar, '--server.address=127.0.0.1', '--server.port=0',
-    '--execvori.database.path=' + join(temporary, 'browser.db')], { stdio: ['ignore','pipe','pipe'] })
+    '--execvori.database.path=' + join(temporary, 'browser.db')], { stdio: ['ignore','pipe','pipe'], env: fixtureEnv })
   server.stdout?.on('data', chunk => { log += chunk.toString() })
   server.stderr?.on('data', chunk => { log += chunk.toString() })
   const started = Date.now()
@@ -160,7 +164,7 @@ test('managed worktree has its own grant and session, keeps history, and refuses
   await page.getByRole('button',{name:'Remove clean worktree',exact:true}).click()
   await expect(managed).toHaveAttribute('data-state','REMOVED')
   await expect(access(checkout)).rejects.toThrow()
-  execFileSync('git', ['-C', managedSource, 'show-ref', '--verify', 'refs/heads/feature/browser-task'], {stdio:'ignore'})
+  execFileSync('git', ['-C', managedSource, 'show-ref', '--verify', 'refs/heads/feature/browser-task'], {stdio:'ignore',env:fixtureEnv})
   await managed.getByRole('button',{name:'Open session',exact:true}).click()
   await page.getByRole('button',{name:/Worktree session history/}).click()
   await expect(page.locator('.run-detail .section-title').first()).toContainText('Succeeded')

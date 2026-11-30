@@ -98,10 +98,23 @@ jobs:
         run: |
           $installer = Get-ChildItem 'apps/desktop/src-tauri/target/release/bundle/nsis/*.exe' | Select-Object -First 1
           $destination = Join-Path $env:RUNNER_TEMP 'execvori-installed'
-          $process = Start-Process -FilePath $installer.FullName -ArgumentList '/S', "/D=$destination" -Wait -PassThru
-          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
-          $test = Start-Process -FilePath (Join-Path $destination 'execvori-desktop.exe') -ArgumentList '--smoke-test' -Wait -PassThru
-          if ($test.ExitCode -ne 0) { exit $test.ExitCode }
+          $evidence = New-Item -ItemType Directory -Force 'target/m3-desktop-smoke'
+          $installerOut = Join-Path $evidence.FullName 'installer.stdout.log'
+          $installerErr = Join-Path $evidence.FullName 'installer.stderr.log'
+          $process = Start-Process -FilePath $installer.FullName -ArgumentList '/S', "/D=$destination" -RedirectStandardOutput $installerOut -RedirectStandardError $installerErr -Wait -PassThru
+          Write-Host "Installer exit code: $($process.ExitCode)"
+          Get-Content $installerOut, $installerErr -ErrorAction SilentlyContinue
+          if ($process.ExitCode -ne 0) { throw "NSIS installation failed with $($process.ExitCode)" }
+          $binary = Join-Path $destination 'execvori-desktop.exe'
+          foreach ($relative in @('execvori-desktop.exe', 'resources/runtime/bin/java.exe', 'resources/server/execvori-server.jar')) {
+            if (-not (Test-Path (Join-Path $destination $relative) -PathType Leaf)) { throw "Installed package is missing $relative" }
+          }
+          $nativeOut = Join-Path $evidence.FullName 'native.stdout.log'
+          $nativeErr = Join-Path $evidence.FullName 'native.stderr.log'
+          $test = Start-Process -FilePath $binary -ArgumentList '--smoke-test' -RedirectStandardOutput $nativeOut -RedirectStandardError $nativeErr -Wait -PassThru
+          Write-Host "Installed native smoke exit code: $($test.ExitCode)"
+          Get-Content $nativeOut, $nativeErr -ErrorAction SilentlyContinue
+          if ($test.ExitCode -ne 0) { throw "Installed native smoke failed with $($test.ExitCode)" }
       - name: Preserve unsigned native candidates and evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

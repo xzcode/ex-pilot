@@ -11,14 +11,27 @@ javac -version
 ./mvnw -B -ntp clean verify
 ```
 
-On Windows use `mvnw.cmd`. First use downloads Maven, plugins and dependencies. Import the root `pom.xml` in an IDE and select JDK 21. The eight-module reactor produces these entry points (the optional Web console is built separately before Maven packaging; see [web-console.md](web-console.md)):
+On Windows use `mvnw.cmd`. First use downloads Maven, plugins and dependencies. Import the root `pom.xml` in an IDE and select JDK 21. The nine-module reactor produces these entry points (the optional Web console is built separately before Maven packaging; see [web-console.md](web-console.md)):
 
 | Artifact | Use |
 | --- | --- |
-| `execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar` | Persistent local HTTP/SSE service with optional Codex adapter |
+| `execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar` | Persistent local HTTP/SSE service with optional Codex, Claude Code and OpenCode adapters |
 | `execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar` | Diagnostics, standalone demo and HTTP control commands |
 
 Build from the repository root. For targeted development use `-pl <module> -am`; full reactor verification remains the acceptance command. Do not commit private Maven settings or package credentials.
+
+JUnit and browser tests isolate their disposable repositories from host Git configuration so
+preinstalled Git LFS filters or hooks do not change the fixture. Explicit repository-local
+filter/hook refusal tests still run. This isolation is limited to test subprocesses: production
+worktree operations and the explicitly opted-in live-provider gates preserve operator settings.
+The OpenCode file-tool boundary also has a Node gate:
+
+```bash
+node --test execvori-runtime-external/src/test/js/opencode-guard.test.mjs
+```
+
+Native packages, bundled Java preparation and package/UI acceptance are described in
+[desktop.md](desktop.md). The complete M3 gate status is in [verification/m3.md](verification/m3.md).
 
 ## Server and database configuration
 
@@ -74,6 +87,15 @@ Codex workspaces must be existing Git repository roots. Register the project, ex
 
 The adapter requests workspace-write, no tool networking and `on-request` approvals, validates the effective policy, and disables optional inherited integrations for this execution path. A pending approval can authorize one validated in-workspace file change; command escalation requests are declined. See the [runtime contract](runtime-contract.md) and [threat model](security/threat-model.md) for the precise supported subset.
 
+### Optional Claude Code and OpenCode setup
+
+These adapters use `execvori.providers.claude.*` and `execvori.providers.opencode.*` operator
+properties and runtime IDs `claude-code` and `opencode`. Both are disabled by default. They
+expose a restricted file-tool workflow, retain one-time scoped approvals and start a new
+provider session for each attempt. Configuration, supported CLI versions, account/policy
+restrictions and live gate commands are documented in [external-runtimes.md](external-runtimes.md).
+Enabling a provider does not grant a workspace or certify model access.
+
 ## CLI modes
 
 The CLI has two modes. `help`, `version`, bare `runtimes`, `doctor` and `demo` work locally. `runtimes status` and project/session/run/approval commands connect to the persistent server. The local demo does not create persisted records, and `doctor` does not check provider access or certify host security.
@@ -85,7 +107,7 @@ For another port, place `--server http://127.0.0.1:7830` **before** the command.
 | `help`, `--help`, `-h` | Usage |
 | `version`, `--version`, `-V` | Build version and milestone |
 | `runtimes` | Local stub descriptor/capabilities |
-| `runtimes status` | Server runtime availability, including disabled/unavailable Codex |
+| `runtimes status` | Server runtime availability, including disabled/unavailable external providers |
 | `doctor` | Local Java/runtime information and mode explanation |
 | `demo [--prompt TEXT]` | Standalone in-memory stub demo |
 | `projects list [--limit N] [--offset N]` | List stored projects |
@@ -96,9 +118,9 @@ For another port, place `--server http://127.0.0.1:7830` **before** the command.
 | `projects guard ID` | Inspect durable workspace ownership or JSON null |
 | `projects reconcile ID --run RUN_ID --confirm-stopped` | Confirm provider and child tools stopped; release a matching paused guard |
 | `sessions list --project ID [--limit N] [--offset N]` | List a project's sessions |
-| `sessions create --project ID [--runtime stub\|codex]` | Create a session, default `stub` |
+| `sessions create --project ID [--runtime stub\|codex\|claude-code\|opencode]` | Create a session, default `stub` |
 | `runs list [--session ID] [--limit N] [--offset N]` | List runs |
-| `runs start --session ID --prompt TEXT [--scenario normal\|approval\|wait]` | Queue a run; Codex accepts `normal` only |
+| `runs start --session ID --prompt TEXT [--scenario normal\|approval\|wait]` | Queue a run; external providers accept `normal` only |
 | `runs show ID` | Inspect one stored run |
 | `runs cancel ID` | Request cancellation |
 | `runs retry ID` | Create a linked new attempt |
@@ -118,8 +140,8 @@ The base URL is `http://127.0.0.1:7820`. Identifiers are UUID strings. Creation 
 | Method and path | Body/query and result |
 | --- | --- |
 | `GET /actuator/health` | Basic application health |
-| `GET /api/v1/system` | M2 / SQLITE / external-runtime preflight availability report |
-| `GET /api/v1/runtimes` | Available runtime descriptors |
+| `GET /api/v1/system` | M3 candidate / SQLITE / external-runtime preflight availability report |
+| `GET /api/v1/runtimes` | Available runtime descriptors and implemented capabilities |
 | `GET /api/v1/runtimes/status` | `{id, available, version, message}` entries, including unavailable runtimes |
 | `GET /api/v1/projects` | Optional `limit`, `offset`; project array |
 | `POST /api/v1/projects` | `{ "name": "Example", "workspace": "/absolute/path" }` |
@@ -129,8 +151,13 @@ The base URL is `http://127.0.0.1:7820`. Identifiers are UUID strings. Creation 
 | `POST /api/v1/projects/{id}/execution-authorization/revoke` | No body; revoke the stored workspace grant |
 | `GET /api/v1/projects/{id}/execution-guard` | `{runId, projectId, workspace, acquiredAt}` or JSON null |
 | `POST /api/v1/projects/{id}/execution-guard/reconcile` | `{ "runId": "UUID", "confirmedStopped": true }`; cleared-guard receipt |
+| `GET /api/v1/projects/{id}/worktrees` | Authorized Git worktree inventory |
+| `GET /api/v1/projects/{id}/managed-worktrees` | Authorized managed records with `limit` and `offset` |
+| `POST /api/v1/projects/{id}/managed-worktrees` | New checkout/branch/project/session; [request fields](managed-worktrees.md) |
+| `POST /api/v1/projects/{id}/managed-worktrees/{worktreeId}/remove` | `{ "confirmedWorkspace": "/exact/path" }`; clean owned checkout removal |
+| `POST /api/v1/projects/{id}/managed-worktrees/{worktreeId}/reconcile` | Exact path plus `confirmedStopped: true`; explicit interrupted-operation recovery |
 | `GET /api/v1/sessions` | Required `projectId`, optional `limit`, `offset` |
-| `POST /api/v1/sessions` | `{ "projectId": "UUID", "runtimeId": "stub" }`; `codex` requires availability |
+| `POST /api/v1/sessions` | `{ "projectId": "UUID", "runtimeId": "stub" }`; external providers require availability |
 | `GET /api/v1/sessions/{id}` | One session |
 | `GET /api/v1/runs` | Optional `sessionId`, `limit`, `offset` |
 | `POST /api/v1/runs` | `{ "sessionId": "UUID", "prompt": "text", "scenario": "normal" }` |
@@ -153,7 +180,7 @@ Workspace grants contain `projectId`, the confirmed `workspace`, `authorized` an
 
 ### Fixture scenarios and approval
 
-For `stub`, `normal` runs a deterministic fixture, `approval` records a demonstration gate and `wait` stays active until canceled. These scenarios do not execute user-requested work or grant tool permissions. The stub does not advertise provider `APPROVALS`. For `codex`, only `normal` is valid and its prompt reaches the configured runtime after authorization.
+For `stub`, `normal` runs a deterministic fixture, `approval` records a demonstration gate and `wait` stays active until canceled. These scenarios do not execute user-requested work or grant tool permissions. The stub does not advertise provider `APPROVALS`. For external providers, only `normal` is valid and the prompt reaches the configured runtime after authorization and provider-specific preflight.
 
 Only one attempt per session executes at a time. An approval-waiting or `wait` fixture can hold that session's following runs in the queue; resolve/cancel it or use another session for independent work.
 
@@ -171,7 +198,7 @@ PowerShell can use `Invoke-RestMethod` with the same URI, `-Method Post`, `-Cont
 
 ### Cancellation and result evidence
 
-Cancellation of an executing Codex attempt first records a request. The response can remain nonterminal with `cancellationRequestedAt` set. Poll or watch for the final outcome after the adapter interrupts and cleans up its owned process. Unconfirmed cleanup pauses the attempt and retains its workspace guard. A completed terminal result cannot be reopened. Revoking a workspace grant requests the same active cancellation and prevents new execution; it does not bypass an unresolved guard.
+Cancellation of an executing external attempt first records a request. The response can remain nonterminal with `cancellationRequestedAt` set. Poll or watch for the final outcome after the adapter interrupts and cleans up its owned processes. Unconfirmed cleanup pauses the attempt and retains its workspace guard. A completed terminal result cannot be reopened. Revoking a workspace grant requests the same active cancellation and prevents new execution; it does not bypass an unresolved guard.
 
 `RUNTIME_STARTED` records provider version, process/thread identity and selected model. `TOOL_UPDATED` records typed item status and bounded output. `ARTIFACT` retains text such as provider-reported diffs/output, with provenance and a truncation marker. These are runtime observations; they do not independently verify a coding result. The real smoke's separate verifier provides acceptance evidence for its disposable task only.
 

@@ -1,114 +1,105 @@
-# M2 implementation and live-acceptance handoff
+# M3 implementation and acceptance handoff
 
-Date: 2026-11-30. Current candidate: `0.3.0-SNAPSHOT`. M1 is complete; **M2's real-provider
-acceptance remains pending**. Do not advance its status solely from fixture or CI results.
+Current version: `0.3.0-SNAPSHOT`. **M1 is complete; M2's real Codex gate remains pending.**
+The M3 implementation now includes executable Claude Code/OpenCode adapters, managed worktrees,
+Web views and native desktop packaging. M3 remains an acceptance candidate until the remaining
+live-provider and native-platform gates in [verification/m3.md](verification/m3.md) pass.
+Do not turn a CLI handshake, simulated protocol or package build into a completed live gate.
 
 ## Implemented baseline
 
-Eight Java 21 modules cover domain, runtime SPI, offline stub, optional Codex adapter,
-control, SQLite storage, HTTP server and CLI. M1's durable projects/sessions/runs, transactional
-events, SSE replay, approvals, linked retries and loopback access boundary remain available.
+Nine Java 21 modules cover domain, runtime SPI, offline stub, optional Codex adapter, external
+Claude Code/OpenCode adapters, control, SQLite storage, HTTP server and CLI. Vue 3 / TypeScript
+views are embedded in the server JAR. Tauri 2 desktop packages include that server and a target
+platform Java 21 runtime. The Web and desktop views share the same local API and EX Brand V1.0
+asset, English/Chinese locale handling, themes, approval controls and durable SSE history.
 
-The Codex adapter is disabled by default. When enabled, it probes the operator's installed
-executable and supported login status, launches an app-server per attempt with direct argv,
-and creates an ephemeral thread. Installation/login availability does not prove model or quota
-access. The adapter preserves existing authentication and mandatory policies.
+All external execution is disabled by default. Executable paths, provider options and model choices
+are host-operator settings, never arbitrary parameters accepted from task text or browser payloads.
+A project path is metadata until its canonical directory is explicitly authorized. External writers
+have an exclusive durable workspace guard across sessions. Authentication remains with each CLI;
+no provider home or credential is copied into the application or desktop package.
 
-A project path is metadata until its canonical directory is explicitly authorized. External runs
-have one workspace owner across all sessions, persisted atomically with the running state.
-A bounded protocol reader maps text, tool progress/output and provider diff artifacts into
-committed events. Artifact retrieval is scoped by run and event ID, with UTF-8 byte counts,
-SHA-256, truncation and provenance metadata.
+Codex retains its app-server workspace-write boundary. The new adapters use a deliberately narrower
+file-tool subset, with complete scoped file-change review, streaming, tool events and owned-process
+cleanup. They do not expose arbitrary shell/network/delegation tools. Each task starts a fresh provider
+session; retries are linked attempts, not provider checkpoint resume. Exact protocol versions,
+mandatory-policy handling and configuration restrictions are in [external-runtimes.md](external-runtimes.md).
 
-The supported approval subset is a fully described file change within the authorized directory.
-Missing, excessive or out-of-scope proposals are declined. Command escalation, network and
-unsupported requests are declined. Inherited optional MCP, apps, plugins, skills, hooks, web and
-delegation capabilities are constrained and checked before a turn. See
-[runtime-contract.md](runtime-contract.md) and [ADR 0006](adr/0006-optional-codex-app-server.md)
-for the exact protocol and limitations.
+## Managed worktrees
 
-## Cancellation and recovery
+[Managed worktree operations](managed-worktrees.md) create a new branch, checkout, child project
+and initial session after an explicit source-project grant. The child receives no implicit grant.
+SQLite records the creation/removal intent before Git mutates the checkout; incomplete operations
+become `RECOVERY_REQUIRED` on restart and are never automatically replayed.
 
-Active external cancellation first persists `cancellationRequestedAt` and an event. The attempt
-remains active until observed owned processes stop. Only then may the adapter publish a final
-result. Cleanup uncertainty raises `RuntimeCleanupException`, pauses the attempt and retains
-its workspace guard. Orderly shutdown also conservatively pauses active external work and
-retains its guard. Restart pauses interrupted execution and retains that guard; queued
-writers cannot bypass it through a second session or an overlapping project authorization.
+Removal checks canonical identity, Git metadata ownership, clean tracked/untracked/ignored files,
+index flags, dependent worktrees and all queued/active/paused attempts or retained guards. It uses
+no force deletion, preserves branches and retains execution history. Active checkout hooks and
+filters are refused rather than executed or silently bypassed. User Git trust/auth configuration is
+preserved. A Git operation's PID is not persisted in this milestone: explicit reconciliation requires
+the operator to verify its prior Git process and children stopped, plus exact path confirmation.
+Reconciliation checks filesystem/Git ownership and never restores an execution grant.
 
-`projects guard PROJECT_ID` exposes the outstanding guard. Reconciliation requires a matching
-paused attempt, no active worker and explicit confirmation that the provider **and child tool
-processes** have stopped. A known still-live provider PID is rejected; process birth time avoids
-confusing later PID reuse with the original process. The system does not kill an arbitrary PID
-or automatically claim that all orphaned tools have stopped.
+## Execution cancellation and recovery
+
+A cancellation request is committed before cleanup. Only confirmed owned-process termination
+permits a final canceled result. Cleanup uncertainty pauses the attempt and preserves its workspace
+guard. Shutdown and crash recovery also pause interrupted external work and retain that guard;
+terminal states and committed event IDs remain unchanged.
+
+The existing CLI remains the process-stop reconciliation interface for interrupted provider runs:
 
 ```bash
 java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar projects guard PROJECT_ID
-# Run only after checking that the prior provider and its tools have stopped:
+# Only after verifying the original provider and all child tools stopped:
 java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar projects reconcile PROJECT_ID --run RUN_ID --confirm-stopped
 ```
 
-Reconciliation clears the guard while preserving the paused history. A subsequent retry is a
-new linked attempt. Revoking a workspace grant requests cancellation of its active execution;
-it does not silently clear an uncertain guard.
+A known live original provider PID is rejected; process birth time prevents treating later PID reuse
+as the original process. Reconciliation never kills an arbitrary PID, alters the paused history or
+claims that an unobserved orphan stopped. Revocation requests cancellation without dropping an
+uncertain guard.
 
-## Verification and current blocker
-
-The reproducible gates are:
+## Build and verification
 
 ```bash
+cd apps/web
+npm ci --ignore-scripts --no-audit --no-fund
+npm run build
+cd ../..
 ./mvnw -B -ntp clean verify
 python3 scripts/smoke.py
 python3 scripts/m1-smoke.py
 python3 scripts/m2-smoke.py
+cd apps/web
+npx playwright install chromium
+npm test
 ```
 
-Use `mvnw.cmd` and an available Python 3 launcher on Windows. Scripts use disposable
-databases, repositories and local ports. M2 smoke launches a protocol fixture and reports
-`realProviderCalled: false`; it does not call a model. GitHub Actions runs these gates on
-Ubuntu, Windows and macOS. Actual outcomes are in [verification/m2.md](verification/m2.md).
+Use `mvnw.cmd` and the available Python 3 launcher on Windows. These gates use temporary
+repositories/databases and no model calls. Protocol fixtures remain labeled simulation. Browser
+acceptance exercises managed-worktree creation, separate grants, history and refusal of dirty
+cleanup in addition to approvals, cancellation and reconnect. Native package build and lifetime
+checks are documented in [desktop.md](desktop.md); native UI verification also exercises the
+actual WebView's browser capability, POST workflow and terminal SSE.
 
-The inspected real executable is `codex-cli 0.172.0-alpha.2`, with a successful supported
-`codex login status` probe. The managed Codex home is mounted read-only and lacks the
-writable installation identifier required by app-server startup. Supported separate state/log
-paths do not remove that requirement. Authentication files were not copied or modified, and
-mandatory policies were not relaxed. No real coding result is claimed.
+The explicitly opted-in `scripts/m3-provider-smoke.py` checks actual provider edits with an
+unchanged independent verifier, then cancellation and injected process failure. `--coding-only`
+is diagnostic and does not satisfy its complete gate. Provider-account/model availability is a
+separate prerequisite. Store raw evidence only under ignored `target/`; publish sanitized outcomes.
 
-## Next action: finish the real gate
+## Earlier M2 environment blocker
 
-On a host with a supported Codex installation, its own existing authorized login and a normal
-writable Codex home, build the repository and run:
+The originally inspected managed Codex installation had a read-only home and could not persist
+its required installation identifier. Mandatory policy and authentication were not changed to
+bypass that boundary. Its full observations remain in [verification/m2.md](verification/m2.md).
+On a suitable supported host with its own authorized account, the separate gate is:
 
 ```bash
 python3 scripts/m2-codex-smoke.py --codex /absolute/path/to/codex --run-real-provider
 ```
 
-This command explicitly permits real provider use and may consume the operator's quota.
-It creates a disposable Git repository containing a broken interval utility, verifies that the seed
-fails an independent verifier outside the workspace, asks Codex to repair it, and checks the
-actual permitted diff plus independent test output. It then exercises cancellation and an
-injected owned-process failure. It never substitutes a fixture or issues blanket approvals.
-Evidence goes under ignored `target/m2-codex-smoke/`; review it before sharing.
-
-If the live gate exposes a protocol/version or host-policy incompatibility, fix the adapter within
-that boundary and retain the failing evidence. Complete M2 only after all three live scenarios
-pass. Desktop/Web UI and other external adapters remain M3; a native model/tool harness
-remains M4. No GUI, remote worker or commercial service is delivered by this candidate.
-
-## Parallel M3 Web console slice
-
-The initial Vue control console is being developed against the unchanged durable API while the M2
-real-provider gate remains blocked. It includes safe same-origin browser mutations, paginated
-projects/sessions/runs, SSE replay, approvals, artifact views, cancellation and explicit retries.
-See [web-console.md](web-console.md) and [verification/m3-web.md](verification/m3-web.md).
-Do not mark M2 or M3 complete until their remaining gates pass. The GUI does not yet reconcile
-interrupted workspace guards; use the existing explicit CLI process-stop verification workflow.
-Claude Code, OpenCode, Git worktree management, Tauri packaging and other locales remain open.
-
-## M3 follow-up: discovery and read-only worktree inventory
-
-The runtime status API and browser now surface Claude Code and OpenCode PATH discovery without
-running a provider or enabling sessions. Authorized Git worktree roots support a bounded
-read-only inventory through the project API and browser. Other checkout paths are metadata, not
-execution grants. See the console guide. Real provider protocol integration and sandbox gates,
-managed worktree lifecycle and desktop packaging remain open; the M2 real gate remains open.
+Completing M3 implementation does not complete M2 retrospectively. After the remaining acceptance
+gates, the next planned foundation is **M4: native model API and typed tool loop**. Multi-agent
+scheduling remains M7, secure remote workers M8 and remote/mobile supervision M9.

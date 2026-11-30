@@ -10,30 +10,39 @@
 
 Execvori EX is a local-first platform for running and coordinating AI agents across projects and execution environments. Its long-term direction combines adapters for existing agent runtimes with an independently developed harness.
 
-## Current scope: M2 optional Codex integration
+## Current scope: M3 desktop and local execution candidate
 
-Execvori has SQLite-backed projects, sessions, runs, events and approvals, with a local WebFlux API and CLI. M2 adds an optional Codex app-server adapter, explicit workspace authorization, owned process execution, provider tool events and retained text artifacts. **Codex is disabled by default.** The deterministic stub remains available without a provider account.
+Execvori has SQLite-backed projects, sessions, runs, ordered events and approvals, with a local
+WebFlux API, CLI, Vue console and Tauri desktop shell. Optional Codex, Claude Code and OpenCode
+adapters share the same workspace grants, durable events, cancellation and recovery workflow.
+**External runtimes are disabled by default.** The deterministic stub works without a provider account.
 
-| Available | Planned for later milestones |
+| Implemented | Later milestones |
 | --- | --- |
-| Persisted project/session/run creation and queries | Claude Code and OpenCode adapters |
-| Optional Codex process adapter and workspace grants | An independently developed harness and its tools |
-| Durable ordered events, JSON pagination and SSE reconnect | Context compaction and provider checkpoint resume |
-| Scoped file approvals, cancellation and linked retries | Automated worktree management and broader approval policies |
-| Tool events and artifacts with provenance/hash metadata | A general independent artifact-verification service |
-| Local API, CLI and separate fixture/real-provider acceptance scripts | Remote workers, Tauri packaging and multi-agent scheduling |
+| Durable projects, sessions, runs, approvals and artifacts | Native model API and tool-loop harness (M4) |
+| Optional Codex app-server, Claude Code stdio and OpenCode ACP adapters | Context compaction and provider checkpoint resume |
+| Scoped file-change review, cancellation and linked retries | Broader tool execution and approval policies |
+| Managed Git worktree creation, session association, safe removal and recovery | Multi-agent scheduling and merge automation |
+| Local Web console and native desktop packages with bundled Java | Authenticated remote workers and mobile control |
+| English/Chinese, system locale and four themes | Signed releases, updates and wider localization |
 
-The adapter's implementation and its acceptance evidence are separate. `scripts/m2-smoke.py` uses a clearly labeled simulated protocol peer; it proves neither a model call nor a working provider sandbox. `scripts/m2-codex-smoke.py` is the explicit real-provider gate: an actual Codex edit must fix a failing independent verifier, and real process cancellation/failure must be observed. See the [M2 verification record](docs/verification/m2.md) for the gate's observed outcome and any environment blocker. A successful version/login probe alone does not prove app-server startup, model access or quota.
+Implementation and live acceptance are tracked separately. The [M3 verification record](docs/verification/m3.md)
+records exact results and remaining provider-account gates. A version probe, protocol fixture or
+CLI handshake alone does not prove a successful model task. The earlier
+[M2 real Codex gate](docs/verification/m2.md) remains independently tracked; M3 does not erase it.
 
-Prompts, workspace paths, tool output and execution history are stored in plaintext SQLite. An enabled Codex run can send project context to the configured provider and edit its authorized Git workspace. Execvori does not read or copy Codex authentication files, supply subscriptions or store provider credentials. Review the [local execution boundary](docs/security/threat-model.md) before enabling it.
+Prompts, workspace paths and retained output are stored in plaintext SQLite. Enabled providers can
+receive project context and edit an explicitly authorized Git checkout. Execvori does not copy
+provider authentication files, provide subscriptions or store provider credentials. See the
+[local execution boundary](docs/security/threat-model.md).
 
-## Local Web control console (M3 work in progress)
+## Web and desktop workflow
 
-The initial Vue 3 / TypeScript console is packaged with the server when its frontend is built.
-It creates projects, sessions and runs, displays runtime availability, follows durable SSE events,
-reviews approvals and artifacts, and requests cancellation or linked retries. English and Simplified
-Chinese follow the system locale by default; four selectable themes are retained locally. It does not
-enable a remote listener, resume provider threads or supply new provider adapters.
+The Vue 3 / TypeScript console manages projects, sessions and runs, shows actual runtime
+availability and capabilities, follows durable SSE events, reviews approvals and artifacts, and
+requests cancellation or linked retries. English and Simplified Chinese follow the system locale
+by default. Black, gray, soft white, white and system themes are retained locally. The console uses
+the pinned EX Brand V1.0 icon.
 
 Build the frontend before Maven packaging (Node.js 24 is used in CI):
 
@@ -43,21 +52,48 @@ Build the frontend before Maven packaging (Node.js 24 is used in CI):
     cd ../..
     ./mvnw -B -ntp clean verify
 
-Start the JAR below and open http://127.0.0.1:7820/ directly in a local browser. A Java-only build
-without a frontend distribution remains supported for CLI/API use. The browser accepts only the
-same loopback origin, with a process-scoped random capability for writes. Do not expose the local
-service through a proxy or tunnel. See [the console guide](docs/web-console.md).
+Start the server JAR and open [http://127.0.0.1:7820/](http://127.0.0.1:7820/).
+A Java-only build remains supported for CLI/API use. Browser mutations require the exact local
+origin and a process-scoped capability. See the [console guide](docs/web-console.md).
 
-M3 now includes read-only Git worktree inventory for explicitly authorized projects and
-installation discovery for Claude Code and OpenCode on the server PATH. Discovery does not
-launch either CLI or establish login, version, model access or execution readiness. They remain
-unavailable for new sessions. Worktree inspection does not create, remove, switch or authorize
-another checkout. The M2 live-provider gate, executable Claude Code/OpenCode adapters, managed
-worktree lifecycle and desktop packaging remain pending. The system API continues reporting M2.
+The [Tauri desktop package](docs/desktop.md) includes the same console, server and a platform-specific
+Java 21 runtime. Its native window owns an ephemeral loopback service, preserves the database
+between launches, and closes the service through its normal lifecycle. No separate Java installation
+is needed. Current packages are unsigned development candidates; Linux uses WebKitGTK and Windows
+uses WebView2. The desktop exposes no native shell/filesystem IPC to web content.
+
+In an authorized Git project, **New worktree** creates a new branch, separate checkout, project
+and initial session. The new workspace requires its own execution grant. **Remove worktree**
+refuses changed, untracked, ignored or occupied checkouts, and retains the branch and execution
+history. Interrupted operations require explicit stopped-process verification and reconciliation.
+See the [managed worktree guide](docs/managed-worktrees.md).
+
+## Enable Claude Code or OpenCode
+
+For Claude Code, install and authenticate with its supported CLI, then explicitly enable the adapter:
+
+```bash
+java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar \
+  --execvori.providers.claude.enabled=true \
+  --execvori.providers.claude.executable=/absolute/path/to/claude
+```
+
+Choose `claude-code` or `opencode` when creating a session and authorize its exact workspace path.
+Each run gets a fresh provider session; existing provider history is not resumed. The supported
+subset is scoped file reading/editing with individual change approvals. Shell, network tools,
+delegation and third-party tools are not enabled by these adapters. Existing mandatory policies
+and provider authentication remain in place. OpenCode currently supports the reviewed official
+`@opencode/cli` 2.4.3 in an explicitly selected one-shot state mode. Shared database/OAuth mode
+is unavailable: its server can run stored automations, while changing databases can omit
+organization policy. The adapter refuses one-shot mode when a known persistent identity or
+unverifiable account state exists. It neither moves nor copies credentials. An older
+`opencode-ai` 1.x installation is not treated as compatible. Follow
+[external runtime integration](docs/external-runtimes.md) for settings, protocol versions,
+limitations and the separate real-provider acceptance command.
 
 ## Build
 
-Requirements: **JDK 21** and network access for the first dependency download. The checked-in wrapper selects **Maven 3.9.11**. Smoke scripts require Python 3; the M2 scripts and Codex adapter also require Git.
+Requirements: **JDK 21** and network access for the first dependency download. The checked-in wrapper selects **Maven 3.9.11**. Smoke scripts require Python 3; external-provider and managed-worktree workflows require Git.
 
 ```bash
 ./mvnw -B -ntp clean verify
@@ -66,7 +102,7 @@ python3 scripts/m1-smoke.py
 python3 scripts/m2-smoke.py
 ```
 
-On Windows, use `mvnw.cmd` instead of `./mvnw`, and `python` or `py -3` for Python scripts. Packaged smoke scripts use temporary databases and workspaces. Ordinary CI uses the simulated peer and needs no provider login. Real-provider results must be recorded separately, including their platform and Codex version.
+On Windows, use `mvnw.cmd` instead of `./mvnw`, and `python` or `py -3` for Python scripts. Packaged smoke scripts use temporary databases and workspaces. Ordinary CI uses simulated peers and needs no provider login. Real-provider results must be recorded separately, including their platform and provider version. The Node guard and browser gates are documented in [development.md](docs/development.md).
 
 ## Start and use the local service
 
@@ -150,12 +186,13 @@ Use a local filesystem for the database. The service enforces loopback binding, 
 | `execvori-runtime-spi` | Capabilities, lifecycle, cancellation and typed events |
 | `execvori-runtime-stub` | Deterministic runtime without model or workspace tools |
 | `execvori-runtime-codex` | Optional app-server protocol, scoped approvals and owned process lifecycle |
+| `execvori-runtime-external` | Claude Code stdio and OpenCode ACP, scoped file tools and process ownership |
 | `execvori-control` | Execution orchestration and storage contracts |
 | `execvori-storage` | SQLite migrations, durable records/events and ownership |
 | `execvori-server` | Spring Boot 3.5.16 / WebFlux API and SSE |
 | `execvori-cli` | Local diagnostics plus HTTP control commands |
 
-The initial local Web console uses Vue 3 / TypeScript and includes English/Chinese and system-locale selection plus black, gray, soft-white and white themes. Tauri packaging, other UI languages and a later mobile control client remain planned. Other providers, the native harness, remote workers and a general verification service remain later work.
+The Web console and Tauri desktop share Vue 3 / TypeScript views, locales and themes. The native harness, remote workers, mobile controls, additional providers and a general verification service remain later work.
 
 There is no arbitrary product-level project, session or task-count cap. Active execution has a configurable concurrency bound (default `4`), and request, event-page and provider-output sizes are bounded. One attempt owns a session at a time; workspace execution is also serialized to avoid overlapping writes.
 

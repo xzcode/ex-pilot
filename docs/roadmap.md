@@ -1,13 +1,13 @@
 # Development roadmap
 
-Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2 implemented with real-provider acceptance still pending (2026-11-30)**. See the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
+Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2 live acceptance pending; M3 implementation candidate with remaining live/native gates**. See the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
 
 | Stage | Scope | Acceptance gate |
 | --- | --- | --- |
 | M0 — complete | Repository baseline, architecture, ADRs, build scaffolding | Six modules, documented runtime contract, clean build, packaged smoke, reproducible JARs and Apache-2.0 |
 | M1 — complete | Domain, local persistence, control API, fake runtime, CLI | Create project/session/run; stream typed events; approve, cancel, restart and retain/replay committed history |
 | M2 — real gate pending | Optional Codex adapter, local execution, durable evidence and workspace ownership | Execute a real coding task in an authorized test repo, show diff and actual test output, handle cancellation and provider failure |
-| M3 — Web console candidate; remaining gates open | Claude Code / OpenCode adapters, desktop/Web UI | Multiple projects and sessions, runtime capability discovery, Git worktree workflow, approvals, reconnect and consistent UI |
+| M3 — implementation candidate; acceptance gates open | Claude Code / OpenCode adapters, desktop/Web UI | Multiple projects and sessions, runtime capability discovery, Git worktree workflow, approvals, reconnect and consistent UI |
 | M4 | Native harness foundation | Direct model API, typed tool loop, scoped file and shell tools, streaming, budget and cancellation |
 | M5 | Native context and durable recovery | Context compaction, interrupted-run recovery, idempotency policy and regression scenarios |
 | M6 | MCP, Skills and repository instructions | Explicit trust boundaries, dynamic tool discovery, versioned skills and instruction precedence |
@@ -71,11 +71,17 @@ Prefer vertical slices to placeholder modules. Each milestone should deliver a c
 
 Proposed: free local-first client, bring-your-own authorized provider credentials, optional paid cloud execution and team services. Project source is Apache-2.0. Pricing and trademark availability remain undecided; no paid service is currently offered by this repository.
 
-## M3 follow-up implementation checklist
+## M3 implementation and acceptance checklist
 
-- [x] Surface Claude Code and OpenCode installation discovery without executing their CLIs.
-- [x] Exclude discovery-only providers from executable runtime selection and session creation.
-- [x] Inspect existing Git worktree metadata for explicitly authorized repository roots.
-- [ ] Implement and independently verify safe Claude Code / OpenCode execution adapters.
-- [ ] Implement managed worktree creation, session association, cleanup and conflict handling.
-- [ ] Deliver native desktop packaging and complete remaining M3 acceptance.
+- [x] Implement Claude Code stdio and OpenCode ACP adapters, disabled by default, with explicit capability/status discovery.
+- [x] Bridge supported scoped file-change approvals, streaming/tool events, cancellation and process failure to the durable control API.
+- [x] Add managed worktree creation, separate project/session association and independent workspace grants.
+- [x] Reject dirty/occupied/unmanaged cleanup, preserve branches/history and reconcile interrupted worktree operations explicitly.
+- [x] Provide paginated Web worktree controls, runtime capabilities, themes/locales, approvals and durable reconnect.
+- [x] Provide native Tauri packaging with a bundled Java runtime, owned local service and normal-shutdown behavior.
+- [ ] Finish independently verified real Claude Code and OpenCode coding, cancellation and process-failure gates.
+- [ ] Complete native platform package/UI acceptance on the final candidate.
+
+The [M3 verification record](verification/m3.md) separates JVM/fixture tests, real-browser and native
+package checks, actual CLI handshakes and live model tasks. A blocked provider account is not a passed
+model task. Signed/notarized distribution, upgrades and broad platform productization remain M11.

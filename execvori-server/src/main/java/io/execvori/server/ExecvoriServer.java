@@ -4,6 +4,8 @@ import io.execvori.control.DemoService;
 import io.execvori.control.ExecutionService;
 import io.execvori.control.store.ExecutionStore;
 import io.execvori.runtime.codex.CodexRuntime;
+import io.execvori.runtime.external.ClaudeCodeRuntime;
+import io.execvori.runtime.external.OpenCodeRuntime;
 import io.execvori.runtime.stub.StubRuntime;
 import io.execvori.storage.SqliteExecutionStore;
 import java.nio.file.Path;
@@ -16,7 +18,7 @@ import org.springframework.context.annotation.Bean;
 
 /** Local durable control API with an optional, explicitly enabled Codex adapter. */
 @SpringBootApplication
-@EnableConfigurationProperties(CodexProperties.class)
+@EnableConfigurationProperties({CodexProperties.class, ExternalRuntimeProperties.class})
 public class ExecvoriServer {
     public static void main(String[] args) {
         SpringApplication.run(ExecvoriServer.class, args);
@@ -35,13 +37,14 @@ public class ExecvoriServer {
     // Spring destroys dependent beans first: executions stop before the store is closed.
     @Bean(destroyMethod = "close")
     ExecutionService executionService(ExecutionStore store,
-            @Value("${execvori.execution.max-concurrency:4}") int maxConcurrency, CodexProperties codex) {
+            @Value("${execvori.execution.max-concurrency:4}") int maxConcurrency, CodexProperties codex,
+            ExternalRuntimeProperties providers) {
         if (maxConcurrency < 1 || maxConcurrency > 256) {
             throw new IllegalArgumentException("execvori.execution.max-concurrency must be between 1 and 256");
         }
         return new ExecutionService(store, maxConcurrency,
                 List.of(new StubRuntime(), new CodexRuntime(codex.options()),
-                        new PendingProviderRuntime("claude-code", "Claude Code", "claude"),
-                        new PendingProviderRuntime("opencode", "OpenCode", "opencode")));
+                        new ClaudeCodeRuntime(providers.claude().options("claude")),
+                        new OpenCodeRuntime(providers.opencode().options("opencode"))));
     }
 }

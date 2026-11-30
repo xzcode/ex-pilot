@@ -1,0 +1,8 @@
+{
+  "name": "@execvori/runtime-external-tests",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Protocol safety tests; no Java runtime production dependency on npm",
+  "scripts": {"test": "node --test src/test/js/opencode-guard.test.mjs"},
+  "devDependencies": {"diff": "8.0.4"}
+}

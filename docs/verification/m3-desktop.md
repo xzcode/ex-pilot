@@ -75,3 +75,24 @@ In the same run, Windows job `142000574403` failed while Python decoded Cargo's 
 metadata with Windows cp1252. The preparation script now requests UTF-8 explicitly; a focused
 local reproduction with non-ASCII metadata passes, and a new Windows CI run is still required.
 The macOS job was still queued when this observation was recorded.
+
+## Follow-up platform results
+
+At commit `d32db6a8f440cc0e9a6571546d12a76776ce6433`,
+[run 46464451006](https://github.com/xzcode/execvori-ex/actions/runs/46464451006) produced these observed results:
+
+| Platform job | Result |
+| --- | --- |
+| Ubuntu 24.04, `142009362876` | **Success**, including extracted `.deb` and native WebView acceptance |
+| macOS ARM64, `142009363306` | **Success**, including native Rust tests, bundled JVM lifecycle, `.app` build, actual `.app` executable smoke and permission-preserving tar archive |
+| Windows x64, `142009363556` | UTF-8 preparation fix verified; Rust tests, bundled JVM lifecycle and NSIS package build passed. The final installed-native check exited 1 without a distinguishable installer/native diagnostic. **Windows acceptance remains open.** |
+
+The macOS `.app` executable reported `desktopBundle: passed` with loopback, bundled Java,
+normal shutdown and stable-origin restart. This verifies the package/launcher on macOS; the
+native WebView interaction gate in this workflow runs on Linux only.
+
+The Windows installer payload was downloaded and inspected: it contains the native executable,
+`resources/runtime/bin/java.exe` and the server JAR at their expected paths. This static check
+does not explain or override the failed installed-native gate. The workflow now captures separate
+installer/native stdout, stderr and exit codes and checks installed file presence, so the next
+run can identify the failure precisely. No runtime safety policy was relaxed in response.

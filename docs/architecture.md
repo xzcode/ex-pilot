@@ -1,10 +1,10 @@
 # Execvori EX architecture
 
-This document describes the M2 implementation and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) defines the adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records durable control and [ADR 0006](adr/0006-optional-codex-app-server.md) records the optional Codex process boundary. Implementation status and observed real-provider acceptance are tracked separately in [M2 verification](verification/m2.md).
+This document describes the local execution implementation through the M3 candidate and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) defines the adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records durable control and [ADR 0006](adr/0006-optional-codex-app-server.md) records the optional Codex process boundary. Implementation status and observed real-provider acceptance are tracked separately in [M2 verification](verification/m2.md) and [M3 verification](verification/m3.md).
 
 ## Module boundaries
 
-Execvori remains a local modular monolith with one owning server process for each database. The CLI's persistent commands call the local HTTP API; its standalone demo continues to call the original in-memory facade. Each Codex attempt owns a separate child app-server process; this is not a remote worker service.
+Execvori remains a local modular monolith with one owning server process for each database. CLI, browser and desktop views use the local HTTP API; the standalone CLI demo continues to call the original in-memory facade. Each external attempt owns its provider process/session, including OpenCode's private server and ACP process. Remote workers remain a later boundary.
 
 ```mermaid
 flowchart TD
@@ -13,7 +13,9 @@ flowchart TD
     Control --> Runtime["Runtime SPI"]
     Runtime --> Stub["Deterministic stub"]
     Runtime --> Codex["Codex adapter"]
+    Runtime --> External["Claude and OpenCode adapters"]
     Codex --> Process["Owned app-server process"]
+    External --> FileTools["Owned file-tool sessions"]
     Control --> Store["Execution store interface"]
     SQLite["SQLite adapter"] -. "implements" .-> Store
     SQLite --> DB["Projects, runs and event log"]
@@ -26,12 +28,13 @@ flowchart TD
 | `execvori-runtime-spi` | Runtime descriptors/capabilities, lifecycle, cancellation and typed events |
 | `execvori-runtime-stub` | Deterministic runtime without model or workspace side effects |
 | `execvori-runtime-codex` | Bounded JSON-RPC transport, policy validation, scoped file approvals and process cleanup |
+| `execvori-runtime-external` | Claude stdio/OpenCode ACP, file-tool scope, account/policy preflight and owned processes |
 | `execvori-control` | Background orchestration, approval/cancel/retry behavior and storage interface |
 | `execvori-storage` | SQLite migrations, transactions, durable queries and database ownership |
 | `execvori-server` | HTTP validation, composition, bounded offloading and SSE transport |
 | `execvori-cli` | Command parsing, HTTP requests, JSON results and event watching |
 
-Domain, runtime SPI, stub and control retain JDK-only production dependencies. The storage adapter owns SQLite/Jackson; the Codex adapter owns its Jackson protocol dependency. The CLI uses JDK HTTP and does not open SQLite or depend on provider protocol types. Spring belongs in the server, which composes the adapters. Blocking JDBC, runtime probes and execution stay off the HTTP event loop.
+Domain, runtime SPI, stub and control retain JDK-only production dependencies. The storage adapter owns application SQLite/Jackson persistence; provider adapters own their JSON protocols. The external module reuses SQLite JDBC only for read-only OpenCode schema/account-presence checks, without selecting credential values. The CLI uses JDK HTTP and does not open SQLite or depend on provider protocol types. Spring belongs in the server, which composes the adapters. Blocking JDBC, runtime probes and execution stay off the HTTP event loop.
 
 ## Records and transaction boundaries
 
@@ -45,7 +48,7 @@ The store initializes with versioned migrations and uses WAL on a local filesyst
 
 Runs enter `QUEUED` and are dispatched under the configured concurrency bound, default `4`. A session has at most one active attempt; additional runs in that session remain queued. Workspace execution is additionally serialized per project and across overlapping canonical paths. Conflicting active workspace grants on different projects are rejected. Independent workspaces may execute concurrently. There is no arbitrary lifetime project/session/task-count cap.
 
-The stub is always available. Codex is registered but disabled by default. `/api/v1/runtimes` lists descriptors passing current availability checks; `/api/v1/runtimes/status` also reports unavailable/disabled entries. Codex's preflight checks executable version and supported login status, with a short cache. It does not establish app-server startup, model access, quota or policy compatibility.
+The stub is always available. External providers are registered but disabled by default. `/api/v1/runtimes` lists descriptors passing current availability checks; `/api/v1/runtimes/status` also reports unavailable/disabled entries. Provider-specific checks cover executable/version, supported local authentication or account/state mode, with a short cache. Availability does not establish model access, quota or all per-run policy compatibility.
 
 Only the stub supports these control-plane fixtures:
 
@@ -61,11 +64,19 @@ The stub approval gate does not advertise provider `APPROVALS` or grant access t
 
 Registering a project records a path without granting permission. The authorization API requires confirmation of that project's existing canonical directory. Submission, dispatch and adapter startup validate the grant/workspace; the Codex adapter requires the Git repository root. A missing/revoked grant rejects submission before a provider attempt is created. Revocation requests cancellation of active workspace execution and prevents future dispatch.
 
-The adapter launches an executable plus an argv list, never a shell command assembled from the prompt. It creates one provider thread per attempt and requests `workspaceWrite`, the granted directory, tool networking disabled and `on-request` approvals. It reads the effective configuration, disables optional integrations and discovered skills/MCP servers, checks returned workspace/sandbox/reviewer settings, and verifies MCP isolation before the turn. It does not replace the provider home, copy authentication or override managed restrictions.
+The Codex adapter launches an executable plus an argv list, never a shell command assembled from the prompt. It creates one provider thread per attempt and requests `workspaceWrite`, the granted directory, tool networking disabled and `on-request` approvals. It reads the effective configuration, disables optional integrations and discovered skills/MCP servers, checks returned workspace/sandbox/reviewer settings, and verifies MCP isolation before the turn. It does not replace the provider home, copy authentication or override managed restrictions.
 
 Provider requests and notifications are correlated to the current process, thread, turn and item. Approval response IDs preserve the provider's JSON string/number identity. A file-change request is exposed through the durable approval flow only when a preceding item contains the complete change list, all paths remain inside the granted workspace, and no broader `grantRoot` is requested. Command approval requests are declined: the schema cannot enforce a bounded escalation permission. Unsupported input/tool requests cannot silently acquire additional capabilities.
 
 A repeated identical approval decision returns the existing result; changing a resolved decision or deciding an expired approval conflicts. A provider file denial is sent back to the same request, after which the provider may continue or fail. This differs from the stub's demonstration gate, where denial ends the fixture. The runtime cannot directly manufacture control-plane approval or cancellation events.
+
+Claude Code and OpenCode use a narrower file-tool design: canonical regular-file reads/searches,
+complete single-use write/edit approvals, preserved configured deny rules and no shell, network
+tools or delegation. OpenCode's guard owns the file implementations to prevent implicit formatter
+commands and instruction loading. Its shared-state mode is refused because the provider server
+starts automations and database identities can carry mandatory organization policy. Supported
+one-shot mode must pass account-presence checks as well as per-workspace checks. Detailed
+contracts and limitations are in [external-runtimes.md](external-runtimes.md).
 
 ## Cancellation and process ownership
 
@@ -106,13 +117,22 @@ The engine does not replay an interrupted execution automatically. `POST /api/v1
 
 Java 21, Maven 3.9.11 and Spring Boot 3.5.16 / WebFlux remain the baseline. The root POM and wrapper properties pin actual versions. SQLite is the first storage adapter; distributed databases and middleware are not required for local operation.
 
-Default HTTP access is `127.0.0.1:7820`; non-loopback bind addresses and separate management listeners are rejected. Browser-origin mutations are rejected. The database path defaults to `~/.execvori/execvori.db` and may be overridden with `execvori.database.path`.
+Default HTTP access is `127.0.0.1:7820`; non-loopback bind addresses and separate management listeners are rejected. Browser-origin mutations require the matching loopback origin, Fetch Metadata and the current process-scoped capability. The database path defaults to `~/.execvori/execvori.db` and may be overridden with `execvori.database.path`.
 
 Prompts, workspace paths and retained tool/artifact content are plaintext. There is no remote authentication, credential store or encryption. Codex owns its supported authentication and host sandbox; Execvori validates the requested protocol boundary without providing an independent OS isolation layer. Local software with appropriate filesystem or network access can inspect the data/API. See the [threat model](security/threat-model.md).
 
 ## Future components
 
-Claude Code/OpenCode adapters, the native model/tool loop, automatic Git worktree management, authenticated remote workers and Vue/Tauri/mobile clients remain later milestones. Each integration must expose actual capabilities and supported authentication. Runtime resume, model selection and approvals are not interchangeable across vendors.
+The M3 candidate adds the [Claude Code/OpenCode module](external-runtimes.md), [managed Git
+worktrees](managed-worktrees.md), Vue control views and [native Tauri packaging](desktop.md). They
+reuse the same control service and durable event contract. Worktree creation stores an intent plus
+child project/session before Git runs; restart requires reconciliation of incomplete operations.
+The desktop owns its bundled Java process over a parent lifetime pipe and accepts only that
+process's exact loopback origin.
+
+The native model/tool loop remains M4; multi-agent scheduling, authenticated remote workers and
+mobile controls retain their own later milestones. Runtime resume, model selection and approvals
+are not interchangeable across vendors.
 
 The M2 fixture gate validates packaged protocol/control behavior without a provider. Its separate real gate requires an actual disposable repository change, a failing independent baseline followed by a passing verifier, and real cancellation/process-failure evidence. A blocked real environment must remain a blocked gate; passing fixtures cannot replace it. Broader tools or remote access need their own authorization, isolation and acceptance work.
 

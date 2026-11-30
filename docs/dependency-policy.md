@@ -9,6 +9,7 @@ Project-owned source is Apache-2.0. The [LICENSE](../LICENSE) is the canonical f
 | Domain, runtime SPI, stub and control | JDK only at runtime; the control module defines storage interfaces without importing an implementation |
 | SQLite storage adapter | `org.xerial:sqlite-jdbc:3.54.1.0` plus BOM-managed `jackson-databind` for known event payload records |
 | Optional Codex adapter | Runtime SPI plus BOM-managed `jackson-databind` for bounded JSON-RPC messages; installed Codex is an external executable |
+| Claude Code / OpenCode adapters | Runtime SPI, BOM-managed Jackson for explicit stdio/ACP frames, and the existing SQLite JDBC version for read-only OpenCode account-presence checks; provider executables and authentication remain external |
 | CLI | Project modules and JDK HTTP client only; no JDBC, SQLite or Jackson dependency |
 | Server | Spring Boot / WebFlux / Actuator and their managed dependencies |
 | Unit tests | JUnit Jupiter; server tests also use Spring's test facilities |
@@ -22,7 +23,7 @@ The root POM pins Xerial SQLite JDBC to `3.54.1.0`. The storage module owns JDBC
 
 Jackson Databind follows the explicitly versioned Spring Boot BOM. `EventCodec` maps each known event type to a specific payload record. It does not enable arbitrary class-name polymorphism or accept a class name from stored JSON. Changes to payload types or codec behavior need migration/compatibility consideration and a relevant round-trip test.
 
-The JDBC package includes platform-specific native components. Verify supported packaged targets when upgrading it, preserve its notices, and distinguish the driver's redistribution terms from those of the SQLite engine it embeds. Keep this dependency inside the storage adapter; do not copy native binaries into the source repository.
+The JDBC package includes platform-specific native components. Verify supported packaged targets when upgrading it, preserve its notices, and distinguish the driver's redistribution terms from those of the SQLite engine it embeds. Keep it out of domain, SPI, control and CLI. M3's external adapter reuses this same version only for read-only schema/account-existence checks; it never selects credential values. Do not copy native binaries into the source repository.
 
 ## Adding or updating a dependency
 
@@ -50,3 +51,18 @@ Generated outputs, local caches, downloaded SDKs and private package credentials
 ## M3 Web console dependencies
 
 Vue 3.5.46 is the UI runtime; Vite 8.4.0, its Vue plugin 6.0.11, TypeScript 5.9.3, vue-tsc 3.3.14 and Playwright 1.65.1 are development/build/test tools. The npm lockfile pins the resolved graph and integrity values. Vue is MIT-licensed; Vite generates third-party-licenses.md alongside the browser assets, which is packaged into the JAR. The build does not load a remote CDN at runtime. Build tools and the test browser are not shipped. A complete release-level license/advisory audit remains required.
+
+## M3 native desktop and external providers
+
+The native shell uses Tauri 2 with the exact Cargo dependency graph in `apps/desktop/src-tauri/Cargo.lock`
+and a pinned Rust toolchain. Its npm lockfile pins the Tauri build CLI. The desktop preparation script
+copies published Rust dependency license/notice files and records package versions, license identifiers
+and source repositories. The platform JDK's `jlink` output retains its runtime legal notices; the Java
+server retains its existing nested dependency metadata. Unsigned candidates are build/acceptance
+artifacts; this does not claim a complete release-level redistribution or advisory audit.
+
+The Claude Code and OpenCode integrations implement protocol adapters without bundling either
+provider executable, SDK runtime, auth home or credentials. The small OpenCode guard plugin is
+project-owned code staged in a private per-attempt directory and removed after confirmed cleanup.
+Its job is to narrow the provider's exposed tools and approval behavior. Provider CLI versions and
+official interface references are recorded in [external-runtimes.md](external-runtimes.md).

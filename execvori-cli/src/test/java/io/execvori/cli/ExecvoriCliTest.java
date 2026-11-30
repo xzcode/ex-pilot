@@ -21,7 +21,7 @@ class ExecvoriCliTest {
         assertTrue(help.stdout().contains("demo [--prompt <text>]"));
         Result version = execute("--version");
         assertEquals(0, version.status());
-        assertTrue(version.stdout().contains("Execvori EX 0.3.0-SNAPSHOT (M2)"));
+        assertTrue(version.stdout().contains("Execvori EX 0.3.0-SNAPSHOT (M3 candidate)"));
     }
 
     @Test
@@ -91,7 +91,7 @@ class ExecvoriCliTest {
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(output)).toString();
             assertEquals(0, process.exitValue(), new String(errors, StandardCharsets.UTF_8));
-            assertTrue(help.contains(" — local M2 command line"));
+            assertTrue(help.contains(" — local M3 candidate command line"));
             assertTrue(help.contains("demo [--prompt <text>]"));
         } finally {
             if (process.isAlive()) {

@@ -6,7 +6,8 @@ Read `docs/roadmap.md` and `docs/handoff.md` before extending the application. M
 SQLite persistence, durable event replay, approvals, cancellation and recovery. M2 adds an optional,
 disabled-by-default Codex app-server adapter and explicitly authorized local execution. Its real
 coding acceptance gate must pass before M2 is called complete; protocol fixtures alone do not count.
-A desktop client and remote workers have later acceptance gates.
+M3 adds optional Claude Code/OpenCode file-tool adapters, managed worktrees, Vue views and Tauri
+packages. M3 live-provider/native acceptance remains separately tracked; remote workers have later gates.
 
 ## Architecture
 
@@ -25,7 +26,9 @@ A desktop client and remote workers have later acceptance gates.
 
 Run `./mvnw -B -ntp clean verify` (Windows: `mvnw.cmd`) for the Maven acceptance gate, then
 `python3 scripts/smoke.py`, `python3 scripts/m1-smoke.py` and `python3 scripts/m2-smoke.py`
-against the packaged applications. These use temporary databases and ephemeral local ports;
+against the packaged applications. M3 also has browser, desktop and explicitly opted-in
+`scripts/m3-provider-smoke.py` gates; retain the distinction between fixture/CLI handshake and real
+model execution. These use temporary databases and ephemeral local ports;
 recovery smoke deliberately terminates and restarts its own child server. M2's protocol fixture
 launches a controlled subprocess but makes no model call. The separately opted-in
 `scripts/m2-codex-smoke.py` is the real-provider gate. Add tests for concrete lifecycle, integration

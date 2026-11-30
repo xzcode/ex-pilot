@@ -1,6 +1,6 @@
-# Runtime and durable control contracts, M2
+# Runtime and durable control contracts, M3 candidate
 
-Status: Java runtime SPI, deterministic stub, durable local control and an optional Codex app-server adapter. This remains an early interface version. The protocol fixture gate and the real-provider gate have separate evidence; see [M2 verification](verification/m2.md) for what has actually run.
+Status: Java runtime SPI, deterministic stub, durable local control and optional Codex, Claude Code and OpenCode adapters. This remains an early interface version. Protocol fixtures and real-provider gates have separate evidence; see [M2 verification](verification/m2.md) and [M3 verification](verification/m3.md) for what has actually run.
 
 ## Module and execution boundaries
 
@@ -10,12 +10,13 @@ Status: Java runtime SPI, deterministic stub, durable local control and an optio
 | `execvori-runtime-spi` | Runtime/session lifecycle, capabilities, cancellation and typed event envelopes |
 | `execvori-runtime-stub` | Deterministic fixture without model, tool, process or project-file execution |
 | `execvori-runtime-codex` | Opt-in app-server transport, scoped approvals, tool events and owned child processes |
+| `execvori-runtime-external` | Opt-in Claude stdio/OpenCode ACP file tools, policy preflight, scoped approvals and owned processes |
 | `execvori-control` | Ephemeral `DemoService`, durable `ExecutionService` and `ExecutionStore` interface |
 | `execvori-storage` | SQLite implementation, migrations, ownership and payload serialization |
 | `execvori-server` | HTTP/SSE transport and service composition |
 | `execvori-cli` | Standalone demo and JDK HTTP client for persistent commands |
 
-Domain, runtime SPI, stub and control use only the Java standard library at runtime. The CLI has no JDBC or Jackson dependency and does not open the server's database. Storage owns SQLite/Jackson dependencies; the Codex adapter owns its JSON protocol dependency. Provider protocol fields do not leak into domain state transitions.
+Domain, runtime SPI, stub and control use only the Java standard library at runtime. The CLI has no JDBC or Jackson dependency and does not open the server's database. Storage owns the application SQLite/Jackson implementation. Provider adapters own their JSON protocols; the external module also uses read-only SQLite metadata checks to reject unsafe OpenCode account modes without selecting credential values. Provider protocol fields do not leak into domain state transitions.
 
 There are two deliberate execution paths. `DemoService.run(prompt)` creates and closes a temporary runtime/session, returning an immutable in-memory `DemoResult`; the legacy demo endpoint and standalone CLI command do not persist that result. `ExecutionService` manages stored sessions and queued attempts through an `ExecutionStore`. Its records are queryable after the caller disconnects or the server restarts.
 
@@ -27,8 +28,10 @@ There are two deliberate execution paths. `DemoService.run(prompt)` creates and 
 | --- | --- | --- |
 | `stub`, adapter version `0.1.0` | `STREAMING_TEXT`, `CANCELLATION` | Local deterministic implementation |
 | `codex`, adapter version `0.3.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Explicitly enabled, executable/version and supported login probes pass |
+| `claude-code`, adapter version `0.3.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Explicitly enabled; supported executable and local authentication probe; protocol and model access remain run-time gates |
+| `opencode`, adapter version `0.3.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Explicitly enabled; reviewed CLI version and supported account/state mode; workspace/policy checks also run per attempt |
 
-The Codex availability version identifies the installed executable, while its descriptor version identifies the adapter. Its status does not verify model access, quota, app-server initialization or effective policy. Disabled/unavailable runtimes appear in `/api/v1/runtimes/status`; `/api/v1/runtimes` includes only currently available descriptors. Neither adapter advertises `RESUME`.
+An external availability version identifies the installed executable, while its descriptor version identifies the adapter. Status does not certify model access, quota or every run-specific policy check. Disabled/unavailable runtimes appear in `/api/v1/runtimes/status`; `/api/v1/runtimes` includes only currently available descriptors. No current adapter advertises `RESUME`.
 
 `RuntimeDescriptor.requireCapability(...)` and the default `AgentRuntime.resumeSession(...)` throw `UnsupportedCapabilityException` with the runtime ID and missing capability. A newly opened session is not a resumed session.
 
@@ -75,6 +78,29 @@ Provider requests, turn/item events and completions must match the active thread
 
 These checks are protocol enforcement around the installed Codex runtime, not an independent host sandbox or read-confidentiality guarantee. See the [threat model](security/threat-model.md).
 
+### Claude Code and OpenCode file-tool boundary
+
+These adapters use fresh provider sessions and expose a narrower file-tool subset. Reads and
+searches require explicit canonical regular files inside the authorized workspace. Complete
+write/edit proposals are captured before approval and revalidated before mutation. Directory
+searches, shell/network tools, delegation, uncontrolled plugins and unsupported tool requests
+are denied. Provider-configured and managed deny rules remain effective. Startup refuses
+automatic instruction/configuration sources that could cross the verified boundary.
+
+OpenCode's private server and ACP process are both owned by the attempt. Shared persistent
+database mode is refused because that server can start unrelated automations. Explicit
+one-shot state must also pass read-only checks proving that known persistent databases have
+no saved identity whose organization policy would otherwise be omitted. Unknown schema,
+unverifiable paths or a saved identity fail closed. This mode does not migrate account state
+or provide persistent OAuth integration. Exact restrictions and reviewed CLI versions are in
+[external-runtimes.md](external-runtimes.md).
+
+Both adapters enforce independent run deadlines while protocol writes or approvals are
+blocked. Terminal success/cancellation follows confirmed cleanup of all observed owned
+processes. These are restrictions around trusted installed CLIs, not an OS sandbox against
+hostile executables or unrelated concurrent filesystem/database editors. Independent task
+verification is still necessary.
+
 ## Run state
 
 `Run.transitionTo(...)` produces a new snapshot, preserves IDs and creation time, and rejects invalid transitions or backwards update times.
@@ -98,7 +124,7 @@ The enum permits more transitions than the current HTTP service exposes. There i
 | `runId` | Owning attempt UUID |
 | `sequence` | Positive per-run sequence, starting at `1` |
 | `timestamp` | UTC instant |
-| `source` | Producer identity, currently `stub`, `codex` or `control` |
+| `source` | Producer identity: `stub`, `codex`, `claude-code`, `opencode` or `control` |
 | `schemaVersion` | Currently `1` |
 | `type` | Event discriminator matching its typed payload |
 | `payload` | One of the known records below |
@@ -153,4 +179,4 @@ On startup, `RUNNING`, `WAITING_APPROVAL` and `RECOVERING` attempts become `PAUS
 
 During orderly shutdown the closing controller stops accepting provider events, then stops owned execution resources before closing the store. Any active external attempt is conservatively paused with its workspace guard retained, even if child-process cleanup finishes. This retains the existing durable shutdown semantics and requires explicit reconciliation after every interrupted external attempt. External hard-kill recovery does not discover/adopt orphaned processes or roll back workspace effects. Reconciliation releases stored uncertainty after operator confirmation, not after proving every host process and side effect safe.
 
-A stub `SUCCEEDED` proves only its fixture contract. A simulated app-server success proves the packaged protocol/control path. A real provider `SUCCEEDED` means the matched provider turn completed and owned-process cleanup succeeded; correctness still needs independent checks. The real M2 gate requires a disposable actual code diff, a failing baseline followed by an unchanged passing verifier, and actual cancellation/failure evidence. Record observed results or blockers in [verification/m2.md](verification/m2.md). Historical [M1](verification/m1.md) and [M0](verification/m0.md) evidence remains available.
+A stub `SUCCEEDED` proves only its fixture contract. A simulated protocol success proves its tested control path. A real provider `SUCCEEDED` means the matched provider turn completed and owned-process cleanup succeeded; correctness still needs independent checks. The real M2 and M3 provider gates require a disposable actual code diff, a failing baseline followed by an unchanged passing verifier, and actual cancellation/failure evidence. Record observed results or blockers in [verification/m2.md](verification/m2.md) and [verification/m3.md](verification/m3.md). Historical [M1](verification/m1.md) and [M0](verification/m0.md) evidence remains available.
