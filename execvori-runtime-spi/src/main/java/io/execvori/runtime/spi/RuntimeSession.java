@@ -1,0 +1,23 @@
+package io.execvori.runtime.spi;
+
+import io.execvori.domain.Run;
+import io.execvori.domain.Session;
+import java.util.function.Consumer;
+
+/**
+ * One active execution per session. Callers must offload synchronous execution from HTTP event loops.
+ * Observer callbacks run in order on the execution thread and provide backpressure. A callback failure
+ * aborts execution and propagates to the caller; adapters must not report success after that failure.
+ */
+public interface RuntimeSession extends AutoCloseable {
+    Session session();
+
+    Run execute(RunRequest request, Consumer<RuntimeEvent> observer, CancellationToken cancellation);
+
+    /** Requests cancellation of the current execution; an idle session is unaffected. */
+    void cancel();
+
+    /** Idempotently closes the session and requests cancellation of in-flight work. */
+    @Override
+    void close();
+}

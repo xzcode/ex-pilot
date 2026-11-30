@@ -1,10 +1,10 @@
 # Development roadmap
 
-Milestones are acceptance gates, not delivery-date promises. Status: M0 planning initiated.
+Milestones are acceptance gates, not delivery-date promises. Status: **M0 complete (2026-11-30)**; M1 is next. See the [verification record](verification/m0.md) and [handoff](handoff.md).
 
 | Stage | Scope | Acceptance gate |
 | --- | --- | --- |
-| M0 | Repository baseline, architecture, ADRs, build scaffolding | Documented interfaces, clean reproducible build, smoke test and explicit licensing decision |
+| M0 — complete | Repository baseline, architecture, ADRs, build scaffolding | Six modules, documented runtime contract, clean build, packaged smoke, reproducible JARs and Apache-2.0 |
 | M1 | Domain, local persistence, control API, fake runtime, CLI | Create project/session/run; stream typed events; approve, cancel, restart and replay without data loss |
 | M2 | First real external runtime (Codex), local worker | Execute a real coding task in an authorized test repo, show diff and actual test output, handle cancellation and provider failure |
 | M3 | Claude Code / OpenCode adapters, desktop/Web UI | Multiple projects and sessions, runtime capability discovery, Git worktree workflow, approvals, reconnect and consistent UI |
@@ -24,11 +24,14 @@ Security, observability, accessibility and validation are continuous requirement
 
 - [x] Product direction and repository initialization.
 - [x] Proposed architecture and milestone definitions.
-- [ ] Select license and record dependency policy.
-- [ ] Create Maven parent, domain, runtime SPI and runnable server/CLI skeleton.
-- [ ] Add minimal test runtime and CI build workflow.
-- [ ] Add development setup, architecture decisions, threat model and handoff notes.
-- [ ] Verify clean build and smoke run; record exact commands and results.
+- [x] Select Apache-2.0 and record the dependency policy.
+- [x] Create the Maven parent and six modules: domain, runtime SPI, stub, control, server and CLI.
+- [x] Add the deterministic test runtime and a Linux/Windows/macOS CI workflow.
+- [x] Add development setup, four architecture decisions, the threat model and handoff notes.
+- [x] Verify a clean build: 35 tests, zero failures/errors/skips; packaged CLI/HTTP smoke passed.
+- [x] Repeat clean packaging without rerunning tests; both executable JAR SHA-256 values are unchanged in the same environment.
+
+M0 is a runnable engineering foundation. Its HTTP demo returns a collected JSON result; it does not yet provide durable sessions, SSE, an approval API, a real model connection or a graphical client. Those remain explicit later gates.
 
 ## Development policy
 
@@ -36,4 +39,4 @@ Prefer vertical slices to placeholder modules. Each milestone should deliver a c
 
 ## Product model
 
-Proposed: free local-first client, bring-your-own authorized provider credentials, optional paid cloud execution and team services. Licensing, pricing and trademark availability remain undecided; no paid service is currently offered by this repository.
+Proposed: free local-first client, bring-your-own authorized provider credentials, optional paid cloud execution and team services. Project source is Apache-2.0. Pricing and trademark availability remain undecided; no paid service is currently offered by this repository.

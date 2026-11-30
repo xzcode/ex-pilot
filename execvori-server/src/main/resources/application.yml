@@ -1,0 +1,20 @@
+spring:
+  application:
+    name: execvori-ex
+  codec:
+    max-in-memory-size: 64KB
+server:
+  address: 127.0.0.1
+  port: 7820
+  forward-headers-strategy: none
+  error:
+    include-message: never
+    include-stacktrace: never
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

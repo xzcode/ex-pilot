@@ -1,79 +1,82 @@
 # Execvori EX architecture
 
-Status: proposed M0 baseline. Components below describe intended contracts, not shipped implementations.
+This document distinguishes the M0 implementation from the longer-term architecture. The [roadmap](roadmap.md) defines later acceptance gates; the [runtime contract](runtime-contract.md) describes the current Java API.
 
-## Architecture boundaries
+## M0 implementation
 
-```text
-Desktop (Tauri + Vue) / Web / Mobile / CLI
-                    |
-             Control API
-                    |
-       Project + Session + Run service
-           |                   |
-      Runtime SPI          Event / approval store
-       /       \
-External adapters   Native harness
-           \        /
-           Worker SPI
-             |
-     Local / remote / container
+M0 is a modular monolith. The server and CLI are separate entry points into the same Java control facade; neither requires an external model, database or execution worker.
+
+```mermaid
+flowchart TD
+    Server["WebFlux server"] --> Control["Demo control service"]
+    CLI["Java CLI"] --> Control
+    Control --> Stub["Stub runtime"]
+    Control --> SPI["Runtime SPI"]
+    Stub --> SPI
+    SPI --> Domain["Domain models"]
 ```
 
-## Technology choices
+The four inner modules use only the JDK at runtime. The server owns HTTP serialization, request validation and reactive scheduling. The CLI owns command parsing and process exit codes. This boundary lets future clients and runtime adapters evolve without making the domain depend on a Web framework.
 
-- Java 21, Maven multi-module. Core domain and runtime SPI depend only on Java; WebFlux is an adapter, not a core dependency.
-- Spring Boot WebFlux for HTTP and streaming events; blocking process and file I/O runs on bounded executors, never on the HTTP event loop.
-- Vue 3, TypeScript, shared UI packages; Tauri desktop shell. Mobile is a later control client, not initially a worker.
-- SQLite for the local deployment, with migration scripts and transaction boundaries. Do not require Redis, MongoDB, Kafka or Kubernetes for local use. Distributed persistence and transport are later ADRs.
-- Prefer documented vendor integration protocols and version/capability negotiation. No assumptions that provider sessions, approvals, tool calls or subscription authentication are interchangeable.
-
-## Proposed repository modules
-
-| Module | Responsibility |
+| Module | Implemented responsibility |
 | --- | --- |
-| execvori-domain | Project, session, run, step, event, approval, artifact |
-| execvori-runtime-spi | Runtime and worker contracts, capabilities, cancellation |
-| execvori-control | Orchestration, run state machine, approvals, verification |
-| execvori-storage | Local SQLite event log, projections, checkpoints |
-| execvori-runtime-codex | First external runtime adapter |
-| execvori-runtime-claude | Claude adapter after first integration |
-| execvori-runtime-opencode | Additional adapter after protocol validation |
-| execvori-harness-core | Native model/tool loop, context and budget policies |
-| execvori-worker-local | Local execution and resource lifecycle |
-| execvori-worker-remote | Authenticated remote worker (later) |
-| execvori-server | HTTP/SSE, authentication, composition root |
-| execvori-cli | CLI and developer diagnostics |
-| apps/web | Shared control-plane UI |
-| apps/desktop | Tauri packaging |
-| apps/mobile | Remote control client (later) |
+| `execvori-domain` | Project, session and run values; allowed state transitions |
+| `execvori-runtime-spi` | Descriptors, explicit capabilities, runtime/session interfaces, cancellation and typed events |
+| `execvori-runtime-stub` | A deterministic adapter exercising those contracts without tool or model access |
+| `execvori-control` | Discover the demonstration runtime, execute a demo, collect its terminal result and events |
+| `execvori-server` | Local WebFlux API, request limits and local-access guard |
+| `execvori-cli` | Help, version, runtime discovery, diagnostics and demo execution |
 
-## Runtime contract
+## Execution and event boundaries
 
-A runtime exposes discovery/capabilities, create or resume session, send input, stream typed events, interrupt/cancel, and close. Optional capabilities include approvals, checkpoint resume, model selection, structured tool events, and artifact references. Unsupported capabilities are explicit, never fabricated.
+`DemoService.run(prompt)` opens a temporary runtime session, collects callback events and returns a `DemoResult`. A normal stub execution emits state change, demonstration text and a completion event with increasing per-run sequence numbers. UUIDs and timestamps vary between executions; the demonstration text and behavior are deterministic.
 
-Canonical events carry run ID, monotonically increasing per-run sequence, event ID, timestamp, source, schema version, and typed payload. Persist before publication; reconnect using the last seen sequence. Deduplicate at ingestion using stable source IDs where available. Adapter logs are separate from semantic events.
+The Java runtime interface supports callback-based event delivery and cooperative cancellation. These features are exercised at the runtime boundary. M0's HTTP demo endpoint returns one JSON result containing the collected events after execution; it is **not** an SSE endpoint or a persisted task service. There is no public HTTP cancellation, approval or resume endpoint in M0.
 
-Run states: QUEUED, RUNNING, WAITING_APPROVAL, PAUSED, RECOVERING, SUCCEEDED, FAILED, CANCELED. Terminal states are immutable; retries create linked attempts. A process crash does not imply task completion. Recovery reconciles the runtime's actual state; unsupported resume is explicitly surfaced.
+Events have a run identifier, event identifier, sequence, timestamp, source, schema version and typed payload. The stub declares only its implemented capabilities. Unsupported resume is an explicit failure rather than a fake success.
 
-## Native harness
+The model contains `QUEUED`, `RUNNING`, `WAITING_APPROVAL`, `PAUSED`, `RECOVERING`, `SUCCEEDED`, `FAILED` and `CANCELED` states. Transitions are checked and terminal states cannot be changed. Having a state in the model does not imply that a corresponding persisted workflow or API has shipped.
 
-Model adapters normalize streaming text, tool calls, usage, finish reason and errors. The engine assembles context, validates model tool arguments, authorizes calls, executes via workers, records results, checks budgets, and repeats. Context compaction preserves task goals, workspace references, tool provenance and validation obligations. A run succeeds only after policy-defined acceptance evidence is recorded, or explicit user acceptance when appropriate.
+M0 creates no durable event log. Persist-before-publish, replay cursors, deduplication, retries and recovery reconciliation remain M1 or later work. A successful stub run means the demonstration finished; it is not acceptance evidence for an external coding task.
 
-## Security baseline
+## Technology baseline
 
-- Local API binds loopback by default; remote exposure requires authentication and transport protection.
-- Workspace and tool grants are explicit, least-privilege and deny by default. Canonicalize paths and enforce policy against symlink escapes and TOCTOU where feasible; do not confuse path checks with OS sandboxing.
-- Require approval for privileged/destructive actions, sensitive outbound destinations, pushes or deployments unless covered by an explicit scoped grant.
-- Git worktrees separate changes but not filesystem, credential or network access. Unrestricted host execution is an explicit trusted mode; stronger isolation uses supported OS/container boundaries.
-- Keep credentials out of prompts, event logs, artifacts, repositories and frontend payloads. Use replaceable secret-storage providers, redaction and documented threat model.
-- Do not automatically replay uncertain non-idempotent actions after crashes. Reconcile effects or ask for approval first.
-- Remote workers later require authenticated enrollment, scoped tokens, leases, heartbeats and revocation.
+- Java 21; Maven 3.9.11 through the checked-in wrapper, with plugin and dependency versions managed centrally.
+- Spring Boot 3.5.16 / WebFlux at the server boundary. The synchronous demo facade is scheduled away from HTTP event-loop threads.
+- Plain Java CLI packaged as an executable JAR without a Spring runtime.
+- No database in M0. SQLite is the planned first persistence adapter; local deployment should not require Redis, MongoDB, Kafka or Kubernetes.
+- Vue 3 / TypeScript and Tauri are client plans, not current build dependencies.
 
-## Operational requirements
+The chosen Spring Boot line supports Java 21; its requirements are documented in the [official Spring Boot 3.5 reference](https://docs.spring.io/spring-boot/3.5/system-requirements.html). The exact versions used by this checkout are in the root POM and wrapper properties.
 
-No arbitrary total project/session/task limits. Bound simultaneous processes, memory, event buffers, token usage and wall-clock time. Provide cancellation and backpressure. Expose capability differences, adapter diagnostics, real test results and run cost when reported.
+## Local access boundary
 
-## Scope exclusions
+The server binds `127.0.0.1:7820` by default and refuses non-loopback bind configuration. A separately exposed management listener is unsupported. Unsafe HTTP requests carrying a browser `Origin` are rejected; the demo endpoint requires JSON. Requests are bounded to protect memory.
 
-M0 does not ship executable code, model subscriptions, cloud infrastructure, billing, marketplace, enterprise tenancy or formal security certification. The first implementation validates the local vertical slice before broadening the platform.
+This is a development boundary, not user authentication or a sandbox. Other local processes can call the API. A reverse proxy or tunnel can defeat the network boundary and is outside M0's supported setup. See the [threat model](security/threat-model.md) for remaining limitations and the requirements before adding tools.
+
+## Planned product architecture
+
+The control plane will own project/session/run orchestration, approvals, accepted verification evidence and durable state. Adapters will translate vendor-supported protocols into a shared contract while exposing differences in capability and lifecycle. The native harness will use the same control boundary.
+
+| Planned component | Intended responsibility |
+| --- | --- |
+| Storage adapter | SQLite event log, projections, migrations and checkpoints |
+| Codex / Claude Code / OpenCode adapters | Vendor runtime lifecycle, events, approvals and diagnostics |
+| Native harness | Model adapters, context assembly, tool loop and budget policy |
+| Worker SPI and local worker | Authorized process/file execution, cancellation and resource lifecycle |
+| Remote worker | Authenticated enrollment, leases, heartbeat, revocation and reconnect |
+| Web / desktop / mobile clients | Run supervision, editing, approvals and artifact presentation |
+
+Do not create these modules until a vertical slice needs them. Each adapter must declare support for resume, approvals, structured tool events and model selection separately. Provider sessions, model credentials and subscription authentication must not be treated as interchangeable.
+
+Before real tool execution, introduce scoped workspace/tool grants, path and symlink handling, protected secret storage, resource limits and an explicit isolation mode. Git worktrees separate changes; they do not isolate filesystem, credential or network access. Uncertain non-idempotent actions must be reconciled after crashes instead of replayed automatically.
+
+The platform will avoid arbitrary limits on total projects, sessions or tasks while bounding active execution, queues, event buffers, memory, budgets and elapsed time. Real task success will require policy-defined build/test/change evidence or explicit acceptance where appropriate.
+
+## Decisions
+
+- [ADR 0001: Modular Java foundation](adr/0001-modular-foundation.md)
+- [ADR 0002: Runtime capability and demonstration boundary](adr/0002-runtime-capabilities.md)
+- [ADR 0003: Apache-2.0 and dependency policy](adr/0003-license-and-dependencies.md)
+- [ADR 0004: Local-only M0 server](adr/0004-local-server-boundary.md)

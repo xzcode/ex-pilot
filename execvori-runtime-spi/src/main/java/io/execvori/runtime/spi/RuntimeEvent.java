@@ -1,0 +1,31 @@
+package io.execvori.runtime.spi;
+
+import java.time.Instant;
+import java.util.Objects;
+import java.util.UUID;
+
+/** Sequence is positive and ordered per run; schema version is explicit. */
+public record RuntimeEvent(UUID eventId, UUID runId, long sequence, Instant timestamp,
+                           String source, int schemaVersion, EventType type, EventPayload payload) {
+    public RuntimeEvent {
+        Objects.requireNonNull(eventId, "eventId");
+        Objects.requireNonNull(runId, "runId");
+        Objects.requireNonNull(timestamp, "timestamp");
+        Objects.requireNonNull(type, "type");
+        Objects.requireNonNull(payload, "payload");
+        if (sequence < 1 || schemaVersion < 1) {
+            throw new IllegalArgumentException("Sequence and schema version must be positive");
+        }
+        if (source == null || source.isBlank()) {
+            throw new IllegalArgumentException("Event source must not be blank");
+        }
+        EventType expected = switch (payload) {
+            case EventPayload.StateChanged ignored -> EventType.STATE_CHANGED;
+            case EventPayload.TextDelta ignored -> EventType.TEXT_DELTA;
+            case EventPayload.RunFinished ignored -> EventType.RUN_FINISHED;
+        };
+        if (type != expected) {
+            throw new IllegalArgumentException("Event type and payload do not match");
+        }
+    }
+}
