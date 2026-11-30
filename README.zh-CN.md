@@ -53,8 +53,10 @@ Vue 3 / TypeScript 控制台可管理项目、会话和任务，显示实际运�
 
 [Tauri 桌面包](docs/desktop.md)包含同一控制台、服务端和针对目标平台生成的 Java 21 运行时。
 原生窗口管理自己的动态回环端口服务，跨启动保留数据库，并通过正常生命周期关闭服务，无需另装
-Java。当前包为未签名的开发候选版本；Linux 使用 WebKitGTK，Windows 使用 WebView2。
-桌面不会向 Web 内容授予原生 shell 或文件系统 IPC。
+Java。当前包为未签名的开发候选版本；Linux 使用 WebKitGTK，Windows 要求 Windows 10 1903 或
+更高版本及 WebView2。Windows Java 启动器的程序清单经过调整以支持中文等 Unicode 路径；
+原有设置、修改记录和哈希说明见[桌面指南](docs/desktop.md)。桌面不会向 Web 内容授予原生
+shell 或文件系统 IPC。
 
 在已授权的 Git 项目中，点击“新建工作树”可创建新分支、独立检出目录、项目和初始会话。
 新目录必须单独授权执行。“移除工作树”会拒绝存在修改、未跟踪、被忽略内容或运行占用的目录，

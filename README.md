@@ -59,8 +59,10 @@ origin and a process-scoped capability. See the [console guide](docs/web-console
 The [Tauri desktop package](docs/desktop.md) includes the same console, server and a platform-specific
 Java 21 runtime. Its native window owns an ephemeral loopback service, preserves the database
 between launches, and closes the service through its normal lifecycle. No separate Java installation
-is needed. Current packages are unsigned development candidates; Linux uses WebKitGTK and Windows
-uses WebView2. The desktop exposes no native shell/filesystem IPC to web content.
+is needed. Current packages are unsigned development candidates; Linux uses WebKitGTK, and Windows
+requires Windows 10 1903 or later with WebView2. The Windows Java launcher's manifest is adjusted
+for Unicode paths; its original settings, modification record and hashes are documented in the
+[desktop guide](docs/desktop.md). The desktop exposes no native shell/filesystem IPC to web content.
 
 In an authorized Git project, **New worktree** creates a new branch, separate checkout, project
 and initial session. The new workspace requires its own execution grant. **Remove worktree**

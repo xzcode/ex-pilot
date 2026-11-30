@@ -161,3 +161,32 @@ the operation. The temporary workflow dependency on a historical artifact has be
 The production installed-native gate must still pass with both installation and disposable
 database directories containing spaces and Unicode. A successful diagnostic variant alone is
 not recorded as final native acceptance.
+
+## Integrated Windows startup accepted; package metadata follow-up
+
+At commit `f88adb9bce5cde03c8e297766c7c9e31e1f36b4e`,
+[run 46480631255](https://github.com/xzcode/execvori-ex/actions/runs/46480631255) observed:
+
+| Platform | Actual result |
+| --- | --- |
+| Windows, job `142066872589` | **Success**: 5 Rust tests, bundled JVM lifecycle, NSIS installation exit 0, real installed native smoke exit 0, both HTTP checks, graceful shutdown, same-origin restart and disposable data cleanup |
+| Linux, job `142066872636` | **Success**, including the actual Tauri WebView's browser token, same-origin mutations, stub execution and terminal SSE |
+| macOS, job `142066872140` | Still queued when this checkpoint was recorded; no final-head result inferred from earlier macOS success |
+
+The Windows installed resource path contained spaces and Chinese characters; its native smoke
+also used a Unicode disposable data directory. Artifact `15408221783` was downloaded and its
+ZIP SHA-256 matched `199028b3d42c0a9f76341ea4bd6c249262727c6cd34fe2d65a6246fd2a3e783f`.
+All **911** inventoried resource sizes and hashes matched the extracted NSIS payload, and the
+bundled Java executable matched its modification provenance exactly.
+
+That independent package inspection identified a remaining metadata defect: `mt.exe` removed
+the original certificate bytes while leaving the PE certificate directory pointing to file
+offset 39,936 with size 10,360, beyond the modified executable's 39,936-byte end. Windows ran
+the package successfully, but the stale certificate range must not remain in the final candidate.
+
+Preparation now records the unmodified source hash, removes any embedded source signature
+with the SDK's `signtool remove /s`, checks that the certificate directory is empty, embeds
+the verified UTF-8 manifest and checks the final certificate directory again. The unsigned
+intermediate hash and certificate ranges are included in provenance. The source JDK remains
+unchanged. The following candidate still requires the same installed-native gate and a fresh
+package-structure audit; this source correction alone does not close that follow-up.

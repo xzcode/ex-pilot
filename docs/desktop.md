@@ -28,9 +28,10 @@ Spaces and Unicode remain intact in the executable, JAR and database arguments.
 The staged Windows Java launcher also receives an application manifest setting for the UTF-8
 process code page. Its original execution level, UI access, compatibility and other manifest
 settings are preserved and verified. The package carries the original/updated manifests,
-source/result hashes and a modification notice. Changing executable resources invalidates any
-existing signature; this modified development runtime is not claimed to retain vendor-signature
-validity. The minimum Windows version is a documented compatibility requirement, not an
+source/result hashes and a modification notice. Any embedded source signature is removed with
+the Windows SDK before editing resources; the resulting PE certificate directory is checked
+to be empty. This modified development runtime is unsigned and is not claimed to retain
+vendor-signature validity. The minimum Windows version is a documented compatibility requirement, not an
 installer-enforced operating-system gate.
 
 The desktop uses a persistent database in Tauri's per-user application data directory for
@@ -58,10 +59,12 @@ Build on each target OS with its supported full JDK 21, Node 24 and Rust 1.100.1
 prerequisites are listed in the [official Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
 On Linux the required development packages include `libwebkit2gtk-4.1-dev`, `libxdo-dev`,
 `libssl-dev` and `librsvg2-dev`; a C/C++ toolchain and `pkg-config` are also required.
-Windows builds also require the Windows SDK `mt.exe` manifest tool (normally included with
+Windows builds also require the Windows SDK `mt.exe` and `signtool.exe` tools (normally included with
 the C++ desktop build tools). The preparation step fails if the tool or manifest verification
 is unavailable. The [Microsoft UTF-8 process-code-page documentation](https://learn.microsoft.com/en-us/windows/apps/design/globalizing/use-utf8-code-page)
 describes the per-executable setting and Windows 10 1903 compatibility boundary.
+The [SignTool documentation](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)
+defines the signature removal operation used on the staged executable.
 The official [Tauri resources guide](https://v2.tauri.app/develop/resources/) explains the bundle
 resource mapping used by this package. Icon formats are generated from the pinned EX Brand
 V1.0 asset, without redesigning it.
