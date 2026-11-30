@@ -62,8 +62,13 @@ final class ControlClient implements AutoCloseable {
 
     int request(String method, String path, String json, PrintWriter out, PrintWriter err)
             throws IOException, InterruptedException {
+        return request(method, path, json, false, out, err);
+    }
+
+    int request(String method, String path, String json, boolean rawText, PrintWriter out, PrintWriter err)
+            throws IOException, InterruptedException {
         HttpRequest.Builder request = HttpRequest.newBuilder(server.resolve(path))
-                .timeout(Duration.ofSeconds(30)).header("Accept", "application/json");
+                .timeout(Duration.ofSeconds(30)).header("Accept", rawText ? "text/plain, application/json;q=0.5" : "application/json");
         if (json == null) {
             request.method(method, HttpRequest.BodyPublishers.noBody());
         } else {
@@ -75,7 +80,11 @@ final class ControlClient implements AutoCloseable {
             err.println("HTTP " + response.statusCode() + ": " + response.body());
             return 1;
         }
-        out.println(response.body());
+        if (rawText) {
+            out.print(response.body());
+        } else {
+            out.println(response.body());
+        }
         return 0;
     }
 

@@ -20,7 +20,7 @@ final class PersistentCommands {
         Request request = parse(args);
         try (ControlClient client = new ControlClient(server)) {
             return request.watch() ? client.watch(request.path(), out, err)
-                    : client.request(request.method(), request.path(), request.json(), out, err);
+                    : client.request(request.method(), request.path(), request.json(), request.rawText(), out, err);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             err.println("Operation interrupted.");
@@ -36,6 +36,13 @@ final class PersistentCommands {
             throw new IllegalArgumentException("A subcommand is required; run help for usage");
         }
         return switch (args[0]) {
+            case "runtimes" -> {
+                requireLength(args, 2);
+                if (!"status".equals(args[1])) {
+                    throw new IllegalArgumentException("Use runtimes status for server availability");
+                }
+                yield get("/api/v1/runtimes/status");
+            }
             case "projects" -> projects(args);
             case "sessions" -> sessions(args);
             case "runs" -> runs(args);
@@ -54,6 +61,35 @@ final class PersistentCommands {
                 Map<String, String> options = options(args, 2, Set.of("--name", "--workspace"));
                 yield post("/api/v1/projects", json(Map.of("name", required(options, "--name"),
                         "workspace", required(options, "--workspace"))));
+            }
+            case "authorization", "revoke" -> {
+                requireLength(args, 3);
+                String path = "/api/v1/projects/" + uuid(args[2]) + "/execution-authorization";
+                yield "revoke".equals(args[1]) ? post(path + "/revoke", "{}") : get(path);
+            }
+            case "authorize" -> {
+                if (args.length < 3) {
+                    throw new IllegalArgumentException("A project ID is required");
+                }
+                Map<String, String> options = options(args, 3, Set.of("--workspace"));
+                yield post("/api/v1/projects/" + uuid(args[2]) + "/execution-authorization",
+                        json(Map.of("workspace", required(options, "--workspace"), "authorized", true)));
+            }
+            case "guard" -> {
+                requireLength(args, 3);
+                yield get("/api/v1/projects/" + uuid(args[2]) + "/execution-guard");
+            }
+            case "reconcile" -> {
+                if (args.length < 3) {
+                    throw new IllegalArgumentException("A project ID is required");
+                }
+                Map<String, String> options = options(args, 3, Set.of("--run", "--confirm-stopped"),
+                        Set.of("--confirm-stopped"));
+                if (!options.containsKey("--confirm-stopped")) {
+                    throw new IllegalArgumentException("--confirm-stopped is required after verifying the provider and its child tools have stopped");
+                }
+                yield post("/api/v1/projects/" + uuid(args[2]) + "/execution-guard/reconcile",
+                        json(Map.of("runId", uuid(required(options, "--run")), "confirmedStopped", true)));
             }
             default -> throw new IllegalArgumentException("Unknown projects subcommand");
         };
@@ -111,6 +147,17 @@ final class PersistentCommands {
                 }
                 yield new Request("GET", path, null, watch);
             }
+            case "artifacts" -> {
+                requireLength(args, 3);
+                yield get("/api/v1/runs/" + uuid(args[2]) + "/artifacts");
+            }
+            case "artifact" -> {
+                if (args.length != 4) {
+                    throw new IllegalArgumentException("Usage: runs artifact RUN_ID ARTIFACT_ID");
+                }
+                yield new Request("GET", "/api/v1/runs/" + uuid(args[2]) + "/artifacts/" + uuid(args[3]) + "/content",
+                        null, false, true);
+            }
             default -> throw new IllegalArgumentException("Unknown runs subcommand");
         };
     }
@@ -139,13 +186,18 @@ final class PersistentCommands {
     }
 
     private static Map<String, String> options(String[] args, int start, Set<String> allowed) {
+        return options(args, start, allowed, Set.of());
+    }
+
+    private static Map<String, String> options(String[] args, int start, Set<String> allowed, Set<String> flags) {
         Map<String, String> result = new LinkedHashMap<>();
-        for (int index = start; index < args.length; index += 2) {
-            String option = args[index];
-            if (!allowed.contains(option) || index + 1 >= args.length || result.containsKey(option)) {
+        for (int index = start; index < args.length;) {
+            String option = args[index++];
+            if (!allowed.contains(option) || result.containsKey(option)
+                    || (!flags.contains(option) && index >= args.length)) {
                 throw new IllegalArgumentException("Unknown, duplicate or incomplete option: " + option);
             }
-            result.put(option, args[index + 1]);
+            result.put(option, flags.contains(option) ? "true" : args[index++]);
         }
         return result;
     }
@@ -247,5 +299,9 @@ final class PersistentCommands {
         output.append('"');
     }
 
-    private record Request(String method, String path, String json, boolean watch) {}
+    private record Request(String method, String path, String json, boolean watch, boolean rawText) {
+        Request(String method, String path, String json, boolean watch) {
+            this(method, path, json, watch, false);
+        }
+    }
 }

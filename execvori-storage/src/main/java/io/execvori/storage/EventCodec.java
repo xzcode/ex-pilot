@@ -26,6 +26,10 @@ final class EventCodec {
                 case RUN_FINISHED -> mapper.readValue(json, EventPayload.RunFinished.class);
                 case APPROVAL_REQUESTED -> mapper.readValue(json, EventPayload.ApprovalRequested.class);
                 case APPROVAL_RESOLVED -> mapper.readValue(json, EventPayload.ApprovalResolved.class);
+                case RUNTIME_STARTED -> mapper.readValue(json, EventPayload.RuntimeStarted.class);
+                case TOOL_UPDATED -> mapper.readValue(json, EventPayload.ToolUpdated.class);
+                case ARTIFACT -> mapper.readValue(json, EventPayload.Artifact.class);
+                case CANCELLATION_REQUESTED -> mapper.readValue(json, EventPayload.CancellationRequested.class);
             };
         } catch (JsonProcessingException e) {
             throw new StoreException("Stored runtime event is invalid", e);

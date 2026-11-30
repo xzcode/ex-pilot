@@ -8,35 +8,25 @@ import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
 
-/** Versioned, checksummed migrations; an unfamiliar database is never silently downgraded. */
+/** Immutable, ordered, checksummed migrations. Existing databases advance transactionally. */
 final class SchemaMigrator {
-    private static final int VERSION = 1;
-    private static final String NAME = "V001__execution_store.sql";
+    private static final List<String> NAMES = List.of("V001__execution_store.sql", "V002__workspace_execution.sql");
 
     private SchemaMigrator() { }
 
     static void migrate(Connection connection) throws SQLException {
-        byte[] migration;
-        try (var input = SchemaMigrator.class.getResourceAsStream("/db/migration/" + NAME)) {
-            if (input == null) throw new StoreException("Database migration resource is missing");
-            migration = input.readAllBytes();
-        } catch (IOException e) {
-            throw new StoreException("Cannot read database migration", e);
-        }
-        String checksum;
-        try {
-            checksum = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(migration));
-        } catch (NoSuchAlgorithmException e) {
-            throw new StoreException("SHA-256 is unavailable", e);
-        }
-        int userVersion;
+        List<Migration> migrations = new ArrayList<>();
+        for (String name : NAMES) migrations.add(load(name));
+        int version;
         try (var statement = connection.createStatement(); var rows = statement.executeQuery("PRAGMA user_version")) {
             if (!rows.next()) throw new StoreException("Database schema version is unavailable");
-            userVersion = rows.getInt(1);
+            version = rows.getInt(1);
         }
-        if (userVersion > VERSION) throw new StoreException("Database schema is newer than this application");
+        if (version > migrations.size()) throw new StoreException("Database schema is newer than this application");
         connection.setAutoCommit(false);
         try {
             boolean historyExists;
@@ -47,8 +37,7 @@ final class SchemaMigrator {
             if (!historyExists) {
                 try (var statement = connection.createStatement(); var rows = statement.executeQuery(
                         "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")) {
-                    if (!rows.next()) throw new StoreException("Database schema inventory is unavailable");
-                    if (rows.getLong(1) != 0 || userVersion != 0) {
+                    if (!rows.next() || rows.getLong(1) != 0 || version != 0) {
                         throw new StoreException("Database has no recognized migration history");
                     }
                 }
@@ -57,44 +46,59 @@ final class SchemaMigrator {
                             + "checksum TEXT NOT NULL, applied_at TEXT NOT NULL)");
                 }
             }
-            int count = 0;
+            int applied = 0;
             try (var statement = connection.createStatement(); var rows = statement.executeQuery(
                     "SELECT version,name,checksum FROM schema_migrations ORDER BY version")) {
                 while (rows.next()) {
-                    count++;
-                    if (rows.getInt("version") != VERSION || !NAME.equals(rows.getString("name"))
-                            || !checksum.equals(rows.getString("checksum"))) {
+                    if (applied >= migrations.size() || rows.getInt("version") != applied + 1) {
+                        throw new StoreException("Database migration history is incompatible");
+                    }
+                    Migration expected = migrations.get(applied++);
+                    if (!expected.name().equals(rows.getString("name"))
+                            || !expected.checksum().equals(rows.getString("checksum"))) {
                         throw new StoreException("Database migration version or checksum is incompatible");
                     }
                 }
             }
-            if (count == 0) {
-                if (userVersion != 0) throw new StoreException("Database migration history is incomplete");
+            if (applied != version) throw new StoreException("Database schema version disagrees with migration history");
+            for (int index = applied; index < migrations.size(); index++) {
+                Migration migration = migrations.get(index);
                 try (var statement = connection.createStatement()) {
-                    for (String sql : new String(migration, StandardCharsets.UTF_8).split(";")) {
+                    for (String sql : migration.sql().split(";")) {
                         if (!sql.isBlank()) statement.executeUpdate(sql);
                     }
                 }
                 try (var statement = connection.prepareStatement(
                         "INSERT INTO schema_migrations(version,name,checksum,applied_at) VALUES(?,?,?,?)")) {
-                    statement.setInt(1, VERSION);
-                    statement.setString(2, NAME);
-                    statement.setString(3, checksum);
+                    statement.setInt(1, index + 1);
+                    statement.setString(2, migration.name());
+                    statement.setString(3, migration.checksum());
                     statement.setString(4, Instant.now().toString());
                     statement.executeUpdate();
                 }
                 try (var statement = connection.createStatement()) {
-                    statement.execute("PRAGMA user_version=" + VERSION);
+                    statement.execute("PRAGMA user_version=" + (index + 1));
                 }
-            } else if (userVersion != VERSION) {
-                throw new StoreException("Database schema version disagrees with migration history");
             }
             connection.commit();
-        } catch (SQLException | RuntimeException e) {
-            try { connection.rollback(); } catch (SQLException rollback) { e.addSuppressed(rollback); }
-            throw e;
+        } catch (SQLException | RuntimeException error) {
+            try { connection.rollback(); } catch (SQLException rollback) { error.addSuppressed(rollback); }
+            throw error;
         } finally {
             connection.setAutoCommit(true);
         }
     }
+
+    private static Migration load(String name) {
+        try (var input = SchemaMigrator.class.getResourceAsStream("/db/migration/" + name)) {
+            if (input == null) throw new StoreException("Database migration resource is missing");
+            byte[] bytes = input.readAllBytes();
+            String checksum = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+            return new Migration(name, new String(bytes, StandardCharsets.UTF_8), checksum);
+        } catch (IOException | NoSuchAlgorithmException error) {
+            throw new StoreException("Cannot load database migration", error);
+        }
+    }
+
+    private record Migration(String name, String sql, String checksum) { }
 }

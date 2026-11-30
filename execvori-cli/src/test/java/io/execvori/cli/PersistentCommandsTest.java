@@ -9,10 +9,122 @@ import java.io.StringWriter;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class PersistentCommandsTest {
+    @Test
+    void workspaceGuardReconciliationRequiresExplicitFlagBeforeSendingRequest() throws Exception {
+        String project = UUID.randomUUID().toString();
+        String run = UUID.randomUUID().toString();
+        String guard = "/api/v1/projects/" + project + "/execution-guard";
+        List<String> requests = new CopyOnWriteArrayList<>();
+        AtomicReference<String> reconcileBody = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext(guard, exchange -> {
+            requests.add(exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath());
+            reconcileBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] response = ("GET".equals(exchange.getRequestMethod()) ? "null" : "{\"runId\":\"" + run + "\"}")
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody().write(response);
+            exchange.close();
+        });
+        server.start();
+        try {
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            assertEquals(2, execute("--server", base, "projects", "reconcile", project, "--run", run).status());
+            assertEquals(2, execute("--server", base, "projects", "reconcile", project,
+                    "--run", run, "--confirm-stopped", "false").status());
+            assertEquals(2, execute("--server", base, "projects", "reconcile", project,
+                    "--run", run, "--confirm-stopped", "--confirm-stopped").status());
+            assertEquals(2, execute("--server", base, "projects", "reconcile", project, "--confirm-stopped").status());
+            assertTrue(requests.isEmpty(), "Usage errors must not clear a server guard");
+            Result queried = execute("--server", base, "projects", "guard", project);
+            assertEquals(0, queried.status());
+            assertEquals("null", queried.stdout().strip());
+            assertEquals(0, execute("--server", base, "projects", "reconcile", project,
+                    "--run", run, "--confirm-stopped").status());
+            assertTrue(reconcileBody.get().contains("\"runId\":\"" + run + "\""));
+            assertTrue(reconcileBody.get().contains("\"confirmedStopped\":true"));
+            assertEquals(0, execute("--server", base, "projects", "reconcile", project,
+                    "--confirm-stopped", "--run", run).status());
+            assertEquals(List.of("GET " + guard, "POST " + guard + "/reconcile", "POST " + guard + "/reconcile"), requests);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void runtimeStatusAndWorkspaceAuthorizationUseServerRoutes() throws Exception {
+        String project = UUID.randomUUID().toString();
+        List<String> requests = new CopyOnWriteArrayList<>();
+        AtomicReference<String> grantBody = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            requests.add(exchange.getRequestMethod() + " " + path);
+            String request = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            if ("POST".equals(exchange.getRequestMethod()) && path.endsWith("/execution-authorization")) {
+                grantBody.set(request);
+            }
+            String text = path.equals("/api/v1/runtimes/status") ? "[{\"id\":\"codex\",\"available\":false}]"
+                    : "{\"authorized\":false}";
+            byte[] response = text.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody().write(response);
+            exchange.close();
+        });
+        server.start();
+        try {
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            Result status = execute("--server", base, "runtimes", "status");
+            assertEquals(0, status.status());
+            assertTrue(status.stdout().contains("\"available\":false"));
+            assertEquals(0, execute("--server", base, "projects", "authorization", project).status());
+            assertEquals(0, execute("--server", base, "projects", "authorize", project, "--workspace", "/workspace/example").status());
+            assertTrue(grantBody.get().contains("\"authorized\":true"));
+            assertTrue(grantBody.get().contains("\"workspace\":\"/workspace/example\""));
+            assertEquals(0, execute("--server", base, "projects", "revoke", project).status());
+            assertEquals(List.of("GET /api/v1/runtimes/status",
+                    "GET /api/v1/projects/" + project + "/execution-authorization",
+                    "POST /api/v1/projects/" + project + "/execution-authorization",
+                    "POST /api/v1/projects/" + project + "/execution-authorization/revoke"), requests);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void artifactCommandPreservesUtf8ContentWithoutAddingNewline() throws Exception {
+        String run = UUID.randomUUID().toString();
+        String artifact = UUID.randomUUID().toString();
+        String text = "diff fixture — 中文\nlast line without newline";
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/runs/" + run + "/artifacts/" + artifact + "/content", exchange -> {
+            assertTrue(exchange.getRequestHeaders().getFirst("Accept").contains("text/plain"));
+            byte[] response = text.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "text/plain;charset=UTF-8");
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody().write(response);
+            exchange.close();
+        });
+        server.start();
+        try {
+            Result result = execute("--server", "http://127.0.0.1:" + server.getAddress().getPort(),
+                    "runs", "artifact", run, artifact);
+            assertEquals(0, result.status());
+            assertEquals(text, result.stdout());
+            assertTrue(result.stderr().isEmpty());
+        } finally {
+            server.stop(0);
+        }
+    }
+
     @Test
     void persistentCommandSendsEscapedJsonAndPrintsServerResponse() throws Exception {
         AtomicReference<String> received = new AtomicReference<>();

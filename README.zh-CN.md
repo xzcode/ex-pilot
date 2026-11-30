@@ -8,44 +8,46 @@
 
 Execvori EX 是本地优先的 AI Agent 管理与执行平台，长期采用第三方运行时适配与自研 Harness 并行发展的路线。
 
-## 当前范围：M1 本地持久化执行
+## 当前范围：M2 可选 Codex 接入
 
-M1 在 Java 21 / Maven 工程基础上加入 SQLite 项目、会话、任务、事件与审批存储，并通过本地 WebFlux API 和 CLI 管理后台执行、取消、事件重放及显式重试。
+Execvori 已具备 SQLite 项目、会话、任务、事件与审批存储，以及本地 WebFlux API 和 CLI。M2 加入可选的 Codex app-server 适配、明确的工作区授权、受管理的子进程执行、工具事件及文本产物留存。**Codex 默认关闭。** 无需供应商账号即可继续使用确定性的 stub 演示运行时。
 
 | 已提供 | 后续计划 |
 | --- | --- |
-| 项目、会话、任务的持久化创建与查询 | Codex、Claude Code、OpenCode 接入 |
-| 有并发边界的后台演示执行 | 真实模型调用、自研 Harness 工具执行 |
+| 项目、会话、任务的持久化创建与查询 | Claude Code、OpenCode 接入 |
+| 可选 Codex 进程适配与工作区授权 | 自研 Harness 及其工具 |
 | 有序持久化事件、JSON 分页与 SSE 重连 | 上下文压缩、供应商检查点续跑 |
-| 审批决定、取消、关联新任务的重试 | Git 工作区、命令执行与成果验收 |
-| 重启后暂停中断任务 | 远程 Worker、多 Agent 调度 |
-| 本地 HTTP API、持久化 CLI 命令与冒烟脚本 | Vue / Tauri 客户端、多语言和主题 |
+| 限定范围的文件审批、取消和关联重试 | 自动化 worktree 管理及更广的审批策略 |
+| 工具事件、带来源和哈希的产物元数据 | 通用的独立成果验证服务 |
+| 本地 API、CLI、分开的模拟与真实供应商验收脚本 | 远程 Worker、Vue / Tauri 客户端及多 Agent 调度 |
 
-**目前仍使用确定性的 stub 演示运行时。** 它不会调用模型、执行命令或修改项目工作区。提示词、工作区路径和运行历史现在会保存到本地 SQLite 数据库；数据库没有加密，也不是凭据存储。
+适配器实现与实际验收证据分别记录。`scripts/m2-smoke.py` 使用明确标注的模拟协议进程，不能证明真实模型调用或供应商沙箱有效。`scripts/m2-codex-smoke.py` 是需要明确启用的真实验收：真实 Codex 修改必须修复一个原本失败的独立验证程序，并观察真实进程的取消与故障处理。当前结果及环境阻塞见 [M2 验收记录](docs/verification/m2.md)。版本和登录预检成功，不代表 app-server 能启动、模型可用或额度充足。
 
-中断中的任务在重启后进入 `PAUSED`；显式重试会创建新的任务 ID，并关联原任务。M1 不会静默重新执行此前已运行的工作，也不代表已实现供应商检查点续跑。实际验证结果见 [M1 验收记录](docs/verification/m1.md)。
+提示词、工作区路径、工具输出和运行历史以明文保存在 SQLite 中。启用后的 Codex 任务可以向配置的供应商发送项目上下文，并修改授权的 Git 工作区。Execvori 不读取或复制 Codex 认证文件，不提供订阅，也不存储供应商凭据。启用前请阅读[本地执行边界](docs/security/threat-model.md)。
 
 ## 构建
 
-需要 **JDK 21**，首次构建需联网下载依赖。Maven Wrapper 固定使用 **Maven 3.9.11**，冒烟脚本另需 Python 3。
+需要 **JDK 21**，首次构建需联网下载依赖。Maven Wrapper 固定使用 **Maven 3.9.11**；冒烟脚本另需 Python 3，M2 脚本与 Codex 适配器还需要 Git。
 
 ```bash
 ./mvnw -B -ntp clean verify
+python3 scripts/smoke.py
 python3 scripts/m1-smoke.py
+python3 scripts/m2-smoke.py
 ```
 
-Windows 将 `./mvnw` 换为 `mvnw.cmd`，Python 使用 `python` 或 `py -3`。M1 冒烟脚本使用临时数据库和工作区，不访问用户正常使用的 Execvori 数据库。
+Windows 将 `./mvnw` 换为 `mvnw.cmd`，Python 使用 `python` 或 `py -3`。打包后的冒烟测试使用临时数据库和工作区。普通 CI 使用模拟协议进程，无需供应商登录；真实供应商结果必须独立记录，并注明平台和 Codex 版本。
 
 ## 启动与使用
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.2.0-SNAPSHOT.jar
+java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar
 ```
 
 默认地址为 `http://127.0.0.1:7820`，数据默认保存在 `~/.execvori/execvori.db`。可指定其他本地路径和端口：
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.2.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar \
   --execvori.database.path=/absolute/local/path/execvori.db \
   --server.port=7830
 ```
@@ -53,48 +55,82 @@ java -jar execvori-server/target/execvori-server-0.2.0-SNAPSHOT.jar \
 在另一终端使用 CLI。`--server` 需要放在命令前；省略时使用默认地址：
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.2.0-SNAPSHOT.jar --help
-java -jar execvori-cli/target/execvori-cli-0.2.0-SNAPSHOT.jar projects list
-java -jar execvori-cli/target/execvori-cli-0.2.0-SNAPSHOT.jar projects create \
+java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar --help
+java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar projects list
+java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar projects create \
   --name "示例项目" --workspace /absolute/path/to/project
-java -jar execvori-cli/target/execvori-cli-0.2.0-SNAPSHOT.jar sessions create --project PROJECT_ID
-java -jar execvori-cli/target/execvori-cli-0.2.0-SNAPSHOT.jar runs start \
+java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar sessions create --project PROJECT_ID
+java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar runs start \
   --session SESSION_ID --prompt "检查执行流程" --scenario approval
-java -jar execvori-cli/target/execvori-cli-0.2.0-SNAPSHOT.jar approvals list --run RUN_ID
-java -jar execvori-cli/target/execvori-cli-0.2.0-SNAPSHOT.jar approvals approve APPROVAL_ID
-java -jar execvori-cli/target/execvori-cli-0.2.0-SNAPSHOT.jar runs watch RUN_ID
+java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar approvals list --run RUN_ID
+java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar approvals approve APPROVAL_ID
+java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar runs watch RUN_ID
 ```
 
-将大写 ID 替换为前面命令返回的实际值。持久化 CLI 命令返回 JSON，`runs watch` 接收 SSE。`normal`、`approval`、`wait` 是用于验证编排行为的演示场景，不是真实 AI 任务。原有独立 `demo` 命令仍可不启动服务端直接使用，但不会持久化任务。
+将大写 ID 替换为前面命令返回的实际值。持久化 CLI 命令返回 JSON，`runs watch` 接收 SSE。此示例使用默认的 `stub` 运行时；其 `normal`、`approval`、`wait` 场景验证编排，不调用模型或工作区工具。独立 `demo` 命令仍可不启动服务端直接使用，但不会持久化任务。
+
+## 为一个工作区启用 Codex
+
+另行安装 Codex，并通过其受支持的 CLI 完成登录。启动服务端时显式启用适配器并指定可执行文件：
+
+```bash
+java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar \
+  --execvori.codex.enabled=true \
+  --execvori.codex.executable=/absolute/path/to/codex
+```
+
+项目工作区必须是已有 Git 仓库的根目录。注册项目本身不授予执行权限。创建项目后，确认其完整路径并建立 Codex 会话：
+
+```bash
+java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar runtimes status
+java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar projects authorize PROJECT_ID \
+  --workspace /absolute/path/to/project
+java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar sessions create \
+  --project PROJECT_ID --runtime codex
+java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar runs start \
+  --session CODEX_SESSION_ID --prompt "说明失败测试的原因，并实施针对性修复"
+java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar runs artifacts RUN_ID
+```
+
+Codex 会话仅支持 `normal` 场景。每次尝试使用新的 app-server 进程和供应商线程。适配器请求 workspace-write 沙箱、禁止工具网络访问并采用 `on-request` 审批；开始任务前校验实际工作区和策略。此执行路径还会关闭可选的继承集成。
+
+当前审批桥接仅支持单次文件修改，且需要完整的变更路径全部位于授权工作区内。命令审批请求一律拒绝，因为该协议无法让适配器为提权建立可强制执行的上限。通过 `approvals list --run RUN_ID` 查看待处理文件请求，再对该请求单独批准或拒绝。工作区授权不允许无沙箱执行。
+
+沙箱本身允许的常规操作可能直接执行，不产生单独的审批提示。工作区授权允许在该范围内执行任务，并不意味着每次文件修改都必须再次审批。
+
+`runs cancel RUN_ID` 可能先返回非终态及 `cancellationRequestedAt`，完成所属进程清理后才记录取消终态。`projects revoke PROJECT_ID` 撤销授权，并请求取消正在该工作区执行的任务。工具输出及供应商报告的 diff 保留来源信息，本身不能独立证明代码正确。
 
 ## 持久化与恢复规则
 
 - SQLite 迁移初始化存储；同一个数据库通过文件锁限制为一个服务端进程持有。
 - 状态和有序事件提交后，客户端才能查询或订阅到它们。
 - SSE 可从最后收到的事件序号重连，重启后仍能查询历史。
-- 中断的运行任务或等待审批任务转为暂停，未完成审批过期；尚在队列中的任务可在重启后开始。
+- 中断的运行任务或等待审批任务转为暂停，未完成审批过期；尚在队列中的任务在所属项目没有遗留工作区占用记录阻塞时，可在重启后开始。
 - 已完成任务保持原有终态；重试创建关联的新尝试，不覆写原结果。
 
-数据库应放在本地文件系统。当前未实现远程访问、多用户认证、加密或操作系统沙箱；服务端限制为回环监听，并拒绝带浏览器 Origin 的修改请求。详细边界见[开发指南](docs/development.md)和[威胁模型](docs/security/threat-model.md)。
+中断中的任务恢复后保持 `PAUSED`，不会自动续跑供应商状态或重放已开始的任务。**正常关闭服务端，包括按 Ctrl+C，也会暂停仍在执行的外部任务并保留工作区占用记录，即使子进程清理已完成。** 崩溃恢复和无法确认清理时同样保留该记录。发生任何这类外部任务中断后，先用 `projects guard PROJECT_ID` 检查，确认原供应商进程**及其工具子进程**均已停止，再执行 `projects reconcile PROJECT_ID --run RUN_ID --confirm-stopped`，之后才能继续在该工作区执行、重试或取消原暂停任务。如果已知原供应商进程仍存活，解除操作会被拒绝；系统不会自动杀死未知进程。
+
+数据库应放在本地文件系统。服务端限制为回环监听，并拒绝带浏览器 Origin 的修改请求；当前没有多用户认证、数据库加密或容器隔离。Codex 沙箱由安装的运行时与操作系统提供，具体限制见[威胁模型](docs/security/threat-model.md)。
 
 ## 工程模块与产品方向
 
 | 模块 | 职责 |
 | --- | --- |
-| `execvori-domain` | 项目、会话、任务、审批及状态转换 |
+| `execvori-domain` | 项目、会话、任务、审批、工作区授权和产物元数据 |
 | `execvori-runtime-spi` | 能力声明、生命周期、取消和类型化事件 |
 | `execvori-runtime-stub` | 不调用模型、不操作工作区的演示运行时 |
+| `execvori-runtime-codex` | 可选 app-server 协议、限定范围审批和所属进程生命周期 |
 | `execvori-control` | 执行编排与存储接口 |
 | `execvori-storage` | SQLite 迁移、持久化记录/事件和进程所有权 |
 | `execvori-server` | Spring Boot 3.5.16 / WebFlux API 与 SSE |
 | `execvori-cli` | 本地诊断与 HTTP 控制命令 |
 
-后续客户端计划使用 Vue 3 / TypeScript、Tauri 桌面外壳及移动控制端；默认跟随系统语言，提供纯黑、灰色、柔和白和白色主题。真实运行时接入、自研 Harness、远程 Worker 和成果验证属于后续阶段。
+后续客户端计划使用 Vue 3 / TypeScript、Tauri 桌面外壳及移动控制端；默认跟随系统语言，提供纯黑、灰色、柔和白和白色主题。其他供应商、自研 Harness、远程 Worker 和通用成果验证服务属于后续阶段。
 
-产品不设置任意的项目、会话或任务总数上限；后台并发可配置，默认 `4`，请求与事件分页有明确大小边界。后续供应商集成使用受支持的认证方式；本项目不提供模型订阅，也不转售 Token。
+产品不设置任意的项目、会话或任务总数上限；后台并发可配置，默认 `4`，请求、事件分页和供应商输出有明确大小边界。一个会话同时仅执行一个任务，工作区执行也会串行安排以避免重叠写入。
 
 ## 开发与许可证
 
-参见[贡献指南](CONTRIBUTING.md)、[架构决策](docs/adr/0005-durable-local-runs.md)、[依赖政策](docs/dependency-policy.md)及[交接文档](docs/handoff.md)。历史 M0 验证保留在[对应记录](docs/verification/m0.md)。
+参见[贡献指南](CONTRIBUTING.md)、[Codex 架构决策](docs/adr/0006-optional-codex-app-server.md)、[依赖政策](docs/dependency-policy.md)及[交接文档](docs/handoff.md)。历史 [M0](docs/verification/m0.md) 与 [M1](docs/verification/m1.md) 验证均保留。
 
 项目源码采用 [Apache License 2.0](LICENSE)，署名见 [NOTICE](NOTICE)。第三方依赖保留各自许可证。

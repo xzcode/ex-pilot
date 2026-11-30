@@ -54,10 +54,14 @@ public final class ExecvoriCli {
                 }
                 case "version", "--version", "-V" -> {
                     requireSingleArgument(args);
-                    out.println("Execvori EX " + VERSION + " (M1)");
+                    out.println("Execvori EX " + VERSION + " (M2)");
                 }
                 case "runtimes" -> {
+                    if (args.length == 2 && "status".equals(args[1])) {
+                        return new PersistentCommands(server).run(args, out, err);
+                    }
                     requireSingleArgument(args);
+                    out.println("Built-in fixture runtimes (offline; use 'runtimes status' for server availability)");
                     out.println("ID\tNAME\tVERSION\tCAPABILITIES");
                     for (var runtime : demos.runtimes()) {
                         String capabilities = runtime.capabilities().stream().map(Enum::name)
@@ -70,13 +74,14 @@ public final class ExecvoriCli {
                 }
                 case "doctor" -> {
                     requireSingleArgument(args);
-                    out.println("Execvori EX " + VERSION + " (M1)");
+                    out.println("Execvori EX " + VERSION + " (M2)");
                     out.println("Java: " + Runtime.version());
                     out.println("Local demo storage: IN_MEMORY (not persisted)");
                     out.println("Persistent commands: local HTTP control server backed by SQLite.");
                     out.println("Available runtimes: " + demos.runtimes().stream().map(r -> r.id())
                             .collect(Collectors.joining(", ")));
-                    out.println("External providers: not implemented; no model credentials required.");
+                    out.println("External runtime availability: use 'runtimes status' with the running server.");
+                    out.println("Codex is optional and requires an authorized project workspace before execution.");
                 }
                 case "projects", "sessions", "runs", "approvals" -> {
                     return new PersistentCommands(server).run(args, out, err);
@@ -129,36 +134,46 @@ public final class ExecvoriCli {
     }
 
     private static void printHelp(PrintWriter out) {
-        out.println("Execvori EX " + VERSION + " — local M1 command line");
+        out.println("Execvori EX " + VERSION + " — local M2 command line");
         out.println("Usage: java -jar execvori-cli-" + VERSION + ".jar [--server URL] <command>");
         out.println();
         out.println("Commands:");
         out.println("  help, --help                 Show this help");
         out.println("  version, --version           Show version");
-        out.println("  runtimes                     List available runtime capabilities");
+        out.println("  runtimes                     List built-in fixture runtime capabilities offline");
         out.println("  demo [--prompt <text>]        Run the deterministic in-memory stub");
         out.println("  doctor                       Show local runtime prerequisites");
         out.println();
         out.println("Persistent commands (require the running local server):");
+        out.println("  runtimes status");
         out.println("  projects list [--limit N] [--offset N]");
         out.println("  projects create --name NAME --workspace PATH");
+        out.println("  projects authorization ID");
+        out.println("  projects authorize ID --workspace PATH");
+        out.println("  projects revoke ID");
+        out.println("  projects guard ID");
+        out.println("  projects reconcile ID --run RUN_ID --confirm-stopped");
         out.println("  sessions list --project ID [--limit N] [--offset N]");
-        out.println("  sessions create --project ID [--runtime stub]");
+        out.println("  sessions create --project ID [--runtime stub|codex]");
         out.println("  runs list [--session ID] [--limit N] [--offset N]");
         out.println("  runs start --session ID --prompt TEXT [--scenario normal|approval|wait]");
         out.println("  runs show|cancel|retry ID");
         out.println("  runs events ID [--after N] [--limit N]");
         out.println("  runs watch ID [--after N]");
+        out.println("  runs artifacts ID");
+        out.println("  runs artifact RUN_ID ARTIFACT_ID");
         out.println("  approvals list --run ID");
         out.println("  approvals approve|deny ID");
         out.println();
         out.println("Default server: http://127.0.0.1:7820; only loopback HTTP URLs are supported.");
         out.println("Place --server before the command. Persistent output is JSON; watch emits SSE.");
-        out.println("The local demo is ephemeral. All M1 execution scenarios are fixtures, not AI work.");
+        out.println("Artifact content is written exactly as UTF-8 text. Cancel requests may remain pending until process cleanup.");
+        out.println("Reconcile a retained workspace guard only after verifying the provider and its child tools have stopped.");
+        out.println("The local demo and stub scenarios are fixtures; Codex availability is reported by the server.");
     }
 
     private static String implementationVersion() {
         String version = ExecvoriCli.class.getPackage().getImplementationVersion();
-        return version == null ? "0.2.0-SNAPSHOT" : version;
+        return version == null ? "0.3.0-SNAPSHOT" : version;
     }
 }

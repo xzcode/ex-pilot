@@ -1,16 +1,19 @@
 # Execvori EX architecture
 
-This document describes the M1 implementation and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) documents the original adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records the durable control-plane extension.
+This document describes the M2 implementation and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) defines the adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records durable control and [ADR 0006](adr/0006-optional-codex-app-server.md) records the optional Codex process boundary. Implementation status and observed real-provider acceptance are tracked separately in [M2 verification](verification/m2.md).
 
-## M1 module boundaries
+## Module boundaries
 
-M1 remains a local modular monolith with one owning process for each database. The CLI's persistent commands call the local HTTP API; its standalone demo continues to call the original in-memory facade.
+Execvori remains a local modular monolith with one owning server process for each database. The CLI's persistent commands call the local HTTP API; its standalone demo continues to call the original in-memory facade. Each Codex attempt owns a separate child app-server process; this is not a remote worker service.
 
 ```mermaid
 flowchart TD
     CLI["HTTP CLI"] --> Server["WebFlux API and SSE"]
     Server --> Control["Execution control service"]
-    Control --> Runtime["Runtime SPI and stub"]
+    Control --> Runtime["Runtime SPI"]
+    Runtime --> Stub["Deterministic stub"]
+    Runtime --> Codex["Codex adapter"]
+    Codex --> Process["Owned app-server process"]
     Control --> Store["Execution store interface"]
     SQLite["SQLite adapter"] -. "implements" .-> Store
     SQLite --> DB["Projects, runs and event log"]
@@ -19,27 +22,32 @@ flowchart TD
 
 | Module | Responsibility |
 | --- | --- |
-| `execvori-domain` | Immutable project, session, run and approval values; state transitions |
+| `execvori-domain` | Immutable project/session/run/approval values, workspace authorization and artifact metadata |
 | `execvori-runtime-spi` | Runtime descriptors/capabilities, lifecycle, cancellation and typed events |
 | `execvori-runtime-stub` | Deterministic runtime without model or workspace side effects |
+| `execvori-runtime-codex` | Bounded JSON-RPC transport, policy validation, scoped file approvals and process cleanup |
 | `execvori-control` | Background orchestration, approval/cancel/retry behavior and storage interface |
 | `execvori-storage` | SQLite migrations, transactions, durable queries and database ownership |
 | `execvori-server` | HTTP validation, composition, bounded offloading and SSE transport |
 | `execvori-cli` | Command parsing, HTTP requests, JSON results and event watching |
 
-The core contracts do not depend on Spring. The storage adapter implements the control-layer store interface; the server composes the two. Blocking JDBC and synchronous control work are kept away from the HTTP event loop.
+Domain, runtime SPI, stub and control retain JDK-only production dependencies. The storage adapter owns SQLite/Jackson; the Codex adapter owns its Jackson protocol dependency. The CLI uses JDK HTTP and does not open SQLite or depend on provider protocol types. Spring belongs in the server, which composes the adapters. Blocking JDBC, runtime probes and execution stay off the HTTP event loop.
 
 ## Records and transaction boundaries
 
-SQLite stores projects, sessions, managed runs, approvals and a per-run ordered event log. `ManagedRun` contains the immutable run snapshot plus its prompt, fixture scenario and optional `previousRunId`. A retry receives a new run UUID and points to the previous attempt.
+SQLite stores projects, sessions, managed runs, workspace grants/guards, approvals and a per-run ordered event log. `ManagedRun` contains the immutable run snapshot, prompt, scenario, optional `previousRunId` and nullable `cancellationRequestedAt`. A retry receives a new run UUID and points to the previous attempt. Retained `ARTIFACT` events supply the artifact API; metadata hashes and byte counts describe the stored UTF-8 content.
 
 State changes and corresponding events are committed together. Sequence numbers increase within each run, and persisted event IDs survive restarts. Event publication occurs by reading committed records; a slow or disconnected SSE client does not prevent the engine from storing new events.
 
 The store initializes with versioned migrations and uses WAL on a local filesystem. A process-level file lock prevents another Execvori server from owning the same database. That ownership rule supports one scheduler and avoids competing startup recovery. It is not a distributed lease or protection against unrelated software directly editing SQLite files.
 
-## Execution and fixture behavior
+## Scheduling and runtime selection
 
-Runs enter `QUEUED` and are dispatched under the configured concurrency bound, default `4`. A session has at most one active attempt at a time; independent sessions may execute concurrently. There is no arbitrary limit on total projects, sessions or tasks. Persistent API results expose current state; callers poll or subscribe for later transitions.
+Runs enter `QUEUED` and are dispatched under the configured concurrency bound, default `4`. A session has at most one active attempt; additional runs in that session remain queued. Workspace execution is additionally serialized per project and across overlapping canonical paths. Conflicting active workspace grants on different projects are rejected. Independent workspaces may execute concurrently. There is no arbitrary lifetime project/session/task-count cap.
+
+The stub is always available. Codex is registered but disabled by default. `/api/v1/runtimes` lists descriptors passing current availability checks; `/api/v1/runtimes/status` also reports unavailable/disabled entries. Codex's preflight checks executable version and supported login status, with a short cache. It does not establish app-server startup, model access, quota or policy compatibility.
+
+Only the stub supports these control-plane fixtures:
 
 | Scenario | Behavior |
 | --- | --- |
@@ -47,9 +55,23 @@ Runs enter `QUEUED` and are dispatched under the configured concurrency bound, d
 | `approval` | Record an approval gate and enter `WAITING_APPROVAL`; a decision determines continuation |
 | `wait` | Remain active until canceled; used to exercise cancellation and recovery |
 
-These are control-plane fixtures. The approval gate does not mean the stub adapter implements a vendor's approval protocol or advertises provider `APPROVALS`. No scenario invokes an external model, command or workspace tool. A successful fixture run validates orchestration only.
+The stub approval gate does not advertise provider `APPROVALS` or grant access to files/tools. A successful stub validates orchestration only. Codex sessions use `normal`; their prompt is passed to the external runtime after authorization and policy checks.
 
-Cancellation handles queued, running, approval-waiting and paused work through validated transitions. A repeated identical approval decision returns the existing decision; changing a resolved decision or deciding an expired approval conflicts. Terminal states are immutable; cancellation or retry does not rewrite an already completed attempt.
+## Workspace execution and approval boundary
+
+Registering a project records a path without granting permission. The authorization API requires confirmation of that project's existing canonical directory. Submission, dispatch and adapter startup validate the grant/workspace; the Codex adapter requires the Git repository root. A missing/revoked grant rejects submission before a provider attempt is created. Revocation requests cancellation of active workspace execution and prevents future dispatch.
+
+The adapter launches an executable plus an argv list, never a shell command assembled from the prompt. It creates one provider thread per attempt and requests `workspaceWrite`, the granted directory, tool networking disabled and `on-request` approvals. It reads the effective configuration, disables optional integrations and discovered skills/MCP servers, checks returned workspace/sandbox/reviewer settings, and verifies MCP isolation before the turn. It does not replace the provider home, copy authentication or override managed restrictions.
+
+Provider requests and notifications are correlated to the current process, thread, turn and item. Approval response IDs preserve the provider's JSON string/number identity. A file-change request is exposed through the durable approval flow only when a preceding item contains the complete change list, all paths remain inside the granted workspace, and no broader `grantRoot` is requested. Command approval requests are declined: the schema cannot enforce a bounded escalation permission. Unsupported input/tool requests cannot silently acquire additional capabilities.
+
+A repeated identical approval decision returns the existing result; changing a resolved decision or deciding an expired approval conflicts. A provider file denial is sent back to the same request, after which the provider may continue or fail. This differs from the stub's demonstration gate, where denial ends the fixture. The runtime cannot directly manufacture control-plane approval or cancellation events.
+
+## Cancellation and process ownership
+
+For an executing workspace runtime, cancellation first persists `CANCELLATION_REQUESTED` and `cancellationRequestedAt`. The HTTP response can still be `RUNNING` or `WAITING_APPROVAL`. The adapter interrupts the turn, stops its owned process and observed descendants, and reports the final outcome after cleanup. A workspace guard is acquired atomically with the running claim and removed with a confirmed terminal result. If cleanup cannot be confirmed, `RuntimeCleanupException` produces a pause with the guard retained, not a terminal result that releases ownership. Queued attempts or unguarded paused attempts can be canceled without an active process. Terminal states remain immutable.
+
+Startup/run deadlines, bounded protocol frames and bounded retained outputs limit a misbehaving child. Provider stderr is drained without being returned or retained as task output. Process ownership is based on the process created by the adapter and its observed descendants; it is not a scan-and-kill of arbitrary host PIDs. This cleanup cannot guarantee containment of malicious detached processes or repair effects from an externally killed server. There is no container or process supervisor that survives the server.
 
 ## Events, pages and SSE
 
@@ -59,19 +81,26 @@ Cancellation handles queued, running, approval-waiting and paused work through v
 
 This gives retained-event replay and a stable reconnect cursor. It does not promise exactly-once delivery across arbitrary client failures: consumers should retain the last processed sequence and deduplicate when appropriate.
 
-## Crash recovery and retry
+Codex adds `RUNTIME_STARTED`, `TOOL_UPDATED` and `ARTIFACT` records to the same durable log. Artifact metadata includes provenance, truncation, byte count and SHA-256. Tool exit codes and provider-reported diffs retain their source: neither implies that Execvori independently tested the changed repository. Artifact content is returned as plain text with `nosniff`.
+
+## Interruption recovery and retry
+
+Orderly server shutdown stops accepting provider events while the controller closes, stops owned execution resources, and conservatively pauses active external attempts with their guards retained. This includes successful child-process cleanup during shutdown. The behavior preserves the existing durable shutdown semantics; further workspace execution requires explicit reconciliation after any interrupted external attempt.
 
 Startup reconciles stored state before new work is scheduled:
 
 | Stored state | Startup behavior |
 | --- | --- |
-| `QUEUED` | Eligible for scheduling because execution had not started |
+| `QUEUED` | Eligible if its project is not blocked by an unresolved workspace guard |
 | `RUNNING`, `WAITING_APPROVAL`, `RECOVERING` | Transition to `PAUSED` with a recorded state-change event |
 | Pending approval on interrupted work | Resolve as `EXPIRED` and record that resolution |
+| Workspace execution guard | Retain after orderly shutdown, crash or unconfirmed cleanup; require reconciliation |
 | `PAUSED` | Retain the pause until an explicit user action |
 | `SUCCEEDED`, `FAILED`, `CANCELED` | Preserve terminal result and event history |
 
-The engine does not replay an interrupted execution automatically. `POST /api/v1/runs/{id}/retry` creates a linked new attempt; it is not a provider session resume. The original paused attempt remains independently inspectable and cancelable.
+The engine does not replay an interrupted execution automatically. `POST /api/v1/runs/{id}/retry` creates a linked new attempt with a fresh provider process/thread; it is not a provider session resume. A guarded paused workspace must first be explicitly reconciled before retry or cancellation. Grant revocation does not clear that guard, and overlapping new grants remain blocked.
+
+`GET /api/v1/projects/{id}/execution-guard` returns the owning run/project, canonical workspace and acquisition time, or JSON null. Reconciliation requires the matching paused run, no active worker and explicit confirmation that the provider and its child tools have stopped. A known live original provider process is rejected. The API releases the guard without killing/adopting processes or reopening the original attempt. A pause does not prove that an orphan was located or an edit rolled back.
 
 ## Technology and access baseline
 
@@ -79,13 +108,13 @@ Java 21, Maven 3.9.11 and Spring Boot 3.5.16 / WebFlux remain the baseline. The 
 
 Default HTTP access is `127.0.0.1:7820`; non-loopback bind addresses and separate management listeners are rejected. Browser-origin mutations are rejected. The database path defaults to `~/.execvori/execvori.db` and may be overridden with `execvori.database.path`.
 
-M1 records prompts and workspace paths in plaintext. It has no remote authentication, credential storage, encryption or OS sandbox. Local processes with appropriate filesystem or network access can inspect the data/API. See the [threat model](security/threat-model.md).
+Prompts, workspace paths and retained tool/artifact content are plaintext. There is no remote authentication, credential store or encryption. Codex owns its supported authentication and host sandbox; Execvori validates the requested protocol boundary without providing an independent OS isolation layer. Local software with appropriate filesystem or network access can inspect the data/API. See the [threat model](security/threat-model.md).
 
 ## Future components
 
-Real Codex/Claude Code/OpenCode adapters, the native model/tool loop, Git workspaces, authenticated remote workers and Vue/Tauri/mobile clients remain later milestones. Each integration must expose actual capabilities and supported provider authentication. Runtime resume, model selection and approvals are not interchangeable across vendors.
+Claude Code/OpenCode adapters, the native model/tool loop, automatic Git worktree management, authenticated remote workers and Vue/Tauri/mobile clients remain later milestones. Each integration must expose actual capabilities and supported authentication. Runtime resume, model selection and approvals are not interchangeable across vendors.
 
-Before real tool execution, add scoped grants, authorization, secret handling, isolation and acceptance evidence. Git worktrees separate code changes, not host privileges. Uncertain non-idempotent side effects must be reconciled rather than replayed after interruption.
+The M2 fixture gate validates packaged protocol/control behavior without a provider. Its separate real gate requires an actual disposable repository change, a failing independent baseline followed by a passing verifier, and real cancellation/process-failure evidence. A blocked real environment must remain a blocked gate; passing fixtures cannot replace it. Broader tools or remote access need their own authorization, isolation and acceptance work.
 
 ## Decisions
 
@@ -94,3 +123,4 @@ Before real tool execution, add scoped grants, authorization, secret handling, i
 - [ADR 0003: License and dependencies](adr/0003-license-and-dependencies.md)
 - [ADR 0004: Local server boundary](adr/0004-local-server-boundary.md)
 - [ADR 0005: Durable local runs](adr/0005-durable-local-runs.md)
+- [ADR 0006: Optional Codex app-server](adr/0006-optional-codex-app-server.md)

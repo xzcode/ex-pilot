@@ -12,6 +12,8 @@ import io.execvori.domain.Project;
 import io.execvori.domain.Run;
 import io.execvori.domain.RunState;
 import io.execvori.domain.Session;
+import io.execvori.domain.WorkspaceAuthorization;
+import io.execvori.domain.WorkspaceExecutionGuard;
 import io.execvori.runtime.spi.EventPayload;
 import io.execvori.runtime.spi.EventType;
 import io.execvori.runtime.spi.RuntimeEvent;
@@ -27,6 +29,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Set;
+import java.util.Collections;
 
 /**
  * Single-owner local SQLite store. One synchronized JDBC connection serializes transactions;
@@ -87,6 +91,70 @@ public final class SqliteExecutionStore implements ExecutionStore {
     }
 
     @Override
+    public synchronized Optional<WorkspaceAuthorization> findWorkspaceAuthorization(UUID projectId) {
+        return read(() -> one("SELECT * FROM workspace_authorizations WHERE project_id=?",
+                this::authorizationRow, projectId));
+    }
+
+    @Override
+    public synchronized WorkspaceAuthorization saveWorkspaceAuthorization(WorkspaceAuthorization authorization) {
+        Objects.requireNonNull(authorization, "authorization");
+        Objects.requireNonNull(authorization.updatedAt(), "updatedAt");
+        return transaction(() -> {
+            if (one("SELECT * FROM projects WHERE id=?", this::projectRow, authorization.projectId()).isEmpty()) {
+                throw new StoreNotFoundException("Project does not exist");
+            }
+            if (authorization.authorized()) {
+                Path requested = Path.of(authorization.workspace());
+                if (!requested.isAbsolute()) throw new StoreConflictException("Workspace grant must be absolute");
+                for (WorkspaceExecutionGuard guard : rows("SELECT * FROM workspace_execution_guards", this::guardRow)) {
+                    Path guarded = Path.of(guard.workspace());
+                    if ((requested.startsWith(guarded) || guarded.startsWith(requested))
+                            && requireRun(guard.runId()).run().state() == RunState.PAUSED) {
+                        throw new StoreConflictException("Interrupted workspace execution must be reconciled before authorization");
+                    }
+                }
+                for (WorkspaceAuthorization existing : rows(
+                        "SELECT * FROM workspace_authorizations WHERE authorized=1 AND project_id<>?",
+                        this::authorizationRow, authorization.projectId())) {
+                    Path owned = Path.of(existing.workspace());
+                    if (requested.startsWith(owned) || owned.startsWith(requested)) {
+                        throw new StoreConflictException("Another project already authorizes an overlapping workspace");
+                    }
+                }
+            }
+            update("INSERT INTO workspace_authorizations(project_id,workspace,authorized,updated_at) VALUES(?,?,?,?) "
+                    + "ON CONFLICT(project_id) DO UPDATE SET workspace=excluded.workspace,authorized=excluded.authorized,updated_at=excluded.updated_at",
+                    authorization.projectId(), authorization.workspace(), authorization.authorized() ? 1 : 0, authorization.updatedAt());
+            return authorization;
+        });
+    }
+
+    @Override
+    public synchronized Optional<WorkspaceExecutionGuard> findWorkspaceGuard(UUID projectId) {
+        return read(() -> one("SELECT * FROM workspace_execution_guards WHERE project_id=?", this::guardRow, projectId));
+    }
+
+    @Override
+    public synchronized WorkspaceExecutionGuard reconcileWorkspaceGuard(UUID projectId, UUID runId) {
+        return transaction(() -> {
+            WorkspaceExecutionGuard guard = one("SELECT * FROM workspace_execution_guards WHERE project_id=?",
+                    this::guardRow, projectId).orElseThrow(() -> new StoreNotFoundException("Workspace guard not found"));
+            if (!guard.runId().equals(runId) || requireRun(runId).run().state() != RunState.PAUSED) {
+                throw new StoreConflictException("Only the matching paused execution guard can be reconciled");
+            }
+            update("DELETE FROM workspace_execution_guards WHERE project_id=? AND run_id=?", projectId, runId);
+            return guard;
+        });
+    }
+
+    @Override
+    public synchronized Optional<RuntimeEvent> runtimeStartEvent(UUID runId) {
+        return read(() -> one("SELECT * FROM events WHERE run_id=? AND type='RUNTIME_STARTED' ORDER BY sequence DESC LIMIT 1",
+                this::eventRow, runId));
+    }
+
+    @Override
     public synchronized Session createSession(Session session) {
         Objects.requireNonNull(session, "session");
         return transaction(() -> {
@@ -116,7 +184,7 @@ public final class SqliteExecutionStore implements ExecutionStore {
     @Override
     public synchronized ManagedRun createRun(ManagedRun managed) {
         Objects.requireNonNull(managed, "run");
-        if (managed.run().state() != RunState.QUEUED) {
+        if (managed.run().state() != RunState.QUEUED || managed.cancellationRequestedAt() != null) {
             throw new StoreConflictException("A new attempt must be queued");
         }
         return transaction(() -> {
@@ -153,20 +221,60 @@ public final class SqliteExecutionStore implements ExecutionStore {
 
     @Override
     public synchronized List<ManagedRun> queuedRuns(int limit) {
+        return queuedRuns(limit, Set.of());
+    }
+
+    @Override
+    public synchronized List<ManagedRun> queuedRuns(int limit, Set<UUID> blockedProjects) {
         validatePage(limit, 0);
+        Objects.requireNonNull(blockedProjects, "blockedProjects");
+        String excluded = blockedProjects.isEmpty() ? "" : " AND r.session_id NOT IN (SELECT id FROM sessions WHERE project_id IN ("
+                + String.join(",", Collections.nCopies(blockedProjects.size(), "?")) + "))";
+        List<Object> parameters = new ArrayList<>(blockedProjects);
+        parameters.add(limit);
         return read(() -> rows("""
                 SELECT r.* FROM runs r WHERE r.state='QUEUED'
+                  AND NOT EXISTS (SELECT 1 FROM workspace_execution_guards g JOIN sessions s ON s.project_id=g.project_id
+                    WHERE s.id=r.session_id)
                   AND r.rowid=(SELECT MIN(q.rowid) FROM runs q WHERE q.session_id=r.session_id AND q.state='QUEUED')
                   AND NOT EXISTS (SELECT 1 FROM runs active WHERE active.session_id=r.session_id
                     AND active.state IN ('RUNNING','WAITING_APPROVAL','RECOVERING'))
-                ORDER BY r.rowid LIMIT ?
-                """, this::runRow, limit));
+                """ + excluded + " ORDER BY r.rowid LIMIT ?", this::runRow, parameters.toArray()));
+    }
+
+    @Override
+    public synchronized void claimRun(UUID runId, String canonicalWorkspace, Instant now) {
+        transaction(() -> {
+            ManagedRun current = requireRun(runId);
+            if (canonicalWorkspace != null) {
+                Session session = one("SELECT * FROM sessions WHERE id=?", this::sessionRow,
+                        current.run().sessionId()).orElseThrow();
+                WorkspaceAuthorization authorization = one("SELECT * FROM workspace_authorizations WHERE project_id=?",
+                        this::authorizationRow, session.projectId())
+                        .orElseThrow(() -> new StoreConflictException("Workspace has no execution grant"));
+                if (!authorization.authorized() || !authorization.workspace().equals(canonicalWorkspace)) {
+                    throw new StoreConflictException("Workspace execution grant changed before dispatch");
+                }
+                Path requested = Path.of(canonicalWorkspace);
+                for (WorkspaceExecutionGuard guard : rows("SELECT * FROM workspace_execution_guards", this::guardRow)) {
+                    Path owned = Path.of(guard.workspace());
+                    if (requested.startsWith(owned) || owned.startsWith(requested)) {
+                        throw new StoreConflictException("Workspace already has an execution owner or unresolved guard");
+                    }
+                }
+                update("INSERT INTO workspace_execution_guards(project_id,run_id,workspace,acquired_at) VALUES(?,?,?,?)",
+                        session.projectId(), runId, canonicalWorkspace, now);
+            }
+            appendInternal(runId, UUID.randomUUID(), CONTROL_SOURCE, EventType.STATE_CHANGED,
+                    new EventPayload.StateChanged(RunState.QUEUED, RunState.RUNNING), RunState.QUEUED, RunState.RUNNING, now);
+            return null;
+        });
     }
 
     @Override
     public synchronized RuntimeEvent append(UUID runId, UUID eventId, String source, EventType type,
                                              EventPayload payload, RunState expected, RunState next, Instant now) {
-        if (type == EventType.APPROVAL_REQUESTED || type == EventType.APPROVAL_RESOLVED) {
+        if (type == EventType.APPROVAL_REQUESTED || type == EventType.APPROVAL_RESOLVED || type == EventType.CANCELLATION_REQUESTED) {
             throw new StoreConflictException("Approval events require an atomic approval operation");
         }
         if (next == RunState.WAITING_APPROVAL && expected != next) {
@@ -188,7 +296,7 @@ public final class SqliteExecutionStore implements ExecutionStore {
                 return old;
             }
             ManagedRun current = requireRun(runId);
-            if (current.run().state() != RunState.RUNNING) {
+            if (current.run().state() != RunState.RUNNING || current.cancellationRequestedAt() != null) {
                 throw new StoreConflictException("Only a running attempt can request approval");
             }
             update("INSERT INTO approvals(id,run_id,description,status,created_at,resolved_at) VALUES(?,?,?,?,?,NULL)",
@@ -211,7 +319,7 @@ public final class SqliteExecutionStore implements ExecutionStore {
                 throw new StoreConflictException("Approval is no longer pending or has a different decision");
             }
             ManagedRun current = requireRun(approval.runId());
-            if (current.run().state() != RunState.WAITING_APPROVAL) {
+            if (current.run().state() != RunState.WAITING_APPROVAL || current.cancellationRequestedAt() != null) {
                 throw new StoreConflictException("Approval no longer belongs to a waiting attempt");
             }
             Approval resolved = resolved(approval, target, now);
@@ -226,6 +334,22 @@ public final class SqliteExecutionStore implements ExecutionStore {
     public synchronized Optional<Approval> findApproval(UUID id) {
         Objects.requireNonNull(id, "id");
         return read(() -> one("SELECT * FROM approvals WHERE id=?", this::approvalRow, id));
+    }
+
+    @Override
+    public synchronized void resumeAfterApproval(UUID runId, UUID approvalId, Instant now) {
+        transaction(() -> {
+            ManagedRun current = requireRun(runId);
+            Approval approval = requireApproval(approvalId);
+            if (!approval.runId().equals(runId) || current.cancellationRequestedAt() != null
+                    || (approval.status() != ApprovalStatus.APPROVED && approval.status() != ApprovalStatus.DENIED)) {
+                throw new StoreConflictException("Provider continuation requires this attempt's completed decision");
+            }
+            appendInternal(runId, UUID.randomUUID(), CONTROL_SOURCE, EventType.STATE_CHANGED,
+                    new EventPayload.StateChanged(RunState.WAITING_APPROVAL, RunState.RUNNING),
+                    RunState.WAITING_APPROVAL, RunState.RUNNING, now, true);
+            return null;
+        });
     }
 
     @Override
@@ -256,6 +380,22 @@ public final class SqliteExecutionStore implements ExecutionStore {
     }
 
     @Override
+    public synchronized ManagedRun requestCancellation(UUID runId, Instant now) {
+        return transaction(() -> {
+            ManagedRun current = requireRun(runId);
+            if (current.run().state() == RunState.CANCELED || current.cancellationRequestedAt() != null) return current;
+            if (current.run().state().isTerminal()) {
+                throw new StoreConflictException("A completed attempt cannot be canceled");
+            }
+            update("UPDATE runs SET cancellation_requested_at=? WHERE id=?", now, runId);
+            appendInternal(runId, UUID.randomUUID(), CONTROL_SOURCE, EventType.CANCELLATION_REQUESTED,
+                    new EventPayload.CancellationRequested("Cancellation requested; waiting for execution cleanup."),
+                    current.run().state(), current.run().state(), now);
+            return requireRun(runId);
+        });
+    }
+
+    @Override
     public synchronized List<ManagedRun> recoverInterrupted(Instant now) {
         Objects.requireNonNull(now, "now");
         return transaction(() -> {
@@ -274,6 +414,21 @@ public final class SqliteExecutionStore implements ExecutionStore {
     }
 
     @Override
+    public synchronized ManagedRun pauseRun(UUID runId, String reason, Instant now) {
+        return transaction(() -> {
+            ManagedRun current = requireRun(runId);
+            if (current.run().state() == RunState.PAUSED) return current;
+            appendInternal(runId, UUID.randomUUID(), CONTROL_SOURCE, EventType.TEXT_DELTA,
+                    new EventPayload.TextDelta(reason), current.run().state(), current.run().state(), now);
+            expirePending(current, now);
+            appendInternal(runId, UUID.randomUUID(), CONTROL_SOURCE, EventType.STATE_CHANGED,
+                    new EventPayload.StateChanged(current.run().state(), RunState.PAUSED),
+                    current.run().state(), RunState.PAUSED, now);
+            return requireRun(runId);
+        });
+    }
+
+    @Override
     public synchronized EventPage readEvents(UUID runId, long after, int limit) {
         Objects.requireNonNull(runId, "runId");
         validatePage(limit, after);
@@ -286,8 +441,28 @@ public final class SqliteExecutionStore implements ExecutionStore {
         });
     }
 
+    @Override
+    public synchronized List<RuntimeEvent> artifactEvents(UUID runId) {
+        return read(() -> {
+            requireRun(runId);
+            return rows("SELECT * FROM events WHERE run_id=? AND type='ARTIFACT' ORDER BY sequence", this::eventRow, runId);
+        });
+    }
+
+    @Override
+    public synchronized Optional<RuntimeEvent> artifactEvent(UUID runId, UUID eventId) {
+        return read(() -> one("SELECT * FROM events WHERE run_id=? AND event_id=? AND type='ARTIFACT'",
+                this::eventRow, runId, eventId));
+    }
+
     private RuntimeEvent appendInternal(UUID runId, UUID eventId, String source, EventType type,
                                         EventPayload payload, RunState expected, RunState next, Instant now) throws SQLException {
+        return appendInternal(runId, eventId, source, type, payload, expected, next, now, false);
+    }
+
+    private RuntimeEvent appendInternal(UUID runId, UUID eventId, String source, EventType type,
+                                        EventPayload payload, RunState expected, RunState next, Instant now,
+                                        boolean providerDecisionContinuation) throws SQLException {
         Objects.requireNonNull(expected, "expected");
         Objects.requireNonNull(next, "next");
         // Validate envelope and type before checking an idempotent repeat.
@@ -323,12 +498,14 @@ public final class SqliteExecutionStore implements ExecutionStore {
         if (expected == RunState.WAITING_APPROVAL && next == RunState.RUNNING) {
             Optional<Approval> latest = one("SELECT * FROM approvals WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
                     this::approvalRow, runId);
-            if (latest.isEmpty() || latest.get().status() != ApprovalStatus.APPROVED) {
+            if (latest.isEmpty() || (latest.get().status() != ApprovalStatus.APPROVED
+                    && !(providerDecisionContinuation && latest.get().status() == ApprovalStatus.DENIED))) {
                 throw new StoreConflictException("A waiting attempt requires an approved decision before continuing");
             }
         }
         if (next.isTerminal()) {
             expirePending(current, now);
+            update("DELETE FROM workspace_execution_guards WHERE run_id=?", runId);
         }
         long sequence = scalarLong("SELECT COALESCE(MAX(sequence),0)+1 FROM events WHERE run_id=?", runId);
         RuntimeEvent event = new RuntimeEvent(eventId, runId, sequence, now, source, 1, type, payload);
@@ -345,6 +522,10 @@ public final class SqliteExecutionStore implements ExecutionStore {
             case EventPayload.RunFinished finished -> finished.state() == next && next.isTerminal() && expected != next;
             case EventPayload.ApprovalRequested ignored -> expected == RunState.RUNNING && next == RunState.WAITING_APPROVAL;
             case EventPayload.ApprovalResolved ignored -> expected == next && !expected.isTerminal();
+            case EventPayload.RuntimeStarted ignored -> expected == RunState.RUNNING && next == expected;
+            case EventPayload.ToolUpdated ignored -> expected == next && !expected.isTerminal();
+            case EventPayload.Artifact ignored -> expected == next && !expected.isTerminal();
+            case EventPayload.CancellationRequested ignored -> expected == next && !expected.isTerminal();
         };
         if (!valid) throw new StoreConflictException("Event payload does not describe the requested state transition");
     }
@@ -392,7 +573,20 @@ public final class SqliteExecutionStore implements ExecutionStore {
                 RunState.valueOf(row.getString("state")), Instant.parse(row.getString("created_at")),
                 Instant.parse(row.getString("updated_at")));
         String previous = row.getString("previous_run_id");
-        return new ManagedRun(run, row.getString("prompt"), row.getString("scenario"), previous == null ? null : UUID.fromString(previous));
+        String cancelRequested = row.getString("cancellation_requested_at");
+        return new ManagedRun(run, row.getString("prompt"), row.getString("scenario"),
+                previous == null ? null : UUID.fromString(previous), cancelRequested == null ? null : Instant.parse(cancelRequested));
+    }
+
+    private WorkspaceAuthorization authorizationRow(ResultSet row) throws SQLException {
+        return new WorkspaceAuthorization(UUID.fromString(row.getString("project_id")), row.getString("workspace"),
+                row.getInt("authorized") == 1, Instant.parse(row.getString("updated_at")));
+    }
+
+    private WorkspaceExecutionGuard guardRow(ResultSet row) throws SQLException {
+        return new WorkspaceExecutionGuard(UUID.fromString(row.getString("run_id")),
+                UUID.fromString(row.getString("project_id")), row.getString("workspace"),
+                Instant.parse(row.getString("acquired_at")));
     }
 
     private Approval approvalRow(ResultSet row) throws SQLException {

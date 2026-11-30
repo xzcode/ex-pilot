@@ -25,6 +25,10 @@ public record RuntimeEvent(UUID eventId, UUID runId, long sequence, Instant time
             case EventPayload.RunFinished ignored -> EventType.RUN_FINISHED;
             case EventPayload.ApprovalRequested ignored -> EventType.APPROVAL_REQUESTED;
             case EventPayload.ApprovalResolved ignored -> EventType.APPROVAL_RESOLVED;
+            case EventPayload.RuntimeStarted ignored -> EventType.RUNTIME_STARTED;
+            case EventPayload.ToolUpdated ignored -> EventType.TOOL_UPDATED;
+            case EventPayload.Artifact ignored -> EventType.ARTIFACT;
+            case EventPayload.CancellationRequested ignored -> EventType.CANCELLATION_REQUESTED;
         };
         if (type != expected) {
             throw new IllegalArgumentException("Event type and payload do not match");

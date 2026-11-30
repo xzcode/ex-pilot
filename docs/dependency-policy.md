@@ -1,6 +1,6 @@
 # Dependency and attribution policy
 
-## M1 baseline
+## Current baseline
 
 Project-owned source is Apache-2.0. The [LICENSE](../LICENSE) is the canonical full text published by the [Apache Software Foundation](https://www.apache.org/licenses/LICENSE-2.0.txt); the project [NOTICE](../NOTICE) records attribution. Third-party packages keep their own licenses and notices.
 
@@ -8,12 +8,13 @@ Project-owned source is Apache-2.0. The [LICENSE](../LICENSE) is the canonical f
 | --- | --- |
 | Domain, runtime SPI, stub and control | JDK only at runtime; the control module defines storage interfaces without importing an implementation |
 | SQLite storage adapter | `org.xerial:sqlite-jdbc:3.54.1.0` plus BOM-managed `jackson-databind` for known event payload records |
+| Optional Codex adapter | Runtime SPI plus BOM-managed `jackson-databind` for bounded JSON-RPC messages; installed Codex is an external executable |
 | CLI | Project modules and JDK HTTP client only; no JDBC, SQLite or Jackson dependency |
 | Server | Spring Boot / WebFlux / Actuator and their managed dependencies |
 | Unit tests | JUnit Jupiter; server tests also use Spring's test facilities |
 | Build | Maven Wrapper, centrally pinned Maven plugins and Spring Boot dependency BOM |
 
-The exact dependency graph is determined by POMs and the resolved Maven artifacts, not this summary. M1 does not claim a completed automated vulnerability scan or exhaustive transitive-license audit. The build and smoke checks verify compilation and behavior, not the security or license status of every dependency.
+The exact dependency graph is determined by POMs and the resolved Maven artifacts, not this summary. This implementation does not claim a completed automated vulnerability scan or exhaustive transitive-license audit. The build and smoke checks verify compilation and behavior, not the security or license status of every dependency.
 
 ## M1 storage dependencies
 
@@ -24,6 +25,11 @@ Jackson Databind follows the explicitly versioned Spring Boot BOM. `EventCodec` 
 The JDBC package includes platform-specific native components. Verify supported packaged targets when upgrading it, preserve its notices, and distinguish the driver's redistribution terms from those of the SQLite engine it embeds. Keep this dependency inside the storage adapter; do not copy native binaries into the source repository.
 
 ## Adding or updating a dependency
+
+M2's Codex adapter reuses the BOM-managed Jackson dependency for explicit JSON tree decoding;
+it does not enable class-name polymorphism. The adapter uses the installed Codex executable's
+app-server interface, adds no Codex Java SDK, and bundles neither that executable nor provider
+credentials. The provider's own license, service terms and authenticated access remain separate.
 
 1. Explain the required capability and why the JDK or an existing dependency is insufficient.
 2. Prefer an upstream-maintained package and its official repository/artifact. Pin a version, or use an explicit centrally managed BOM version. Avoid dynamic ranges and third-party snapshot dependencies in a distributable build.

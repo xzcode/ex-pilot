@@ -7,6 +7,42 @@ import java.util.UUID;
 
 /** Version 1 payloads are typed and contain no provider credentials. */
 public sealed interface EventPayload {
+    record RuntimeStarted(String version, long processId, String threadId, String model) implements EventPayload {
+        public RuntimeStarted {
+            Objects.requireNonNull(version, "version");
+            Objects.requireNonNull(threadId, "threadId");
+            if (processId < 1 || threadId.isBlank()) throw new IllegalArgumentException("Invalid runtime identity");
+        }
+    }
+
+    record ToolUpdated(String itemId, String tool, String status, String detail, String output,
+                       Integer exitCode, boolean truncated) implements EventPayload {
+        public ToolUpdated {
+            Objects.requireNonNull(itemId, "itemId");
+            Objects.requireNonNull(tool, "tool");
+            Objects.requireNonNull(status, "status");
+            Objects.requireNonNull(detail, "detail");
+            Objects.requireNonNull(output, "output");
+        }
+    }
+
+    record Artifact(String name, String mediaType, String content, boolean truncated,
+                    String provenance) implements EventPayload {
+        public Artifact {
+            Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(mediaType, "mediaType");
+            Objects.requireNonNull(content, "content");
+            Objects.requireNonNull(provenance, "provenance");
+            if (name.isBlank() || mediaType.isBlank() || provenance.isBlank()) {
+                throw new IllegalArgumentException("Artifact name, media type and provenance are required");
+            }
+        }
+    }
+
+    record CancellationRequested(String reason) implements EventPayload {
+        public CancellationRequested { Objects.requireNonNull(reason, "reason"); }
+    }
+
     record ApprovalRequested(UUID approvalId, String description) implements EventPayload {
         public ApprovalRequested {
             Objects.requireNonNull(approvalId, "approvalId");

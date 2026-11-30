@@ -4,6 +4,10 @@ package io.execvori.runtime.spi;
 public interface AgentRuntime extends AutoCloseable {
     RuntimeDescriptor descriptor();
 
+    default RuntimeAvailability availability() {
+        return new RuntimeAvailability(descriptor().id(), true, descriptor().version(), "Available");
+    }
+
     RuntimeSession openSession(SessionRequest request);
 
     default RuntimeSession resumeSession(SessionRequest request, String checkpoint) {

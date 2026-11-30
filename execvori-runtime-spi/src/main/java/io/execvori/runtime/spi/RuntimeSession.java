@@ -14,6 +14,11 @@ public interface RuntimeSession extends AutoCloseable {
 
     Run execute(RunRequest request, Consumer<RuntimeEvent> observer, CancellationToken cancellation);
 
+    default Run execute(RunRequest request, Consumer<RuntimeEvent> observer, CancellationToken cancellation,
+                        ApprovalHandler approvals) {
+        return execute(request, observer, cancellation);
+    }
+
     /** Requests cancellation of the current execution; an idle session is unaffected. */
     void cancel();
 

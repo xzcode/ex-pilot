@@ -8,6 +8,14 @@ execvori:
     path: ${user.home}/.execvori/execvori.db
   execution:
     max-concurrency: 4
+  codex:
+    enabled: false
+    executable: codex
+    arguments: []
+    model: ""
+    startup-timeout-seconds: 20
+    run-timeout-seconds: 300
+    max-output-chars: 65536
 server:
   address: 127.0.0.1
   port: 7820

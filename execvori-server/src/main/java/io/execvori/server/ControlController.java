@@ -3,6 +3,8 @@ package io.execvori.server;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.execvori.control.DemoResult;
 import io.execvori.control.DemoService;
+import io.execvori.control.ExecutionService;
+import io.execvori.runtime.spi.RuntimeAvailability;
 import io.execvori.runtime.spi.RuntimeDescriptor;
 import java.util.List;
 import org.springframework.http.MediaType;
@@ -19,21 +21,32 @@ import reactor.core.scheduler.Schedulers;
 class ControlController {
     static final int MAX_PROMPT_CHARS = 16_384;
     private final DemoService demos;
+    private final ExecutionService executions;
 
-    ControlController(DemoService demos) {
+    ControlController(DemoService demos, ExecutionService executions) {
         this.demos = demos;
+        this.executions = executions;
     }
 
     @GetMapping("/system")
-    SystemInfo system() {
-        String version = ExecvoriServer.class.getPackage().getImplementationVersion();
-        return new SystemInfo("Execvori EX", version == null ? "0.2.0-SNAPSHOT" : version,
-                "M1", "SQLITE", false);
+    Mono<SystemInfo> system() {
+        return Mono.fromCallable(() -> {
+            String version = ExecvoriServer.class.getPackage().getImplementationVersion();
+            boolean externalAvailable = executions.runtimeStatuses().stream()
+                    .anyMatch(status -> !"stub".equals(status.id()) && status.available());
+            return new SystemInfo("Execvori EX", version == null ? "0.3.0-SNAPSHOT" : version,
+                    "M2", "SQLITE", externalAvailable);
+        }).subscribeOn(Schedulers.boundedElastic());
     }
 
     @GetMapping("/runtimes")
-    List<RuntimeDescriptor> runtimes() {
-        return demos.runtimes();
+    Mono<List<RuntimeDescriptor>> runtimes() {
+        return Mono.fromCallable(executions::runtimes).subscribeOn(Schedulers.boundedElastic());
+    }
+
+    @GetMapping("/runtimes/status")
+    Mono<List<RuntimeAvailability>> runtimeStatus() {
+        return Mono.fromCallable(executions::runtimeStatuses).subscribeOn(Schedulers.boundedElastic());
     }
 
     @PostMapping(value = "/demo/run", consumes = MediaType.APPLICATION_JSON_VALUE)

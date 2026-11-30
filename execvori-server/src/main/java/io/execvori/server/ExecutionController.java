@@ -1,12 +1,16 @@
 package io.execvori.server;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.NullNode;
 import io.execvori.control.ExecutionService;
 import io.execvori.control.store.EventPage;
 import io.execvori.domain.Approval;
 import io.execvori.domain.ManagedRun;
 import io.execvori.domain.Project;
+import io.execvori.domain.RunArtifact;
 import io.execvori.domain.Session;
+import io.execvori.domain.WorkspaceAuthorization;
+import io.execvori.domain.WorkspaceExecutionGuard;
 import io.execvori.runtime.spi.RuntimeEvent;
 import java.time.Duration;
 import java.time.Instant;
@@ -16,6 +20,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -57,6 +62,47 @@ class ExecutionController {
     @GetMapping("/projects/{id}")
     Mono<ProjectView> project(@PathVariable UUID id) {
         return blocking(() -> ProjectView.of(executions.project(id)));
+    }
+
+    @GetMapping("/projects/{id}/execution-authorization")
+    Mono<WorkspaceAuthorization> workspaceAuthorization(@PathVariable UUID id) {
+        return blocking(() -> executions.workspaceAuthorization(id));
+    }
+
+    @PostMapping(value = "/projects/{id}/execution-authorization", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Mono<WorkspaceAuthorization> authorizeWorkspace(@PathVariable UUID id, @RequestBody JsonNode body) {
+        String workspace = requiredString(body, "workspace", 4096);
+        JsonNode authorized = body.get("authorized");
+        if (authorized == null || !authorized.isBoolean()) {
+            throw new IllegalArgumentException("authorized must be a boolean");
+        }
+        return blocking(() -> executions.authorizeWorkspace(id, workspace, authorized.booleanValue()));
+    }
+
+    @PostMapping("/projects/{id}/execution-authorization/revoke")
+    Mono<WorkspaceAuthorization> revokeWorkspace(@PathVariable UUID id) {
+        return blocking(() -> {
+            WorkspaceAuthorization current = executions.workspaceAuthorization(id);
+            return executions.authorizeWorkspace(id, current.workspace(), false);
+        });
+    }
+
+    @GetMapping("/projects/{id}/execution-guard")
+    Mono<Object> executionGuard(@PathVariable UUID id) {
+        return blocking(() -> {
+            WorkspaceExecutionGuard guard = executions.executionGuard(id);
+            return guard == null ? NullNode.getInstance() : guard;
+        });
+    }
+
+    @PostMapping(value = "/projects/{id}/execution-guard/reconcile", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Mono<WorkspaceExecutionGuard> reconcileWorkspace(@PathVariable UUID id, @RequestBody JsonNode body) {
+        UUID runId = uuid(requiredString(body, "runId", 36), "runId");
+        JsonNode confirmedStopped = body.get("confirmedStopped");
+        if (confirmedStopped == null || !confirmedStopped.isBoolean() || !confirmedStopped.booleanValue()) {
+            throw new IllegalArgumentException("confirmedStopped must be true after verifying the provider and its child tools have stopped");
+        }
+        return blocking(() -> executions.reconcileWorkspace(id, runId, true));
     }
 
     @GetMapping("/sessions")
@@ -109,6 +155,18 @@ class ExecutionController {
     @PostMapping("/runs/{id}/retry")
     Mono<ManagedRun> retry(@PathVariable UUID id) {
         return blocking(() -> executions.retry(id));
+    }
+
+    @GetMapping("/runs/{id}/artifacts")
+    Mono<List<RunArtifact>> artifacts(@PathVariable UUID id) {
+        return blocking(() -> executions.artifacts(id));
+    }
+
+    @GetMapping(value = "/runs/{id}/artifacts/{artifactId}/content", produces = MediaType.TEXT_PLAIN_VALUE)
+    Mono<ResponseEntity<String>> artifactContent(@PathVariable UUID id, @PathVariable UUID artifactId) {
+        return blocking(() -> ResponseEntity.ok().contentType(new MediaType("text", "plain", java.nio.charset.StandardCharsets.UTF_8))
+                .header("X-Content-Type-Options", "nosniff")
+                .body(executions.artifactContent(id, artifactId)));
     }
 
     @GetMapping("/runs/{id}/approvals")

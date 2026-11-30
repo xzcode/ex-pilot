@@ -1,51 +1,59 @@
-# Runtime and durable control contracts, M1
+# Runtime and durable control contracts, M2
 
-Status: implemented Java runtime SPI, deterministic stub and durable local control service. This is an early interface version and may evolve before real third-party adapters are introduced.
+Status: Java runtime SPI, deterministic stub, durable local control and an optional Codex app-server adapter. This remains an early interface version. The protocol fixture gate and the real-provider gate have separate evidence; see [M2 verification](verification/m2.md) for what has actually run.
 
 ## Module and execution boundaries
 
 | Module | Implemented responsibility |
 | --- | --- |
-| `execvori-domain` | Immutable project/session/run/approval values, managed-run metadata and guarded states |
+| `execvori-domain` | Immutable project/session/run/approval values, managed-run metadata, workspace grants and artifact metadata |
 | `execvori-runtime-spi` | Runtime/session lifecycle, capabilities, cancellation and typed event envelopes |
 | `execvori-runtime-stub` | Deterministic fixture without model, tool, process or project-file execution |
+| `execvori-runtime-codex` | Opt-in app-server transport, scoped approvals, tool events and owned child processes |
 | `execvori-control` | Ephemeral `DemoService`, durable `ExecutionService` and `ExecutionStore` interface |
 | `execvori-storage` | SQLite implementation, migrations, ownership and payload serialization |
 | `execvori-server` | HTTP/SSE transport and service composition |
 | `execvori-cli` | Standalone demo and JDK HTTP client for persistent commands |
 
-Domain, runtime SPI, stub and control use only the Java standard library at runtime. The CLI has no JDBC or Jackson dependency and does not open the server's database. The storage implementation owns those dependencies.
+Domain, runtime SPI, stub and control use only the Java standard library at runtime. The CLI has no JDBC or Jackson dependency and does not open the server's database. Storage owns SQLite/Jackson dependencies; the Codex adapter owns its JSON protocol dependency. Provider protocol fields do not leak into domain state transitions.
 
 There are two deliberate execution paths. `DemoService.run(prompt)` creates and closes a temporary runtime/session, returning an immutable in-memory `DemoResult`; the legacy demo endpoint and standalone CLI command do not persist that result. `ExecutionService` manages stored sessions and queued attempts through an `ExecutionStore`. Its records are queryable after the caller disconnects or the server restarts.
 
 ## Discovery and capability checks
 
-`AgentRuntime.descriptor()` returns `RuntimeDescriptor(id, name, version, capabilities)`. The only adapter is `stub`, version `0.1.0`, declaring `STREAMING_TEXT` and `CANCELLATION`. `RESUME`, `APPROVALS` and `TOOL_EVENTS` remain defined extension points and are not advertised by this adapter.
+`AgentRuntime.descriptor()` returns `RuntimeDescriptor(id, name, version, capabilities)`. `availability()` returns `RuntimeAvailability(id, available, version, message)`; capability implementation and current runtime availability are different questions.
+
+| Runtime | Advertised capabilities | Availability meaning |
+| --- | --- | --- |
+| `stub`, adapter version `0.1.0` | `STREAMING_TEXT`, `CANCELLATION` | Local deterministic implementation |
+| `codex`, adapter version `0.3.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Explicitly enabled, executable/version and supported login probes pass |
+
+The Codex availability version identifies the installed executable, while its descriptor version identifies the adapter. Its status does not verify model access, quota, app-server initialization or effective policy. Disabled/unavailable runtimes appear in `/api/v1/runtimes/status`; `/api/v1/runtimes` includes only currently available descriptors. Neither adapter advertises `RESUME`.
 
 `RuntimeDescriptor.requireCapability(...)` and the default `AgentRuntime.resumeSession(...)` throw `UnsupportedCapabilityException` with the runtime ID and missing capability. A newly opened session is not a resumed session.
 
-The M1 control service's `approval` scenario is a demonstration gate implemented outside the runtime adapter. It does not imply that the adapter implements a provider approval protocol or that an approval grants access to tools or files.
+The stub's control-plane `approval` scenario is a demonstration gate and does not advertise provider `APPROVALS`. Codex's `APPROVALS` capability has a deliberately narrow meaning: one-time, fully described in-workspace file changes. It does not support approving command escalation, arbitrary tools or additional writable roots.
 
 ## Runtime session lifecycle
 
-1. `openSession(SessionRequest)` creates runtime-session metadata for a project definition. The project path is metadata, not workspace authorization.
-2. `RuntimeSession.execute(RunRequest, Consumer<RuntimeEvent>, CancellationToken)` synchronously executes one attempt. The caller supplies a new run UUID and non-blank prompt.
+1. `openSession(SessionRequest)` creates runtime-session metadata for a project definition. The project path is not itself workspace authorization. Durable control validates the grant; the Codex adapter additionally validates the existing Git repository root.
+2. `RuntimeSession.execute(RunRequest, Consumer<RuntimeEvent>, CancellationToken)` synchronously executes one attempt. The caller supplies a new run UUID and non-blank prompt. An overload accepts `ApprovalHandler`; Codex's three-argument path denies requests by default.
 3. Events reach the observer sequentially on the execution thread. A slow observer provides backpressure. Observer exceptions abort execution and propagate; adapters must not subsequently report successful completion.
 4. One runtime session permits one active execution. Direct concurrent calls on that session fail; separate runtime sessions are independent. The active slot is released on success, cancellation or failure.
 5. `cancel()` requests cooperative cancellation of the active run. An idle session is unaffected. A caller-owned `CancellationSource` can request cancellation before execution starts.
 6. `close()` is idempotent, requests cancellation and prevents further execution. Closing the runtime closes its owned sessions and prevents creation of new sessions.
 
-The stub checks cancellation at event boundaries and before completion. It cannot forcibly stop an observer blocked in external code. A cancellation racing with terminal completion can observe a completed result. Future process adapters must define their own interrupt, process termination and cleanup behavior.
+The stub checks cancellation at event boundaries and before completion. It cannot forcibly stop an observer blocked in external code. A cancellation racing with terminal completion can observe a completed result. Codex owns an app-server process per execution, sends a turn interrupt on cancellation when identities are known, and stops its owned process plus observed descendants before publishing a terminal result. If cleanup cannot be confirmed, it throws `RuntimeCleanupException` without a terminal event; durable control pauses the attempt and retains its workspace guard.
 
-Synchronous runtime execution must not run on an HTTP event-loop thread. M1 dispatches persistent work on owned worker threads, while the HTTP adapter offloads blocking control/store calls. A slow network subscriber does not directly block the runtime observer: SSE reads committed rows independently.
+Synchronous runtime execution must not run on an HTTP event-loop thread. Durable control dispatches work on owned worker threads, while HTTP adapters offload blocking control/store calls and availability probes. A slow network subscriber does not directly block the runtime observer: SSE reads committed rows independently.
 
 ## Persistent attempts and scheduling
 
-`ManagedRun` contains `run`, `prompt`, `scenario` and nullable `previousRunId`. `Run` contains `id`, `sessionId`, `state`, `createdAt` and `updatedAt`. New attempts are inserted as `QUEUED`; starting one does not mean it has completed.
+`ManagedRun` contains `run`, `prompt`, `scenario`, nullable `previousRunId` and nullable `cancellationRequestedAt`. `Run` contains `id`, `sessionId`, `state`, `createdAt` and `updatedAt`. New attempts are inserted as `QUEUED`; accepting one does not mean it has completed.
 
-The dispatcher claims queued work under a global concurrency bound, default `4`, and permits one active attempt per persisted session. Creating another run in an already active session is allowed: it remains queued. This is separate from the SPI rule that a direct concurrent `execute` call on one runtime-session object is rejected.
+The dispatcher claims queued work under a global concurrency bound, default `4`, and permits one active attempt per persisted session. Creating another run in an active session is allowed: it remains queued. Workspace execution is additionally serialized per project and across overlapping canonical paths. Its canonical workspace guard is acquired atomically with the running state claim. An unresolved paused guard excludes that project from dispatch. This differs from the SPI rule that a direct concurrent `execute` call on one runtime-session object is rejected.
 
-The three supported scenarios are:
+The stub supports three scenarios:
 
 | Scenario | Control behavior |
 | --- | --- |
@@ -53,7 +61,19 @@ The three supported scenarios are:
 | `approval` | Record a gate, wait for a decision, then continue or fail on denial |
 | `wait` | Remain active until canceled, for lifecycle/recovery verification |
 
-Persistent prompts and project paths are stored in plaintext SQLite. Fixture output does not echo raw prompts or call a provider. None of these scenarios execute the user's requested AI task.
+Stub output does not echo raw prompts or call a provider. None of its scenarios execute the requested AI task. Codex supports `normal` only and submits the prompt to the installed external runtime after the execution boundary succeeds. Persistent prompts, project paths and retained output are plaintext SQLite data.
+
+## Workspace and provider boundary
+
+`WORKSPACE_EXECUTION` requires a matching stored authorization for the project's existing canonical directory. Confirmation must identify that directory; filesystem roots and overlapping grants for different projects are rejected. Authorization is rechecked before queued work executes. Registration or session creation alone does not grant execution permission. A disabled/unavailable Codex runtime rejects session creation; a usable Codex session can exist before a grant, but an ungranted run submission returns `403 WORKSPACE_NOT_AUTHORIZED` without creating an attempt.
+
+The adapter receives operator-controlled executable/arguments and launches them as an argv list. Each attempt initializes a new app-server, reads configuration/skills, starts a fresh ephemeral provider thread, verifies effective policy and MCP isolation, then starts one turn. `CODEX_HOME`, authentication and managed provider restrictions are preserved; temporary provider SQLite/log state is placed in an owned directory and cleaned up. No authentication file is read or copied by Execvori.
+
+The requested boundary is `workspaceWrite` for the authorized Git root, tool `networkAccess=false`, no implicit `/tmp` or environment-temp writable roots, and `approvalPolicy=on-request`. Effective cwd, sandbox and configured reviewer must match. Optional external integrations, web search and discovered skills/MCP servers are disabled. Unexpected policy, unsupported active integration or malformed protocol data fails the attempt.
+
+Provider requests, turn/item events and completions must match the active thread/turn. Items must start before deltas or completion. JSON string/number request IDs remain distinct. An unexpected response identity, duplicate item/completion or unsupported tool cannot be treated as successful execution. Protocol frames and queues are bounded; retained text has a configured budget and reports truncation. Provider stderr is drained rather than exposed as task output.
+
+These checks are protocol enforcement around the installed Codex runtime, not an independent host sandbox or read-confidentiality guarantee. See the [threat model](security/threat-model.md).
 
 ## Run state
 
@@ -68,7 +88,7 @@ Persistent prompts and project paths are stored in plaintext SQLite. Fixture out
 | `RECOVERING` | `RUNNING`, `PAUSED`, `FAILED`, `CANCELED` |
 | `SUCCEEDED`, `FAILED`, `CANCELED` | None; terminal snapshots cannot be reopened |
 
-The enum permits more transitions than the current HTTP service exposes. In particular, M1 has no resume-original-attempt endpoint: explicit retry creates a new ID. `PAUSED` is nonterminal.
+The enum permits more transitions than the current HTTP service exposes. There is no resume-original-attempt endpoint: explicit retry creates a new ID and, for Codex, a new process/thread. `PAUSED` is nonterminal. A cancellation request is metadata plus an event, not a new run state.
 
 ## Event envelope and payloads
 
@@ -78,7 +98,7 @@ The enum permits more transitions than the current HTTP service exposes. In part
 | `runId` | Owning attempt UUID |
 | `sequence` | Positive per-run sequence, starting at `1` |
 | `timestamp` | UTC instant |
-| `source` | Producer identity, currently `stub` or `control` |
+| `source` | Producer identity, currently `stub`, `codex` or `control` |
 | `schemaVersion` | Currently `1` |
 | `type` | Event discriminator matching its typed payload |
 | `payload` | One of the known records below |
@@ -90,22 +110,30 @@ The enum permits more transitions than the current HTTP service exposes. In part
 | `RUN_FINISHED` | `RunFinished(state, summary)` with a terminal state |
 | `APPROVAL_REQUESTED` | `ApprovalRequested(approvalId, description)` |
 | `APPROVAL_RESOLVED` | `ApprovalResolved(approvalId, status)` with a resolved status |
+| `CANCELLATION_REQUESTED` | `CancellationRequested(reason)` |
+| `RUNTIME_STARTED` | `RuntimeStarted(version, processId, threadId, model)` |
+| `TOOL_UPDATED` | `ToolUpdated(itemId, tool, status, detail, output, exitCode, truncated)` |
+| `ARTIFACT` | `Artifact(name, mediaType, content, truncated, provenance)` |
 
 `RuntimeEvent` rejects a mismatched discriminator/payload pair. The storage codec selects a known record type for each event discriminator rather than accepting arbitrary class names from JSON.
 
 A standalone normal stub execution emits three events: queued-to-running, fixed demonstration text and succeeded completion. Pre-cancellation emits one canceled completion; cancellation after start appends a canceled completion after the events already emitted. The stub keeps its event timestamps nondecreasing even if its supplied clock moves backwards.
 
-For durable execution, the control service records the queue claim before dispatch. Its stub-specific translation therefore skips the stub's duplicate initial state event and persists later events under the store's canonical sequence. Approval/control events share the same per-run log, so a runtime-local sequence is not the durable cursor. This mapping must be reviewed for each real adapter rather than generalized blindly.
+For durable execution, control records the queue claim before dispatch. It validates runtime run/source/schema identities, skips only the duplicate queued-to-running start event, and persists accepted runtime payloads under the store's canonical sequence. Other state transitions and approval/cancellation records remain control-owned. Runtime adapters cannot inject those control events directly. A runtime-local sequence is not the durable cursor because control and runtime emissions share one log.
 
 `DemoResult(runtimeId, run, events)` validates an immutable snapshot, contiguous sequences, unique IDs and agreement between the final event and terminal run. Durable results instead use `ManagedRun` plus paged event queries; they may be nonterminal.
 
+The artifact API derives `RunArtifact` metadata from retained `ARTIFACT` events. The event UUID is the artifact ID. `byteCount` and `sha256` describe the returned UTF-8 content, and `truncated` declares incomplete retained data. Codex currently retains a provider-reported turn diff when available; tool status/output is carried in `TOOL_UPDATED`. Provenance is retained rather than relabeling provider output as independent verification. No artifact endpoint reads arbitrary workspace files.
+
 ## Storage and approval transaction boundary
 
-`ExecutionStore` defines creation/lookup/listing of projects, sessions and runs, event append, approval request/decision, cancellation, recovery and event-page reads. Its SQLite implementation commits before returning visible events. State changes and their corresponding events are atomic; expected-state checks reject stale writers. Reusing an event ID with the same run, source, type, payload and expected/next states returns the original stored event, including its original timestamp and sequence. Conflicting reuse is rejected.
+`ExecutionStore` defines project/session/run queries, workspace grants, event/artifact reads, approval request/decision, cancellation and recovery. Its SQLite implementation commits before returning visible events. State changes and their corresponding events are atomic; expected-state checks reject stale writers. Reusing an event ID with the same run, source, type, payload and expected/next states returns the original stored event, including its original timestamp and sequence. Conflicting reuse is rejected.
 
-Approval requests and resolutions use dedicated store operations so their record and event cannot diverge. A request transitions a running run to `WAITING_APPROVAL` and creates `PENDING` approval state. Approve/deny records a resolved decision and event; the control service then continues or produces a failed terminal result for denial.
+Approval requests and resolutions use dedicated store operations so their record and event cannot diverge. A request transitions a running run to `WAITING_APPROVAL` and creates `PENDING` approval state. Approve/deny records a resolved decision and event. Stub denial fails the demonstration; a provider refusal returns control to the matched provider request, whose subsequent turn determines its outcome.
 
-Repeating the same decision returns its existing record. Changing a resolved decision or deciding an expired request conflicts. Cancellation or recovery expires pending approvals. User cancellation is persisted before the active runtime's cooperative cancellation token is signaled; late output cannot reopen a terminal attempt.
+For Codex, `ApprovalHandler` receives `RuntimeApproval(providerRequestId, operation, description)` only after adapter validation. A supported request has a prior complete `fileChange` item, in-workspace path/move destinations, known change kinds, a complete reviewable diff and no additional `grantRoot`. Oversized/incomplete proposals are declined. A decision authorizes that one operation; no session-wide approval is issued. Commands are always declined because the protocol cannot constrain their sandbox escalation. Additional permission requests receive no grant; unsupported client capabilities are rejected. The callback must honor its cancellation token, including the adapter deadline, so waiting for a decision cannot evade the configured run timeout.
+
+Repeating the same durable decision returns its existing record. Changing a resolved decision or deciding an expired request conflicts. Cancellation or recovery expires pending approvals. Executing workspace cancellation first stores a timestamp and `CANCELLATION_REQUESTED`, then signals the runtime. Confirmed cleanup precedes a terminal event, which also removes the workspace guard. Queued/unguarded paused work can move directly to canceled; guarded paused work requires reconciliation first. Revoking a grant requests active cancellation without discarding an uncertain guard. Late output cannot reopen a terminal attempt.
 
 The database owner uses a process file lock, WAL and versioned migrations. This is a local single-owner service, not a distributed scheduler. Store timestamps cannot move backwards relative to a run's retained update time. Full schema and storage details live in the implementation and [ADR 0005](adr/0005-durable-local-runs.md).
 
@@ -119,8 +147,10 @@ Stable IDs and cursors allow replay and client deduplication. They do not guaran
 
 ## Recovery, retry and acceptance
 
-On startup, `RUNNING`, `WAITING_APPROVAL` and `RECOVERING` attempts become `PAUSED`. Pending approvals expire with resolution events, followed by a recorded state change. Previously committed event IDs remain intact. Queued work can be scheduled, and terminal states remain unchanged.
+On startup, `RUNNING`, `WAITING_APPROVAL` and `RECOVERING` attempts become `PAUSED`. Pending approvals expire with resolution events, followed by a recorded state change. Previously committed event IDs remain intact. Queued work can be scheduled except where an unresolved workspace guard blocks its project. Terminal states remain unchanged. Orderly shutdown, crash recovery and unconfirmed runtime cleanup all retain guards for interrupted external attempts.
 
-`POST /api/v1/runs/{id}/retry` is allowed for a paused or terminal attempt and creates a new queued ID with `previousRunId`. It does not rewrite or resume the original. A paused original can be canceled independently. Shutdown stops owned execution resources before the store is closed and reconciles remaining interrupted fixture work.
+`POST /api/v1/runs/{id}/retry` creates a new queued ID with `previousRunId` from an eligible paused or terminal attempt, after rechecking runtime availability, authorization and unresolved guards. It does not rewrite or resume the original. Before retrying or canceling a guarded paused attempt, reconcile the matching guard with explicit confirmation that the provider and child tools stopped. Control requires no active worker and rejects a known live original provider process; it does not automatically kill or adopt anything. Grant revocation or an overlapping new grant cannot bypass a retained paused guard.
 
-A stub `SUCCEEDED` result proves only that the fixture completed its contract. Real provider execution, tool side effects and coding-result acceptance remain M2 or later gates. Observed tests and packaged crash/restart smoke results are recorded in [verification/m1.md](verification/m1.md); historical M0 evidence is retained in [verification/m0.md](verification/m0.md).
+During orderly shutdown the closing controller stops accepting provider events, then stops owned execution resources before closing the store. Any active external attempt is conservatively paused with its workspace guard retained, even if child-process cleanup finishes. This retains the existing durable shutdown semantics and requires explicit reconciliation after every interrupted external attempt. External hard-kill recovery does not discover/adopt orphaned processes or roll back workspace effects. Reconciliation releases stored uncertainty after operator confirmation, not after proving every host process and side effect safe.
+
+A stub `SUCCEEDED` proves only its fixture contract. A simulated app-server success proves the packaged protocol/control path. A real provider `SUCCEEDED` means the matched provider turn completed and owned-process cleanup succeeded; correctness still needs independent checks. The real M2 gate requires a disposable actual code diff, a failing baseline followed by an unchanged passing verifier, and actual cancellation/failure evidence. Record observed results or blockers in [verification/m2.md](verification/m2.md). Historical [M1](verification/m1.md) and [M0](verification/m0.md) evidence remains available.

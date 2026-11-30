@@ -1,10 +1,10 @@
-# Local execution threat model: M1
+# Local execution threat model: M2
 
 ## Supported deployment and stored assets
 
-M1 is a single-user local service with one owning server process for each SQLite database. CLI persistent commands connect over loopback HTTP. Stub scenarios exercise scheduling, approval and cancellation without a model, shell or project-file access.
+Execvori is a single-user local service with one owning server process for each SQLite database. CLI persistent commands connect over loopback HTTP. The default stub exercises orchestration without a model or project-file access. The optional Codex adapter is disabled by default; enabling it permits externally authenticated provider execution in explicitly authorized local Git workspaces.
 
-The persistent assets now include project names, local workspace paths, prompts, sessions, run state, approval decisions and event history. **SQLite contents are plaintext.** The application does not provide a credential store or database encryption. Local OS account and filesystem permissions remain the boundary for stored data.
+Persistent assets include project names, workspace paths/grants, prompts, sessions, run state, approval decisions, tool output and retained artifacts. **SQLite contents are plaintext.** The application provides no credential store or database encryption. Local OS account and filesystem permissions remain the boundary for stored data. Codex may send project context and prompts to its configured provider using the existing supported login; Execvori does not read or copy that login's authentication files.
 
 ## Controls and their limits
 
@@ -16,33 +16,60 @@ The persistent assets now include project names, local workspace paths, prompts,
 | Competing schedulers for one DB | File lock enforces one owning Execvori process | It is not a distributed lease or a guard against unrelated SQLite editors |
 | Partial state/event updates | Transactional state changes and event appends before publication | Disk, OS and storage failures remain possible; tests are not a hardware-durability proof |
 | Lost SSE connection | Durable sequence/ID and cursor-based replay | Clients must manage their processed cursor; network delivery is not exactly once |
-| Repeating work after interruption | Pause in-flight runs, expire pending approvals and require explicit retry | No provider checkpoint recovery or side-effect reconciliation exists yet |
-| Reusing stale decisions | Approval state validated transactionally; conflicting decisions or expired requests are rejected | Identical decisions are idempotent; fixture approval does not authorize a future shell or provider tool |
-| Local data disclosure | No prompt echo from the stub; safe HTTP storage errors | Prompts and paths are persisted and readable by authorized local processes |
+| Unintended workspace execution | Explicit canonical-path grant; require existing Git root for Codex; recheck before execution | A grant is broad workspace permission, not a per-file correctness guarantee |
+| Conflicting local execution | One active attempt per session/project; reject overlapping workspace grants and serialize workspace writes | Unrelated local applications can still modify the same files |
+| Provider expands policy or integrations | Verify effective cwd/sandbox/reviewer; disable optional integrations, discovered skills and MCP servers | Enforcement ultimately depends on installed runtime/OS; protocol tests cannot prove the sandbox |
+| Overbroad approval | Bridge complete in-workspace file changes only; decline command escalation and extra-root permission | Routine sandboxed operations may need no approval; unsupported capabilities remain unavailable |
+| Unrelated or malformed provider messages | Match process/thread/turn/item/request identities and bounded JSON frames | A compromised executable remains outside this trust boundary |
+| Hung or excessive provider output | Startup/run deadlines, bounded frames/queues/retained output, owned-process cancellation | Host resource isolation and protection from malicious detached processes are not supplied |
+| Repeating work after interruption | Pause in-flight runs, retain workspace guard, expire approvals and require explicit reconciliation/retry | Operator must verify provider/child tools stopped; no automatic side-effect reconciliation |
+| Reusing stale decisions | Transactional approval state; reject conflicting/expired decisions | Identical decisions are idempotent; approval is limited to the matched request |
+| Local data disclosure | Safe storage/protocol errors; provider stderr drained rather than exposed | Prompts, tool content and artifacts can contain private data and remain readable locally |
 | Terminal result mutation | Checked transitions; new ID for retry | Direct external database edits are unsupported |
+| Mistaking output for verified correctness | Preserve artifact provenance/truncation/hash; independent real acceptance verifier | Provider success or a reported passing command does not prove the resulting code correct |
 
-The actual acceptance evidence is in [M1 verification](../verification/m1.md). These controls are not a security certification or OS sandbox.
+Observed acceptance and blockers are in [M2 verification](../verification/m2.md); historical durable-control evidence remains in [M1 verification](../verification/m1.md). A simulated protocol pass is not real provider execution, a sandbox penetration test or a security certification.
+
+## Workspace authorization and supported approval
+
+Project registration is metadata. A workspace grant confirms an existing absolute canonical directory, and Codex further requires its Git root. Changing a symlink target can invalidate the stored grant. Overlapping canonical grants for different projects are rejected. Revoking a grant blocks future work and requests cancellation of active work; it cannot undo edits already made.
+
+The adapter requests a workspace-write sandbox, tool networking disabled and no implicit temporary-directory writable roots. It verifies effective policy before starting a turn. Codex's supported authentication/provider configuration and managed restrictions remain in place. Optional integrations are disabled for this limited adapter rather than silently exposing inherited tools.
+
+An authorized run can perform routine sandboxed reads, commands and edits without producing a human approval request. When Codex requests approval, the bridge accepts only a file-change request associated with a preceding complete item. Every path and move destination must remain within the granted workspace, the complete diff must fit the review limit, and no broader `grantRoot` is accepted. The same checks run again before sending a one-time acceptance. Number and string JSON request IDs remain distinct, and stale/wrong-turn requests cannot borrow a decision.
+
+Command approval requests are always declined because an `on-request` decision could authorize sandbox escalation and the protocol gives this adapter no enforceable ceiling. Additional permission requests receive no grant. Unknown tool/client capabilities are rejected. A denial applies to the operation; Codex may continue with allowed work or end its turn.
+
+Path resolution checks reduce mistakes and simple escapes but do not eliminate races with another local process changing files or symlinks. The provider/OS sandbox remains the execution boundary. Workspace-write is not a guarantee that the runtime can read only that workspace, and it does not hide host credentials from an already trusted executable. Execvori does not provide a container, separate OS user or secret-filtered environment.
+
+## Process lifecycle and uncertain effects
+
+Execvori launches an operator-selected executable and argv list without a shell wrapper. A prompt cannot select a different binary or arbitrary startup flags. The installed executable is trusted software; this is not a sandbox for a hostile replacement binary. Each attempt gets a fresh app-server process/thread, and temporary provider SQLite/log state is created in an owned directory. Authentication is left to Codex; changing a managed home or copying credentials is not a recovery mechanism.
+
+Cancellation first records a durable request. Terminal cancellation is reported only after cleanup of the owned process and observed descendants. If cleanup cannot be confirmed, the attempt is paused with its durable workspace guard retained. Orderly server shutdown also pauses active external attempts and retains their guards, even if child-process cleanup finishes, because the closing controller stops accepting provider events. Crash recovery keeps the same boundary. Every interrupted external attempt requires explicit reconciliation before further workspace execution. The guard blocks dispatch, new execution, retry and canceling its paused owner; revoked authorization or overlapping new grants do not bypass it. Output and frame limits apply even while clients disconnect. Provider stderr is drained without being returned as an artifact; retained task output still may contain private project data.
+
+Startup does not discover or adopt orphaned processes. Process tracking cannot contain malicious detached descendants or survive loss of the server as an independent supervisor. Guard reconciliation requires the matching paused attempt, no active worker and explicit confirmation that the provider **and child tools** have stopped. A known live original provider PID prevents reconciliation; no automatic kill is attempted. The confirmation remains an operator trust boundary, especially when the provider never emitted a startup identity or children detached. Inspect the workspace and host before confirming. A retry uses a new process/thread and does not roll back or resume the old one.
 
 ## SQLite operating boundary
 
 Store the database on local disk. SQLite WAL requires processes to share local state and does not support network filesystems in this deployment. Its `-wal` file can contain committed transactions; preserve the database and sidecars together after a crash and let SQLite recover them. See [SQLite's WAL documentation](https://www.sqlite.org/wal.html).
 
-The ownership lock and WAL solve different problems: the lock prevents multiple Execvori schedulers from claiming the same tasks; SQLite transactions protect committed records. Neither encrypts contents. Do not copy only a live main database file or delete sidecar files as a repair procedure. No automated backup/retention system is included in M1.
+The ownership lock and WAL solve different problems: the lock prevents multiple Execvori schedulers from claiming the same tasks; SQLite transactions protect committed records. Neither encrypts contents. Do not copy only a live main database file or delete sidecar files as a repair procedure. No automated backup/retention system is included.
 
 ## Local trust and explicit exclusions
 
-Loopback binding is not authentication. Any local process able to reach the listener can create/read runs and decide fixture approvals. M1 does not distinguish separate OS users through an application login or provide team isolation. Do not expose the server through a reverse proxy, tunnel or public container port.
+Loopback binding is not authentication. Local software able to reach the listener can read/create runs, change workspace grants and decide exposed approvals. Execvori does not distinguish separate OS users through an application login or provide team isolation. The authorization API prevents accidental execution of a merely registered path; it does not authenticate local callers. Do not expose the service through a reverse proxy, tunnel or public container port.
 
-No API key, provider subscription, shell, arbitrary network tool, project-file editing or remote worker is implemented. The registered workspace path is project metadata, not permission to execute within that directory. M1 writes its configured database, not the user's project files.
+The default stub never edits project files. Opting into Codex changes that boundary: the external runtime may execute sandboxed commands, modify the granted workspace and contact its configured model provider. Execvori does not sell tokens, bundle subscriptions, expose remote workers or implement a native model/tool harness. Tool networking being disabled does not disable the provider's own model connection.
 
-The `approval` and `wait` scenarios are control-plane fixtures. Their behavior must not be presented as permission enforcement for an integrated runtime. The stub's capability declaration continues to describe only the adapter's actual implementation.
+The stub's `approval` and `wait` scenarios are control-plane fixtures and do not authorize tools. The Python app-server peer deliberately simulates protocol replies and file changes; its success cannot be presented as a real model result or OS sandbox validation. The real gate must retain an actual code diff and independently executed verifier results, and must remain unpassed if its environment blocks real execution.
 
-## Requirements before real tools or remote access
+## Requirements before broader tools or remote access
 
-Introduce scoped tool/workspace grants, input validation, resource limits, explicit isolation and a concrete approval policy before allowing shell or filesystem effects. Resolve authorized paths carefully, including symlinks and races. A Git worktree separates changes, not host privileges or secrets.
+Broader tools need an enforceable operation-specific scope and a corresponding approval design. The current file-only bridge is not a basis for blanket command approval or extra host privileges. Stronger host isolation, environment-secret controls and durable external supervision require their own design. A Git worktree separates changes, not host privileges or secrets.
 
-Repository content, model output, tool responses and adapter logs are untrusted input. They must not override authorization. Secret storage and redaction need their own design before accepting provider credentials; plaintext prompt/history tables are unsuitable for that purpose.
+Repository content, model output, tool responses and adapter logs are untrusted input. They must not change authorization or executable settings. Secret storage and redaction need their own design before accepting provider credentials; plaintext prompt/history tables are unsuitable for that purpose. Artifacts should be displayed as data with their source/truncation indicators, never executed or treated as instructions.
 
-External actions with uncertain effects after failure require reconciliation before replay. The M1 explicit-retry mechanism records a new attempt; it does not by itself make deployments, pushes or destructive commands safe to repeat.
+External actions with uncertain effects require reconciliation before replay. Explicit retry records a new attempt; it does not make deployments, pushes or destructive commands safe to repeat.
 
 Remote or browser clients need authentication, transport protection, origin/CSRF policy and credential revocation. Remote workers also need enrollment, leases and reconnect semantics. Revisit this threat model when those boundaries are introduced and retain clear distinctions between implemented protections and future work.

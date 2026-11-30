@@ -11,19 +11,19 @@ javac -version
 ./mvnw -B -ntp clean verify
 ```
 
-On Windows use `mvnw.cmd`. First use downloads Maven, plugins and dependencies. Import the root `pom.xml` in an IDE and select JDK 21. The seven-module reactor produces these entry points:
+On Windows use `mvnw.cmd`. First use downloads Maven, plugins and dependencies. Import the root `pom.xml` in an IDE and select JDK 21. The eight-module reactor produces these entry points:
 
 | Artifact | Use |
 | --- | --- |
-| `execvori-server/target/execvori-server-0.2.0-SNAPSHOT.jar` | Persistent local HTTP/SSE service |
-| `execvori-cli/target/execvori-cli-0.2.0-SNAPSHOT.jar` | Diagnostics, standalone demo and HTTP control commands |
+| `execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar` | Persistent local HTTP/SSE service with optional Codex adapter |
+| `execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar` | Diagnostics, standalone demo and HTTP control commands |
 
 Build from the repository root. For targeted development use `-pl <module> -am`; full reactor verification remains the acceptance command. Do not commit private Maven settings or package credentials.
 
 ## Server and database configuration
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.2.0-SNAPSHOT.jar
+java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar
 ```
 
 | Setting | Default | Meaning |
@@ -31,13 +31,20 @@ java -jar execvori-server/target/execvori-server-0.2.0-SNAPSHOT.jar
 | `server.address` | `127.0.0.1` | Must remain a loopback address |
 | `server.port` | `7820` | HTTP and health listener |
 | `execvori.database.path` | `${user.home}/.execvori/execvori.db` | SQLite database on a local filesystem |
-| `execvori.execution.max-concurrency` | `4` | Maximum simultaneously executing runs |
+| `execvori.execution.max-concurrency` | `4` | Maximum simultaneously executing runs, range `1..256` |
 | `spring.codec.max-in-memory-size` | `64KB` | Request-body buffer limit |
+| `execvori.codex.enabled` | `false` | Explicitly enable the optional external runtime |
+| `execvori.codex.executable` | `codex` | Operator-selected executable name or absolute path |
+| `execvori.codex.arguments` | Empty list | Optional argv prefix, useful for a controlled protocol fixture |
+| `execvori.codex.model` | Unspecified | Use installed provider configuration unless explicitly selected |
+| `execvori.codex.startup-timeout-seconds` | `20` | Bounded runtime startup/preflight, range `1..300` |
+| `execvori.codex.run-timeout-seconds` | `300` | Bounded execution, range `1..86400` |
+| `execvori.codex.max-output-chars` | `65536` | Retained provider output bound, range `1024..16777216` |
 
 Override properties using command-line arguments, for example:
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.2.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar \
   --execvori.database.path=/absolute/local/path/execvori.db \
   --execvori.execution.max-concurrency=2 \
   --server.port=7830
@@ -45,34 +52,60 @@ java -jar execvori-server/target/execvori-server-0.2.0-SNAPSHOT.jar \
 
 A second server cannot own the same database; stop the original process or select another database. Use local disk rather than NFS/SMB. The store uses WAL and versioned migrations. Prompts and workspace paths are stored in plaintext; do not use prompt records as a secret store.
 
-Stop the server with Ctrl+C. Preserve its database and SQLite sidecar files after a crash. Do not delete a `-wal` file to clear a lock: it can contain committed transactions. SQLite explains the local-filesystem requirement and WAL lifecycle in its [official documentation](https://www.sqlite.org/wal.html).
+Stop the server with Ctrl+C. An orderly stop pauses active external attempts and retains their workspace guards, even if owned-process cleanup finishes; reconcile those interrupted attempts before further workspace execution. Preserve the database and SQLite sidecar files after a crash. Do not delete a `-wal` file to clear a lock: it can contain committed transactions. SQLite explains the local-filesystem requirement and WAL lifecycle in its [official documentation](https://www.sqlite.org/wal.html).
 
 Non-loopback bind addresses are rejected. An explicit `management.server.port` is also rejected, including when it equals the main port. The service has no remote or multi-user authentication and should not be exposed through a proxy or tunnel.
 
+### Optional Codex setup
+
+Install Git and Codex separately. Authenticate using Codex's supported CLI, then enable the adapter:
+
+```bash
+java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar \
+  --execvori.codex.enabled=true \
+  --execvori.codex.executable=/absolute/path/to/codex
+```
+
+Execvori runs supported `--version` and `login status` probes and leaves credential access to Codex. It does not parse/copy login files or replace the provider home. A passing availability report means those local probes passed; app-server initialization, model access, quota and effective-policy compatibility are checked later or can still fail. Availability results are cached briefly.
+
+The executable and optional arguments are operator settings, never fields supplied by a run prompt or API request. They are an argv list without shell interpolation. For the deterministic test peer, the smoke script selects Python as the executable and passes `--execvori.codex.arguments[0]=/absolute/path/to/codex_app_server.py`. That peer is a simulation, not a Codex substitute or an AI execution result.
+
+Codex workspaces must be existing Git repository roots. Register the project, explicitly confirm its absolute path with `projects authorize ID --workspace PATH`, create a `--runtime codex` session, and submit a `normal` run. A session can exist before authorization; a run cannot start without a matching current grant. Conflicting grants for overlapping workspaces are rejected. Revocation blocks future work and requests cancellation of active execution.
+
+The adapter requests workspace-write, no tool networking and `on-request` approvals, validates the effective policy, and disables optional inherited integrations for this execution path. A pending approval can authorize one validated in-workspace file change; command escalation requests are declined. See the [runtime contract](runtime-contract.md) and [threat model](security/threat-model.md) for the precise supported subset.
+
 ## CLI modes
 
-The CLI has two modes. `help`, `version`, `runtimes`, `doctor` and `demo` work locally. Project/session/run/approval commands connect to the persistent server. The local demo does not create persisted records, and `doctor` does not check provider access or certify host security.
+The CLI has two modes. `help`, `version`, bare `runtimes`, `doctor` and `demo` work locally. `runtimes status` and project/session/run/approval commands connect to the persistent server. The local demo does not create persisted records, and `doctor` does not check provider access or certify host security.
 
-For another port, place `--server http://127.0.0.1:7830` **before** the command. CLI server URLs must be local loopback HTTP URLs. Persistent commands print JSON responses; `runs watch` prints the SSE stream.
+For another port, place `--server http://127.0.0.1:7830` **before** the command. CLI server URLs must be local loopback HTTP URLs. Persistent commands print JSON responses; `runs watch` prints SSE, and `runs artifact` writes exact retained text without adding a newline. The CLI uses JDK HTTP and never opens the SQLite database.
 
 | Command | Purpose |
 | --- | --- |
 | `help`, `--help`, `-h` | Usage |
 | `version`, `--version`, `-V` | Build version and milestone |
 | `runtimes` | Local stub descriptor/capabilities |
+| `runtimes status` | Server runtime availability, including disabled/unavailable Codex |
 | `doctor` | Local Java/runtime information and mode explanation |
 | `demo [--prompt TEXT]` | Standalone in-memory stub demo |
 | `projects list [--limit N] [--offset N]` | List stored projects |
 | `projects create --name NAME --workspace PATH` | Register a project |
+| `projects authorization ID` | Inspect the workspace execution grant |
+| `projects authorize ID --workspace PATH` | Confirm the project's canonical workspace for execution |
+| `projects revoke ID` | Revoke authorization and request active cancellation |
+| `projects guard ID` | Inspect durable workspace ownership or JSON null |
+| `projects reconcile ID --run RUN_ID --confirm-stopped` | Confirm provider and child tools stopped; release a matching paused guard |
 | `sessions list --project ID [--limit N] [--offset N]` | List a project's sessions |
-| `sessions create --project ID [--runtime stub]` | Create a session |
+| `sessions create --project ID [--runtime stub\|codex]` | Create a session, default `stub` |
 | `runs list [--session ID] [--limit N] [--offset N]` | List runs |
-| `runs start --session ID --prompt TEXT [--scenario normal\|approval\|wait]` | Queue a fixture run |
+| `runs start --session ID --prompt TEXT [--scenario normal\|approval\|wait]` | Queue a run; Codex accepts `normal` only |
 | `runs show ID` | Inspect one stored run |
 | `runs cancel ID` | Request cancellation |
 | `runs retry ID` | Create a linked new attempt |
 | `runs events ID [--after N] [--limit N]` | Read durable events |
 | `runs watch ID [--after N]` | Follow retained and future events over SSE |
+| `runs artifacts ID` | List retained artifact metadata |
+| `runs artifact RUN_ID ARTIFACT_ID` | Write a retained artifact's UTF-8 text |
 | `approvals list --run ID` | Read approval records |
 | `approvals approve ID`, `approvals deny ID` | Resolve a pending approval |
 
@@ -80,18 +113,24 @@ Exit code `0` means command success, `2` means invalid usage/input, and `1` mean
 
 ## HTTP API
 
-The base URL is `http://127.0.0.1:7820`. Identifiers are UUID strings. Creation bodies use JSON; strings are validated rather than coercing numbers or booleans. M1 creation and mutation endpoints currently return `200` with a representation.
+The base URL is `http://127.0.0.1:7820`. Identifiers are UUID strings. Creation bodies use JSON; strings are validated rather than coercing numbers or booleans. Creation and mutation endpoints currently return `200` with a representation.
 
 | Method and path | Body/query and result |
 | --- | --- |
 | `GET /actuator/health` | Basic application health |
-| `GET /api/v1/system` | M1 / SQLITE / external-runtime availability report |
+| `GET /api/v1/system` | M2 / SQLITE / external-runtime preflight availability report |
 | `GET /api/v1/runtimes` | Available runtime descriptors |
+| `GET /api/v1/runtimes/status` | `{id, available, version, message}` entries, including unavailable runtimes |
 | `GET /api/v1/projects` | Optional `limit`, `offset`; project array |
 | `POST /api/v1/projects` | `{ "name": "Example", "workspace": "/absolute/path" }` |
 | `GET /api/v1/projects/{id}` | One project |
+| `GET /api/v1/projects/{id}/execution-authorization` | Current grant, default unauthorized with null update time |
+| `POST /api/v1/projects/{id}/execution-authorization` | `{ "workspace": "/absolute/path", "authorized": true }`; `false` revokes |
+| `POST /api/v1/projects/{id}/execution-authorization/revoke` | No body; revoke the stored workspace grant |
+| `GET /api/v1/projects/{id}/execution-guard` | `{runId, projectId, workspace, acquiredAt}` or JSON null |
+| `POST /api/v1/projects/{id}/execution-guard/reconcile` | `{ "runId": "UUID", "confirmedStopped": true }`; cleared-guard receipt |
 | `GET /api/v1/sessions` | Required `projectId`, optional `limit`, `offset` |
-| `POST /api/v1/sessions` | `{ "projectId": "UUID", "runtimeId": "stub" }` |
+| `POST /api/v1/sessions` | `{ "projectId": "UUID", "runtimeId": "stub" }`; `codex` requires availability |
 | `GET /api/v1/sessions/{id}` | One session |
 | `GET /api/v1/runs` | Optional `sessionId`, `limit`, `offset` |
 | `POST /api/v1/runs` | `{ "sessionId": "UUID", "prompt": "text", "scenario": "normal" }` |
@@ -102,17 +141,23 @@ The base URL is `http://127.0.0.1:7820`. Identifiers are UUID strings. Creation 
 | `POST /api/v1/approvals/{id}/decision` | `{ "approved": true }` or `{ "approved": false }` |
 | `GET /api/v1/runs/{id}/events` | `after` sequence and `limit`; event page |
 | `GET /api/v1/runs/{id}/events/stream` | SSE, with `after` and optional `Last-Event-ID` |
+| `GET /api/v1/runs/{id}/artifacts` | Metadata array with stored-content size, SHA-256 and provenance |
+| `GET /api/v1/runs/{id}/artifacts/{artifactId}/content` | UTF-8 `text/plain`, `X-Content-Type-Options: nosniff` |
 | `POST /api/v1/demo/run` | Legacy non-persistent `{ "prompt": "text" }` demo |
 
 Project/session/run list pages default to `limit=100`, `offset=0`. Event pages default to `limit=100`, `after=0`. Limits range from `1` to `1000`; offsets/cursors must be nonnegative. Page sizes do not cap the total number of stored records.
 
-`ManagedRun` contains `run` (IDs, state, timestamps), `prompt`, `scenario` and nullable `previousRunId`. Approval status is `PENDING`, `APPROVED`, `DENIED` or `EXPIRED`, with creation/resolution timestamps. Repeating the same approval decision is idempotent; changing it or deciding an expired request conflicts. `runtimeId` defaults to `stub`; `scenario` defaults to `normal`.
+Project `workspace` is a plain absolute path string, not a `file:` URI. `ManagedRun` contains `run` (IDs, state, timestamps), `prompt`, `scenario`, nullable `previousRunId` and nullable `cancellationRequestedAt`. Approval status is `PENDING`, `APPROVED`, `DENIED` or `EXPIRED`, with creation/resolution timestamps. Repeating the same approval decision is idempotent; changing it or deciding an expired request conflicts. `runtimeId` defaults to `stub`; `scenario` defaults to `normal`.
+
+Workspace grants contain `projectId`, the confirmed `workspace`, `authorized` and `updatedAt`. Artifact metadata contains `id`, `runId`, `name`, `mediaType`, `byteCount`, `sha256`, `truncated`, `provenance` and `createdAt`. An artifact ID identifies retained event content, not an arbitrary host file. Its hash describes the stored bytes, including any declared truncation.
 
 ### Fixture scenarios and approval
 
-`normal` runs the deterministic stub. `approval` records a control-plane gate, waits for a decision and then continues or rejects the run. `wait` stays active until canceled. These scenarios do not execute user-requested work or grant tool permissions. The control-plane approval fixture does not imply an external provider approval integration.
+For `stub`, `normal` runs a deterministic fixture, `approval` records a demonstration gate and `wait` stays active until canceled. These scenarios do not execute user-requested work or grant tool permissions. The stub does not advertise provider `APPROVALS`. For `codex`, only `normal` is valid and its prompt reaches the configured runtime after authorization.
 
 Only one attempt per session executes at a time. An approval-waiting or `wait` fixture can hold that session's following runs in the queue; resolve/cancel it or use another session for independent work.
+
+A supported Codex file request enters the same durable approval API after the adapter validates its complete in-workspace change list. Approving it authorizes that request only. Denying a provider operation returns a refusal to Codex; the provider may continue the turn or fail it. Unsupported command escalation requests are declined without exposing a broader approvable grant.
 
 Example run submission for a POSIX shell:
 
@@ -123,6 +168,12 @@ curl -H 'Content-Type: application/json' \
 ```
 
 PowerShell can use `Invoke-RestMethod` with the same URI, `-Method Post`, `-ContentType application/json` and JSON `-Body`. Browser-origin mutations are rejected; a browser UI is not yet a supported client.
+
+### Cancellation and result evidence
+
+Cancellation of an executing Codex attempt first records a request. The response can remain nonterminal with `cancellationRequestedAt` set. Poll or watch for the final outcome after the adapter interrupts and cleans up its owned process. Unconfirmed cleanup pauses the attempt and retains its workspace guard. A completed terminal result cannot be reopened. Revoking a workspace grant requests the same active cancellation and prevents new execution; it does not bypass an unresolved guard.
+
+`RUNTIME_STARTED` records provider version, process/thread identity and selected model. `TOOL_UPDATED` records typed item status and bounded output. `ARTIFACT` retains text such as provider-reported diffs/output, with provenance and a truncation marker. These are runtime observations; they do not independently verify a coding result. The real smoke's separate verifier provides acceptance evidence for its disposable task only.
 
 ### Event pagination and reconnect
 
@@ -139,9 +190,18 @@ When both `after` and `Last-Event-ID` are supplied, the larger nonnegative curso
 
 ### Restart behavior
 
-Queued runs can be scheduled after restart. Previously `RUNNING`, `WAITING_APPROVAL` or `RECOVERING` runs become `PAUSED`, with recovery events; their pending approvals expire. Completed run states and historical event IDs remain intact. No interrupted execution is automatically replayed.
+Queued runs can be scheduled after restart if no retained workspace guard blocks their project. Previously `RUNNING`, `WAITING_APPROVAL` or `RECOVERING` runs become `PAUSED`, with recovery events; their pending approvals expire. Completed run states and historical event IDs remain intact. No interrupted execution is automatically replayed.
 
-Use `runs retry ID` to create a new linked attempt. It does not resume the provider's internal execution state. The original record remains available and a paused original can be canceled independently.
+Orderly shutdown stops accepting provider events while the controller closes. It conservatively pauses any active external attempt and retains its workspace guard, including when process cleanup finishes. Crash recovery and unconfirmed cleanup use the same retained-guard boundary. After any interrupted external attempt, its project is excluded from dispatch and new execution/retry is refused until explicit reconciliation. The guard also prevents canceling its paused owner merely to clear uncertainty. Inspect `projects guard PROJECT_ID` and verify that the original provider and all child tools have stopped. Then run:
+
+```bash
+java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar projects reconcile PROJECT_ID \
+  --run PAUSED_RUN_ID --confirm-stopped
+```
+
+The flag is a positive operator assertion; do not issue it merely because a run says paused. The server requires the matching paused attempt and no active worker, and refuses a known live original provider PID. It does not kill unknown processes or prove that every detached child is gone. Revocation or an overlapping new project cannot bypass a retained paused guard.
+
+After reconciliation, use `runs retry ID` for a linked new attempt or cancel the original paused record. Retry creates a fresh provider process/thread; it does not resume internal provider state. Restart recovery does not discover or adopt orphaned child processes after an external hard kill.
 
 ### Errors and bounds
 
@@ -150,12 +210,13 @@ Prompts are limited to 16,384 UTF-16 code units; the default body buffer is 64 K
 | Status | Typical cause |
 | --- | --- |
 | `400` | Invalid JSON, fields, scenario, UUID, cursor or page size |
-| `403` | An unsafe request includes an `Origin` header |
+| `403` | Browser-origin mutation, missing/revoked/mismatched workspace grant, or unresolved interrupted execution |
 | `404` | Resource or route does not exist |
-| `409` | Action conflicts with state, such as changing a resolved approval decision |
+| `409` | Conflicting approval/state/guard operation, overlapping grant, or a known provider still running during reconciliation |
 | `413` | Request body exceeds the configured buffer limit |
 | `415` | A JSON endpoint receives the wrong media type |
 | `500` | Storage operation cannot complete; response omits database internals |
+| `503` | Selected runtime is disabled, unavailable or lacks usable local login |
 
 Handled application errors use `code` and `message`. Framework routing errors may have a different envelope. Error responses do not include stack traces or request bodies.
 
@@ -164,12 +225,24 @@ Handled application errors use `code` and `message`. Framework routing errors ma
 After building, run:
 
 ```bash
+python3 scripts/smoke.py
 python3 scripts/m1-smoke.py
+python3 scripts/m2-smoke.py
 ```
 
-The script uses temporary workspace/database directories, an ephemeral loopback port and packaged JARs. It covers persistent creation and CLI reads, SSE cursor replay, approval, cancellation, force-kill/restart recovery, event preservation, approval expiry and explicit retry. Processes and temporary data are cleaned up; logs and a result summary are written under ignored `target/m1-smoke/`.
+Python 3 is required; the M2 script also requires Git. These use temporary workspace/database directories, ephemeral loopback ports and packaged JARs. M1 covers persistent CLI reads, SSE reconnect, approval, cancellation and true kill/restart recovery. M2 launches a deterministic Python protocol peer and covers runtime availability, authorization refusal/grant/revocation, correlated file approval, command denial, API/CLI artifact retention, process cancellation, unexpected exit and hard-kill/restart with an unreleased guard. It confirms its controlled peer stopped before explicitly reconciling that guard and permitting a new attempt. The peer's file change is simulated. Evidence goes under ignored `target/m1-smoke/` and `target/m2-smoke/`.
 
-CI runs the configured tests and smoke scripts. A committed workflow is not a passing run; observed results belong in [M1 verification](verification/m1.md). Historical M0 evidence remains in [M0 verification](verification/m0.md). See [handoff](handoff.md) for the next implementation slice.
+The real-provider gate is an explicit separate command using an installed, authenticated Codex:
+
+```bash
+python3 scripts/m2-codex-smoke.py \
+  --codex /absolute/path/to/codex \
+  --run-real-provider
+```
+
+It creates a disposable Git repository containing a defective `merge_intervals` function and a separate verifier outside that workspace. The baseline must fail, actual Codex must change only the designated source, and the unchanged verifier must then pass. Further runs verify cancellation and injected death of actual owned Codex processes. It records the executable version, packaged JAR hashes, prompt, run/events/artifacts, real diff, independent before/after output and overall result under ignored `target/m2-codex-smoke/`. It uses the existing supported login and never reads or copies authentication files. It does not blanket-approve real provider requests; an encountered pending approval is saved for inspection and leaves the gate unpassed.
+
+A real startup/authentication/policy blocker must be reported separately from fixture success. Do not change managed provider permissions, replace its home or copy credentials to manufacture a pass. Ordinary CI has no real-provider requirement or login. A committed workflow is not a passing run, and passing protocol fixtures is not real Codex evidence. Record observed commands/platforms/results in [M2 verification](verification/m2.md); historical [M0](verification/m0.md) and [M1](verification/m1.md) evidence remains unchanged. See [handoff](handoff.md) for remaining acceptance work.
 
 ## Troubleshooting
 
@@ -179,7 +252,14 @@ CI runs the configured tests and smoke scripts. A committed workflow is not a pa
 | Dependency download fails | Check Maven Central connectivity and local proxy/mirror settings |
 | Port already in use | Stop the other process or select another loopback port |
 | Database already owned | Stop the owning server or use a different database; do not delete active lock/SQLite files |
-| Run is paused after restart | Inspect its history and explicitly retry or cancel |
+| Run is paused after shutdown/restart | Inspect its history; reconcile any workspace guard before retrying or canceling |
+| Paused Codex workspace remains blocked | Inspect its guard, verify provider/child-tool termination, then explicitly reconcile before retry/cancel |
 | Stream stays open for paused run | Expected: paused is nonterminal; decide whether to retry/cancel or stop watching |
-| Successful fixture made no code changes | Expected: M1 still has no model or workspace tools |
+| Successful stub made no code changes | Expected: the stub does not use a model or workspace tools |
+| Codex not listed by `runtimes` | Use `runtimes status`; enable/configure the runtime and inspect its reason |
+| Codex preflight passes but run fails | Inspect retained events; app-server policy/startup/model access can still fail |
+| `WORKSPACE_NOT_AUTHORIZED` | Confirm the exact registered existing workspace with `projects authorize` |
+| Command approval is declined | Expected for this scoped adapter; it cannot authorize sandbox escalation |
+| Cancel request still says `RUNNING` | Observe `cancellationRequestedAt` and wait for process cleanup/terminal events |
+| Managed Codex home cannot initialize | Record the real gate as blocked and use a supported writable environment without changing managed restrictions |
 | Local `demo` missing from run history | Expected: it remains an ephemeral contract demonstration |

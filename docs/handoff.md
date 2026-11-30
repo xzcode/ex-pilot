@@ -1,62 +1,96 @@
-# M1 completion and M2 handoff
+# M2 implementation and live-acceptance handoff
 
-Date: 2026-11-30. M1 is complete at `0.2.0-SNAPSHOT`; the next implementation milestone is M2.
+Date: 2026-11-30. Current candidate: `0.3.0-SNAPSHOT`. M1 is complete; **M2's real-provider
+acceptance remains pending**. Do not advance its status solely from fixture or CI results.
 
 ## Implemented baseline
 
-- Java 21, Maven Wrapper 3.9.11 and centrally managed dependency/plugin versions.
-- Seven working modules: domain, runtime SPI, stub, control, SQLite storage, server and CLI.
-- Persistent projects, sessions, managed runs, approval records and ordered per-run events.
-- SQLite migrations, transactional state/event changes, WAL and single-process database ownership.
-- Background dispatch with configurable concurrency, default `4`, and one active attempt per session. Additional runs in that session remain queued rather than being rejected at creation.
-- JSON event pages, SSE delivery and reconnect from a retained event sequence.
-- Approval decisions, cancellation, stable terminal results and explicit linked retries.
-- Crash recovery that pauses interrupted runs, expires pending approvals and preserves committed history. Queued work may start after restart.
-- HTTP APIs and CLI commands for persistent resources. The CLI uses the JDK HTTP client and never opens SQLite directly.
-- Existing standalone in-memory demo, UTF-8 CLI output, loopback access restrictions, request bounds, Apache-2.0 licensing and English/Chinese documentation.
+Eight Java 21 modules cover domain, runtime SPI, offline stub, optional Codex adapter,
+control, SQLite storage, HTTP server and CLI. M1's durable projects/sessions/runs, transactional
+events, SSE replay, approvals, linked retries and loopback access boundary remain available.
 
-The only runtime remains the deterministic `stub`. The `normal`, `approval` and `wait` scenarios exercise control-plane behavior; they do not call a model, execute commands or modify project files. The approval scenario is a control-plane fixture and does not advertise provider `APPROVALS` support.
+The Codex adapter is disabled by default. When enabled, it probes the operator's installed
+executable and supported login status, launches an app-server per attempt with direct argv,
+and creates an ephemeral thread. Installation/login availability does not prove model or quota
+access. The adapter preserves existing authentication and mandatory policies.
 
-The server defaults to `127.0.0.1:7820`, with a database at `~/.execvori/execvori.db`. Prompts and workspace paths are stored in plaintext. See [development.md](development.md) for commands/configuration and [runtime-contract.md](runtime-contract.md) for lifecycle boundaries.
+A project path is metadata until its canonical directory is explicitly authorized. External runs
+have one workspace owner across all sessions, persisted atomically with the running state.
+A bounded protocol reader maps text, tool progress/output and provider diff artifacts into
+committed events. Artifact retrieval is scoped by run and event ID, with UTF-8 byte counts,
+SHA-256, truncation and provenance metadata.
 
-## Verification
+The supported approval subset is a fully described file change within the authorized directory.
+Missing, excessive or out-of-scope proposals are declined. Command escalation, network and
+unsupported requests are declined. Inherited optional MCP, apps, plugins, skills, hooks, web and
+delegation capabilities are constrained and checked before a turn. See
+[runtime-contract.md](runtime-contract.md) and [ADR 0006](adr/0006-optional-codex-app-server.md)
+for the exact protocol and limitations.
 
-The Maven tests and both packaged smoke scripts passed locally. The baseline smoke checks CLI output/encoding, real HTTP responses, demo events and rejected invalid/browser-origin requests. The M1 smoke verifies persisted resources and CLI reads, SSE replay/reconnect, approval, cancellation, an actual forced JVM termination followed by restart against the same database, retained event IDs, recovery/approval expiry and linked retries.
+## Cancellation and recovery
 
-Exact commands, current test counts, evidence and any hosted-runner results belong in [verification/m1.md](verification/m1.md). Do not infer a hosted CI result from a checked-in workflow. Historical M0 verification, including its packaging and encoding work, remains unchanged in [verification/m0.md](verification/m0.md).
+Active external cancellation first persists `cancellationRequestedAt` and an event. The attempt
+remains active until observed owned processes stop. Only then may the adapter publish a final
+result. Cleanup uncertainty raises `RuntimeCleanupException`, pauses the attempt and retains
+its workspace guard. Orderly shutdown also conservatively pauses active external work and
+retains its guard. Restart pauses interrupted execution and retains that guard; queued
+writers cannot bypass it through a second session or an overlapping project authorization.
 
-## Start M2 here
+`projects guard PROJECT_ID` exposes the outstanding guard. Reconciliation requires a matching
+paused attempt, no active worker and explicit confirmation that the provider **and child tool
+processes** have stopped. A known still-live provider PID is rejected; process birth time avoids
+confusing later PID reuse with the original process. The system does not kill an arbitrary PID
+or automatically claim that all orphaned tools have stopped.
 
-Build the first real Codex integration as a local vertical slice:
+```bash
+java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar projects guard PROJECT_ID
+# Run only after checking that the prior provider and its tools have stopped:
+java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar projects reconcile PROJECT_ID --run RUN_ID --confirm-stopped
+```
 
-1. Inspect the installed/supported Codex interface and its current official protocol documentation. Select and pin a supported integration path; record version negotiation, authentication requirements and capability differences.
-2. Implement a separate Codex runtime adapter behind the existing SPI. Map session lifecycle, text/tool events, failures, cancellation and terminal output without replacing provider errors with success. Expose only capabilities demonstrated by the adapter.
-3. Introduce the local execution boundary required by that integration: authorized workspace, owned process lifecycle, bounded output/resources and explicit cleanup. A registered project path alone is not an execution grant.
-4. Route real adapter events through the durable store before publishing them. Decide how provider event identities and replay checkpoints relate to Execvori run IDs and canonical sequences; do not blindly reuse the stub-specific event translation.
-5. Map any supported provider approvals into actual scoped decisions. The M1 demonstration gate is useful regression coverage but is not a substitute for provider tool authorization.
-6. Verify a real coding task in an authorized disposable repository, showing the actual diff and build/test output. Exercise cancellation and provider/process failure, and ensure recovery reports uncertainty instead of replaying external effects automatically.
+Reconciliation clears the guard while preserving the paused history. A subsequent retry is a
+new linked attempt. Revoking a workspace grant requests cancellation of its active execution;
+it does not silently clear an uncertain guard.
 
-M2 acceptance requires evidence of real provider execution and local integration. Fixtures can keep tests deterministic but cannot satisfy that gate by themselves. Graphical clients remain M3, and the independently implemented native model/tool harness remains M4.
+## Verification and current blocker
 
-## Boundaries to preserve
-
-- Domain, runtime SPI and control remain free of Spring/vendor/JDBC dependencies. SQLite and JSON persistence belong to the storage adapter; HTTP serialization belongs to the server.
-- Canonical state changes and their events commit atomically. A published cursor must refer to retained events. An event page's `lastSequence` is the log tail, not necessarily the last row returned by that page.
-- The Java SPI rejects concurrent execution on one runtime session; the control service queues additional work for the same persisted session. Keep these two layers distinct.
-- `PAUSED` is not terminal. An SSE stream for a paused run may remain open; completed runs close their stream after all retained events are delivered.
-- M1 recovery does not resume provider execution. `POST /api/v1/runs/{id}/retry` creates a new attempt and `previousRunId` link while retaining the original record.
-- Preserve local access controls until authentication and authorization are implemented. A worktree is not an OS sandbox, and the current database is not encrypted secret storage.
-- Provider-originated data requires provenance, schema and lifecycle validation. The current producer is a controlled fixture; do not assume an external process behaves identically.
-- No UI/theme/localization implementation is claimed. Preserve the English-default/Chinese-optional documentation and planned EX series client preferences.
-
-## Commands
+The reproducible gates are:
 
 ```bash
 ./mvnw -B -ntp clean verify
 python3 scripts/smoke.py
 python3 scripts/m1-smoke.py
-java -jar execvori-cli/target/execvori-cli-0.2.0-SNAPSHOT.jar doctor
-java -jar execvori-server/target/execvori-server-0.2.0-SNAPSHOT.jar
+python3 scripts/m2-smoke.py
 ```
 
-Use `mvnw.cmd` on Windows and an available Python 3 launcher. Run from the repository root with a full JDK 21 installation. The smoke scripts use isolated temporary databases rather than the default user database.
+Use `mvnw.cmd` and an available Python 3 launcher on Windows. Scripts use disposable
+databases, repositories and local ports. M2 smoke launches a protocol fixture and reports
+`realProviderCalled: false`; it does not call a model. GitHub Actions runs these gates on
+Ubuntu, Windows and macOS. Actual outcomes are in [verification/m2.md](verification/m2.md).
+
+The inspected real executable is `codex-cli 0.172.0-alpha.2`, with a successful supported
+`codex login status` probe. The managed Codex home is mounted read-only and lacks the
+writable installation identifier required by app-server startup. Supported separate state/log
+paths do not remove that requirement. Authentication files were not copied or modified, and
+mandatory policies were not relaxed. No real coding result is claimed.
+
+## Next action: finish the real gate
+
+On a host with a supported Codex installation, its own existing authorized login and a normal
+writable Codex home, build the repository and run:
+
+```bash
+python3 scripts/m2-codex-smoke.py --codex /absolute/path/to/codex --run-real-provider
+```
+
+This command explicitly permits real provider use and may consume the operator's quota.
+It creates a disposable Git repository containing a broken interval utility, verifies that the seed
+fails an independent verifier outside the workspace, asks Codex to repair it, and checks the
+actual permitted diff plus independent test output. It then exercises cancellation and an
+injected owned-process failure. It never substitutes a fixture or issues blanket approvals.
+Evidence goes under ignored `target/m2-codex-smoke/`; review it before sharing.
+
+If the live gate exposes a protocol/version or host-policy incompatibility, fix the adapter within
+that boundary and retain the failing evidence. Complete M2 only after all three live scenarios
+pass. Desktop/Web UI and other external adapters remain M3; a native model/tool harness
+remains M4. No GUI, remote worker or commercial service is delivered by this candidate.

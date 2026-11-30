@@ -3,15 +3,20 @@ package io.execvori.server;
 import io.execvori.control.DemoService;
 import io.execvori.control.ExecutionService;
 import io.execvori.control.store.ExecutionStore;
+import io.execvori.runtime.codex.CodexRuntime;
+import io.execvori.runtime.stub.StubRuntime;
 import io.execvori.storage.SqliteExecutionStore;
 import java.nio.file.Path;
+import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 
-/** Local durable control API. The only runtime is the deterministic stub. */
+/** Local durable control API with an optional, explicitly enabled Codex adapter. */
 @SpringBootApplication
+@EnableConfigurationProperties(CodexProperties.class)
 public class ExecvoriServer {
     public static void main(String[] args) {
         SpringApplication.run(ExecvoriServer.class, args);
@@ -30,10 +35,11 @@ public class ExecvoriServer {
     // Spring destroys dependent beans first: executions stop before the store is closed.
     @Bean(destroyMethod = "close")
     ExecutionService executionService(ExecutionStore store,
-            @Value("${execvori.execution.max-concurrency:4}") int maxConcurrency) {
+            @Value("${execvori.execution.max-concurrency:4}") int maxConcurrency, CodexProperties codex) {
         if (maxConcurrency < 1 || maxConcurrency > 256) {
             throw new IllegalArgumentException("execvori.execution.max-concurrency must be between 1 and 256");
         }
-        return new ExecutionService(store, maxConcurrency);
+        return new ExecutionService(store, maxConcurrency,
+                List.of(new StubRuntime(), new CodexRuntime(codex.options())));
     }
 }

@@ -5,9 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.execvori.control.store.ExecutionStore;
+import io.execvori.domain.ManagedRun;
+import io.execvori.domain.Run;
+import io.execvori.domain.RunState;
+import io.execvori.runtime.spi.EventPayload;
+import io.execvori.runtime.spi.EventType;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -39,18 +46,23 @@ class ControlApiTest {
     @Autowired
     WebTestClient client;
 
+    @Autowired
+    ExecutionStore store;
+
     @Test
     void healthAndCapabilitiesDescribeOnlyImplementedFeatures() {
         client.get().uri("/actuator/health").exchange().expectStatus().isOk()
                 .expectBody().jsonPath("$.status").isEqualTo("UP");
         client.get().uri("/api/v1/system").exchange().expectStatus().isOk()
                 .expectBody().jsonPath("$.name").isEqualTo("Execvori EX")
-                .jsonPath("$.milestone").isEqualTo("M1")
+                .jsonPath("$.milestone").isEqualTo("M2")
                 .jsonPath("$.storageMode").isEqualTo("SQLITE")
                 .jsonPath("$.externalRuntimesAvailable").isEqualTo(false);
         client.get().uri("/api/v1/runtimes").exchange().expectStatus().isOk()
                 .expectBody().jsonPath("$.length()").isEqualTo(1)
                 .jsonPath("$[0].id").isEqualTo("stub");
+        client.get().uri("/api/v1/runtimes/status").exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$[?(@.id == 'codex')].available").isEqualTo(List.of(false));
     }
 
     @Test
@@ -139,7 +151,7 @@ class ControlApiTest {
     }
 
     @Test
-    void durableApprovalAndCancellationRespectCurrentState() throws Exception {
+    void durableApprovalArtifactsAndCancellationRespectCurrentState() throws Exception {
         String session = createSession();
         String approvalRun = post("/api/v1/runs", Map.of("sessionId", session,
                 "prompt", "Approval fixture", "scenario", "approval")).path("run").path("id").asText();
@@ -159,6 +171,24 @@ class ControlApiTest {
         String waiting = post("/api/v1/runs", Map.of("sessionId", session,
                 "prompt", "Cancellation fixture", "scenario", "wait")).path("run").path("id").asText();
         awaitState(waiting, "RUNNING");
+        awaitEvent(waiting, "TEXT_DELTA");
+        UUID artifact = UUID.randomUUID();
+        String artifactContent = "HTTP artifact fixture — 中文\n<script>treated as text</script>\n";
+        store.append(UUID.fromString(waiting), artifact, "api-test", EventType.ARTIFACT,
+                new EventPayload.Artifact("test-output.txt", "text/plain", artifactContent, false, "API_TEST_FIXTURE"),
+                RunState.RUNNING, RunState.RUNNING, Instant.now());
+        client.get().uri("/api/v1/runs/" + waiting + "/artifacts").exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$[0].id").isEqualTo(artifact.toString())
+                .jsonPath("$[0].provenance").isEqualTo("API_TEST_FIXTURE");
+        client.get().uri("/api/v1/runs/" + waiting + "/artifacts/" + artifact + "/content")
+                .accept(MediaType.TEXT_PLAIN).exchange().expectStatus().isOk()
+                .expectHeader().contentType("text/plain;charset=UTF-8")
+                .expectHeader().valueEquals("X-Content-Type-Options", "nosniff")
+                .expectBody(String.class).isEqualTo(artifactContent);
+        client.get().uri("/api/v1/runs/" + approvalRun + "/artifacts/" + artifact + "/content")
+                .accept(MediaType.TEXT_PLAIN).exchange().expectStatus().isNotFound()
+                .expectHeader().contentType(MediaType.APPLICATION_JSON)
+                .expectBody().jsonPath("$.code").isEqualTo("NOT_FOUND");
         JsonNode queued = post("/api/v1/runs", Map.of("sessionId", session, "prompt", "Queued same-session fixture"));
         String queuedId = queued.path("run").path("id").asText();
         client.get().uri("/api/v1/runs/" + queuedId).exchange().expectStatus().isOk()
@@ -166,6 +196,73 @@ class ControlApiTest {
         post("/api/v1/runs/" + waiting + "/cancel", Map.of());
         awaitState(waiting, "CANCELED");
         awaitState(queuedId, "SUCCEEDED");
+    }
+
+    @Test
+    void workspaceAuthorizationRequiresExplicitMatchingPathAndCanBeRevoked() throws Exception {
+        Path workspace = Files.createDirectory(directory.resolve("authorization-" + UUID.randomUUID())).toRealPath();
+        JsonNode project = post("/api/v1/projects", Map.of("name", "Authorization fixture", "workspace", workspace.toString()));
+        String projectId = project.path("id").asText();
+        String authorization = "/api/v1/projects/" + projectId + "/execution-authorization";
+        client.get().uri(authorization).exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.authorized").isEqualTo(false);
+        client.post().uri(authorization).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("workspace", directory.toRealPath().toString(), "authorized", true))
+                .exchange().expectStatus().is4xxClientError();
+        client.get().uri(authorization).exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.authorized").isEqualTo(false);
+        client.post().uri(authorization).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("workspace", workspace.toString(), "authorized", "true"))
+                .exchange().expectStatus().isBadRequest();
+        assertTrue(post(authorization, Map.of("workspace", workspace.toString(), "authorized", true))
+                .path("authorized").asBoolean());
+        client.post().uri("/api/v1/sessions").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("projectId", projectId, "runtimeId", "codex"))
+                .exchange().expectStatus().isEqualTo(503)
+                .expectBody().jsonPath("$.code").isEqualTo("RUNTIME_UNAVAILABLE");
+        assertEquals(false, post(authorization + "/revoke", Map.of()).path("authorized").asBoolean());
+        client.get().uri(authorization).exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.authorized").isEqualTo(false);
+    }
+
+    @Test
+    void retainedWorkspaceGuardRequiresPausedRunAndExplicitStopConfirmation() throws Exception {
+        Path workspace = Files.createDirectory(directory.resolve("guard-" + UUID.randomUUID())).toRealPath();
+        String project = post("/api/v1/projects", Map.of("name", "Retained guard fixture", "workspace", workspace.toString()))
+                .path("id").asText();
+        String guardPath = "/api/v1/projects/" + project + "/execution-guard";
+        client.get().uri(guardPath).exchange().expectStatus().isOk().expectBody(String.class).isEqualTo("null");
+        String session = post("/api/v1/sessions", Map.of("projectId", project)).path("id").asText();
+        post("/api/v1/projects/" + project + "/execution-authorization",
+                Map.of("workspace", workspace.toString(), "authorized", true));
+        UUID runId = UUID.randomUUID();
+        // Seed a committed provider claim without dispatching any real process.
+        synchronized (store) {
+            store.createRun(new ManagedRun(Run.queued(runId, UUID.fromString(session), Instant.now()),
+                    "Recovered execution fixture", "normal", null));
+            store.claimRun(runId, workspace.toString(), Instant.now());
+        }
+        client.get().uri(guardPath).exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.runId").isEqualTo(runId.toString())
+                .jsonPath("$.workspace").isEqualTo(workspace.toString());
+        client.post().uri(guardPath + "/reconcile").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("runId", runId.toString(), "confirmedStopped", true))
+                .exchange().expectStatus().isEqualTo(409)
+                .expectBody().jsonPath("$.code").isEqualTo("CONFLICT");
+        store.pauseRun(runId, "Provider cleanup requires operator verification.", Instant.now());
+        for (Map<String, ?> invalid : List.<Map<String, ?>>of(Map.of("runId", runId.toString()),
+                Map.of("runId", runId.toString(), "confirmedStopped", false),
+                Map.of("runId", runId.toString(), "confirmedStopped", "true"),
+                Map.of("runId", "invalid", "confirmedStopped", true))) {
+            client.post().uri(guardPath + "/reconcile").contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(invalid).exchange().expectStatus().isBadRequest();
+        }
+        client.get().uri(guardPath).exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.runId").isEqualTo(runId.toString());
+        JsonNode receipt = post(guardPath + "/reconcile", Map.of("runId", runId.toString(), "confirmedStopped", true));
+        assertEquals(runId.toString(), receipt.path("runId").asText());
+        assertEquals(project, receipt.path("projectId").asText());
+        client.get().uri(guardPath).exchange().expectStatus().isOk().expectBody(String.class).isEqualTo("null");
     }
 
     private String createSession() throws Exception {
@@ -197,5 +294,21 @@ class ControlApiTest {
             Thread.sleep(25);
         }
         assertEquals(expected, actual, "Run did not reach the expected state");
+    }
+
+    private void awaitEvent(String run, String expected) throws Exception {
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (System.nanoTime() < deadline) {
+            JsonNode page = client.get().uri("/api/v1/runs/" + run + "/events").exchange().expectStatus().isOk()
+                    .expectBody(JsonNode.class).returnResult().getResponseBody();
+            assertNotNull(page);
+            for (JsonNode event : page.path("events")) {
+                if (expected.equals(event.path("type").asText())) {
+                    return;
+                }
+            }
+            Thread.sleep(25);
+        }
+        throw new AssertionError("Run did not emit " + expected);
     }
 }

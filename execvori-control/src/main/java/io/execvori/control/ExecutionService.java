@@ -11,6 +11,15 @@ import io.execvori.domain.Project;
 import io.execvori.domain.Run;
 import io.execvori.domain.RunState;
 import io.execvori.domain.Session;
+import io.execvori.domain.WorkspaceAuthorization;
+import io.execvori.domain.WorkspaceExecutionGuard;
+import io.execvori.domain.RunArtifact;
+import io.execvori.runtime.spi.AgentRuntime;
+import io.execvori.runtime.spi.RuntimeAvailability;
+import io.execvori.runtime.spi.RuntimeApproval;
+import io.execvori.runtime.spi.RuntimeCapability;
+import io.execvori.runtime.spi.RuntimeCleanupException;
+import io.execvori.runtime.spi.CancellationToken;
 import io.execvori.runtime.spi.CancellationSource;
 import io.execvori.runtime.spi.EventPayload;
 import io.execvori.runtime.spi.EventType;
@@ -21,6 +30,15 @@ import io.execvori.runtime.spi.RuntimeSession;
 import io.execvori.runtime.spi.SessionRequest;
 import io.execvori.runtime.stub.StubRuntime;
 import java.nio.file.Path;
+import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
+import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.Collections;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -39,12 +57,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** Local durable control plane. All execution scenarios are explicit demonstration fixtures. */
+/** Durable local control plane; workspace execution requires an explicit canonical-path grant. */
 public final class ExecutionService implements AutoCloseable {
     private static final System.Logger LOG = System.getLogger(ExecutionService.class.getName());
     private static final Set<String> SCENARIOS = Set.of("normal", "approval", "wait");
     private static final int MAX_PROMPT_CHARS = 16_384;
     private final ExecutionStore store;
+    private final Map<String, AgentRuntime> registry;
+    private final ConcurrentMap<UUID, UUID> activeWorkspaceProjects = new ConcurrentHashMap<>();
+    private final ConcurrentMap<UUID, Path> activeWorkspacePaths = new ConcurrentHashMap<>();
     private final ScheduledExecutorService dispatcher;
     private final ThreadPoolExecutor workers;
     private final Semaphore slots;
@@ -55,7 +76,18 @@ public final class ExecutionService implements AutoCloseable {
     private final AtomicBoolean dispatchFailureReported = new AtomicBoolean();
 
     public ExecutionService(ExecutionStore store, int maxConcurrency) {
+        this(store, maxConcurrency, List.of(new StubRuntime()));
+    }
+
+    public ExecutionService(ExecutionStore store, int maxConcurrency, List<AgentRuntime> runtimes) {
         this.store = Objects.requireNonNull(store, "store");
+        Map<String, AgentRuntime> configured = new LinkedHashMap<>();
+        for (AgentRuntime runtime : List.copyOf(runtimes)) {
+            if (configured.putIfAbsent(runtime.descriptor().id(), runtime) != null) {
+                throw new IllegalArgumentException("Duplicate runtime id");
+            }
+        }
+        registry = Collections.unmodifiableMap(configured);
         if (maxConcurrency < 1 || maxConcurrency > 256) {
             throw new IllegalArgumentException("maxConcurrency must be between 1 and 256");
         }
@@ -69,7 +101,102 @@ public final class ExecutionService implements AutoCloseable {
     }
 
     public List<RuntimeDescriptor> runtimes() {
-        return List.of(StubRuntime.DESCRIPTOR);
+        return registry.values().stream().filter(runtime -> runtime.availability().available())
+                .map(AgentRuntime::descriptor).toList();
+    }
+
+    public List<RuntimeAvailability> runtimeStatuses() {
+        return registry.values().stream().map(AgentRuntime::availability).toList();
+    }
+
+    public WorkspaceAuthorization workspaceAuthorization(UUID projectId) {
+        Project project = project(projectId);
+        return store.findWorkspaceAuthorization(projectId).orElseGet(() ->
+                new WorkspaceAuthorization(projectId, project.workspace().toString(), false, null));
+    }
+
+    public WorkspaceExecutionGuard executionGuard(UUID projectId) {
+        project(projectId);
+        return store.findWorkspaceGuard(projectId).orElse(null);
+    }
+
+    public WorkspaceExecutionGuard reconcileWorkspace(UUID projectId, UUID runId, boolean confirmedStopped) {
+        project(projectId);
+        if (!confirmedStopped) throw new IllegalArgumentException("Confirm that the prior provider and its tools have stopped");
+        synchronized (dispatchGate) {
+            WorkspaceExecutionGuard guard = store.findWorkspaceGuard(projectId)
+                    .orElseThrow(() -> new StoreNotFoundException("Workspace guard not found"));
+            ManagedRun attempt = requiredRun(runId);
+            if (!guard.runId().equals(runId) || attempt.run().state() != RunState.PAUSED || active.containsKey(runId)) {
+                throw new StoreConflictException("Only the matching inactive paused execution can be reconciled");
+            }
+            store.runtimeStartEvent(runId).ifPresent(event -> {
+                long pid = ((EventPayload.RuntimeStarted) event.payload()).processId();
+                ProcessHandle.of(pid).filter(ProcessHandle::isAlive).ifPresent(process -> {
+                    var born = process.info().startInstant();
+                    // Refuse a still-live original process. A later PID reuse is a different owner.
+                    // OS process birth timestamps can be coarser than the attempt timestamp.
+                    // Only a birth after the recorded event proves that this PID was reused.
+                    if (born.isEmpty() || !born.get().isAfter(event.timestamp())) {
+                        throw new StoreConflictException("The original provider process is still alive");
+                    }
+                });
+            });
+            return store.reconcileWorkspaceGuard(projectId, runId);
+        }
+    }
+
+    public WorkspaceAuthorization authorizeWorkspace(UUID projectId, String confirmedWorkspace, boolean authorized) {
+        Project project = project(projectId);
+        synchronized (dispatchGate) {
+            String workspace = workspaceAuthorization(projectId).workspace();
+            if (authorized) {
+                Path canonical = canonicalWorkspace(project);
+                if (confirmedWorkspace == null) throw new IllegalArgumentException("workspace confirmation is required");
+                try {
+                    if (!Path.of(confirmedWorkspace).isAbsolute()
+                            || !Path.of(confirmedWorkspace).toRealPath().equals(canonical)) {
+                        throw new IllegalArgumentException("workspace confirmation must match this project's existing directory");
+                    }
+                } catch (IOException error) {
+                    throw new IllegalArgumentException("workspace confirmation must identify an existing directory");
+                }
+                workspace = canonical.toString();
+            }
+            WorkspaceAuthorization result = store.saveWorkspaceAuthorization(
+                    new WorkspaceAuthorization(projectId, workspace, authorized, Instant.now()));
+            if (!authorized) {
+                UUID activeRun = activeWorkspaceProjects.get(projectId);
+                if (activeRun != null && !requiredRun(activeRun).run().state().isTerminal()) {
+                    store.requestCancellation(activeRun, eventTime(requiredRun(activeRun), Instant.now()));
+                    CancellationSource token = active.get(activeRun);
+                    if (token != null) token.cancel();
+                }
+            }
+            return result;
+        }
+    }
+
+    public List<RunArtifact> artifacts(UUID runId) {
+        run(runId);
+        return store.artifactEvents(runId).stream().map(event -> {
+            EventPayload.Artifact artifact = (EventPayload.Artifact) event.payload();
+            byte[] bytes = artifact.content().getBytes(StandardCharsets.UTF_8);
+            try {
+                String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+                return new RunArtifact(event.eventId(), runId, artifact.name(), artifact.mediaType(), bytes.length,
+                        hash, artifact.truncated(), artifact.provenance(), event.timestamp());
+            } catch (NoSuchAlgorithmException impossible) {
+                throw new IllegalStateException("SHA-256 unavailable", impossible);
+            }
+        }).toList();
+    }
+
+    public String artifactContent(UUID runId, UUID artifactId) {
+        run(runId);
+        RuntimeEvent event = store.artifactEvent(runId, artifactId)
+                .orElseThrow(() -> new StoreNotFoundException("Artifact not found"));
+        return ((EventPayload.Artifact) event.payload()).content();
     }
 
     public Project createProject(String name, String workspace) {
@@ -95,9 +222,7 @@ public final class ExecutionService implements AutoCloseable {
         ensureOpen();
         project(projectId);
         String selected = runtimeId == null ? "stub" : runtimeId;
-        if (!"stub".equals(selected)) {
-            throw new IllegalArgumentException("Only the stub runtime is available in M1");
-        }
+        requireAvailable(requiredRuntime(selected));
         return store.createSession(new Session(UUID.randomUUID(), projectId, selected, Instant.now()));
     }
 
@@ -113,8 +238,10 @@ public final class ExecutionService implements AutoCloseable {
 
     public ManagedRun startRun(UUID sessionId, String prompt, String scenario) {
         ensureOpen();
-        session(sessionId);
-        return newAttempt(sessionId, prompt, scenario == null ? "normal" : scenario, null);
+        Session session = session(sessionId);
+        String selected = scenario == null ? "normal" : scenario;
+        validateExecution(session, selected);
+        return newAttempt(sessionId, prompt, selected, null);
     }
 
     public ManagedRun run(UUID id) {
@@ -132,12 +259,25 @@ public final class ExecutionService implements AutoCloseable {
 
     public ManagedRun cancel(UUID id) {
         ensureOpen();
-        ManagedRun canceled = store.cancelRun(id, Instant.now());
-        CancellationSource token = active.get(id);
-        if (token != null) {
-            token.cancel();
+        synchronized (dispatchGate) {
+            ManagedRun current = requiredRun(id);
+            AgentRuntime runtime = requiredRuntime(session(current.run().sessionId()).runtimeId());
+            if (requiresWorkspace(runtime) && current.run().state() == RunState.PAUSED
+                    && store.findWorkspaceGuard(session(current.run().sessionId()).projectId()).isPresent()) {
+                throw new StoreConflictException("Reconcile the interrupted workspace before canceling its paused attempt");
+            }
+            boolean executing = current.run().state() == RunState.RUNNING
+                    || current.run().state() == RunState.WAITING_APPROVAL
+                    || current.run().state() == RunState.RECOVERING;
+            if (requiresWorkspace(runtime) && executing) {
+                store.requestCancellation(id, eventTime(current, Instant.now()));
+            } else {
+                store.cancelRun(id, eventTime(current, Instant.now()));
+            }
+            CancellationSource token = active.get(id);
+            if (token != null) token.cancel();
+            return requiredRun(id);
         }
-        return canceled;
     }
 
     public ManagedRun retry(UUID id) {
@@ -145,6 +285,7 @@ public final class ExecutionService implements AutoCloseable {
         if (!previous.run().state().isTerminal() && previous.run().state() != RunState.PAUSED) {
             throw new StoreConflictException("Only a terminal or paused attempt can be retried");
         }
+        validateExecution(session(previous.run().sessionId()), previous.scenario());
         return newAttempt(previous.run().sessionId(), previous.prompt(), previous.scenario(), id);
     }
 
@@ -179,16 +320,47 @@ public final class ExecutionService implements AutoCloseable {
             return;
         }
         try {
-            for (ManagedRun candidate : store.queuedRuns(slots.availablePermits())) {
+            for (ManagedRun candidate : store.queuedRuns(slots.availablePermits(), Set.copyOf(activeWorkspaceProjects.keySet()))) {
+                UUID id = candidate.run().id();
+                UUID sessionId = candidate.run().sessionId();
+                Session metadata = store.findSession(sessionId).orElseThrow();
+                AgentRuntime runtime;
+                try {
+                    runtime = requiredRuntime(metadata.runtimeId());
+                    // Local installation/login probes can block; shutdown must remain able
+                    // to acquire dispatchGate and interrupt this dispatcher while they run.
+                    requireAvailable(runtime);
+                } catch (RuntimeException rejected) {
+                    if (!closing.get()) failAttempt(id, rejected);
+                    continue;
+                }
                 // Closing and claim/submission cannot cross: once shutdown starts, no queued
                 // attempt can be claimed after the shutdown recovery pass.
                 synchronized (dispatchGate) {
                     if (closing.get() || !slots.tryAcquire()) {
                         break;
                     }
-                    UUID id = candidate.run().id();
-                    UUID sessionId = candidate.run().sessionId();
+                    Path workspace = null;
+                    try {
+                        workspace = validateWorkspaceExecution(metadata, candidate.scenario(), runtime);
+                    } catch (RuntimeException rejected) {
+                        failAttempt(id, rejected);
+                        slots.release();
+                        continue;
+                    }
+                    if (workspace != null) {
+                        Path requested = workspace;
+                        if (activeWorkspacePaths.values().stream().anyMatch(owned ->
+                                requested.startsWith(owned) || owned.startsWith(requested))) {
+                            slots.release();
+                            continue;
+                        }
+                        activeWorkspaceProjects.put(metadata.projectId(), id);
+                        activeWorkspacePaths.put(id, workspace);
+                    }
                     if (activeSessions.putIfAbsent(sessionId, id) != null) {
+                        activeWorkspaceProjects.remove(metadata.projectId(), id);
+                        activeWorkspacePaths.remove(id);
                         slots.release();
                         continue;
                     }
@@ -196,10 +368,8 @@ public final class ExecutionService implements AutoCloseable {
                     boolean submitted = false;
                     active.put(id, cancellation);
                     try {
-                        store.append(id, UUID.randomUUID(), "control", EventType.STATE_CHANGED,
-                                new EventPayload.StateChanged(RunState.QUEUED, RunState.RUNNING),
-                                RunState.QUEUED, RunState.RUNNING, Instant.now());
-                        workers.execute(() -> executeAttempt(candidate, cancellation));
+                        store.claimRun(id, workspace == null ? null : workspace.toString(), Instant.now());
+                        workers.execute(() -> executeAttempt(candidate, metadata, runtime, cancellation));
                         submitted = true;
                     } catch (StoreConflictException ignored) {
                         // A queued task may be canceled between discovery and the atomic claim.
@@ -207,6 +377,8 @@ public final class ExecutionService implements AutoCloseable {
                         if (!submitted) {
                             active.remove(id, cancellation);
                             activeSessions.remove(sessionId, id);
+                            activeWorkspaceProjects.remove(metadata.projectId(), id);
+                            activeWorkspacePaths.remove(id);
                             slots.release();
                         }
                     }
@@ -220,10 +392,13 @@ public final class ExecutionService implements AutoCloseable {
         }
     }
 
-    private void executeAttempt(ManagedRun attempt, CancellationSource cancellation) {
+    private void executeAttempt(ManagedRun attempt, Session metadata, AgentRuntime runtime, CancellationSource cancellation) {
         UUID id = attempt.run().id();
         try {
             if (stopped(cancellation) || requiredRun(id).run().state().isTerminal()) {
+                if (!closing.get() && !requiredRun(id).run().state().isTerminal()) {
+                    store.cancelRun(id, eventTime(requiredRun(id), Instant.now()));
+                }
                 return;
             }
             if ("approval".equals(attempt.scenario()) && !approvalGate(id, cancellation)) {
@@ -236,17 +411,27 @@ public final class ExecutionService implements AutoCloseable {
                 }
                 return;
             }
-            Session metadata = store.findSession(attempt.run().sessionId()).orElseThrow();
             Project project = store.findProject(metadata.projectId()).orElseThrow();
-            try (StubRuntime runtime = new StubRuntime();
-                 RuntimeSession runtimeSession = runtime.openSession(new SessionRequest(project))) {
-                runtimeSession.execute(new RunRequest(id, attempt.prompt()),
-                        event -> acceptRuntimeEvent(id, event), cancellation);
+            validateExecution(metadata, attempt.scenario());
+            try (RuntimeSession runtimeSession = runtime.openSession(new SessionRequest(project))) {
+                Run result = runtimeSession.execute(new RunRequest(id, attempt.prompt()),
+                        event -> acceptRuntimeEvent(id, runtime.descriptor().id(), event), cancellation,
+                        (request, token) -> providerApproval(id, request,
+                                () -> cancellation.isCancellationRequested() || token.isCancellationRequested()));
+                if (!closing.get() && !requiredRun(id).run().state().isTerminal()) {
+                    throw new IllegalStateException("Runtime returned without a committed terminal event: " + result.state());
+                }
             }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             if (!closing.get()) {
                 cancelAfterInterruption(id);
+            }
+        } catch (RuntimeCleanupException uncertain) {
+            LOG.log(System.Logger.Level.ERROR, "Runtime cleanup is unconfirmed for run " + id, uncertain);
+            if (!closing.get()) {
+                store.pauseRun(id, "Provider cleanup could not be confirmed. Reconcile this workspace before further execution.",
+                        eventTime(requiredRun(id), Instant.now()));
             }
         } catch (StoreConflictException race) {
             if (!closing.get()) {
@@ -262,6 +447,8 @@ public final class ExecutionService implements AutoCloseable {
         } finally {
             active.remove(id, cancellation);
             activeSessions.remove(attempt.run().sessionId(), id);
+            activeWorkspaceProjects.remove(metadata.projectId(), id);
+            activeWorkspacePaths.remove(id);
             slots.release();
         }
     }
@@ -291,18 +478,118 @@ public final class ExecutionService implements AutoCloseable {
         return false;
     }
 
-    private void acceptRuntimeEvent(UUID id, RuntimeEvent event) {
-        if (closing.get() || requiredRun(id).run().state().isTerminal()) {
-            return;
+    private void acceptRuntimeEvent(UUID id, String runtimeId, RuntimeEvent event) {
+        synchronized (dispatchGate) {
+            ManagedRun current = requiredRun(id);
+            if (closing.get() || current.run().state().isTerminal()) return;
+            if (!event.runId().equals(id) || !event.source().equals(runtimeId) || event.schemaVersion() != 1) {
+                throw new IllegalArgumentException("Runtime event identity is invalid");
+            }
+            if (event.payload() instanceof EventPayload.StateChanged change) {
+                if (change.previous() == RunState.QUEUED && change.current() == RunState.RUNNING) return;
+                throw new IllegalArgumentException("Runtime cannot bypass control-plane state transitions");
+            }
+            if (event.type() == EventType.APPROVAL_REQUESTED || event.type() == EventType.APPROVAL_RESOLVED
+                    || event.type() == EventType.CANCELLATION_REQUESTED) {
+                throw new IllegalArgumentException("Runtime must use the approval/cancellation control boundary");
+            }
+            RunState next = event.payload() instanceof EventPayload.RunFinished finished
+                    ? finished.state() : current.run().state();
+            store.append(id, event.eventId(), event.source(), event.type(), event.payload(),
+                    current.run().state(), next, eventTime(current, event.timestamp()));
         }
-        if (event.type() == EventType.STATE_CHANGED) {
-            // The durable queue claim already recorded QUEUED -> RUNNING before dispatch.
-            return;
+    }
+
+    private boolean providerApproval(UUID id, RuntimeApproval request, CancellationToken cancellation) {
+        if (stopped(cancellation)) return false;
+        String description = request.operation() + "\n" + request.description();
+        if (description.length() > 65_536) throw new IllegalArgumentException("Provider approval exceeds its display limit");
+        UUID approvalId = UUID.nameUUIDFromBytes((id + "\0" + request.providerRequestId()).getBytes(StandardCharsets.UTF_8));
+        Approval approval;
+        synchronized (dispatchGate) {
+            ManagedRun current = requiredRun(id);
+            if (stopped(cancellation) || current.cancellationRequestedAt() != null) return false;
+            approval = store.requestApproval(id, approvalId, description, eventTime(current, Instant.now()));
         }
-        RunState next = event.payload() instanceof EventPayload.RunFinished finished
-                ? finished.state() : RunState.RUNNING;
-        store.append(id, event.eventId(), event.source(), event.type(), event.payload(),
-                RunState.RUNNING, next, event.timestamp());
+        try {
+            while (!stopped(cancellation)) {
+                approval = store.findApproval(approvalId).orElseThrow();
+                if (approval.status() == ApprovalStatus.APPROVED || approval.status() == ApprovalStatus.DENIED) {
+                    // A declined operation need not terminate the whole provider turn. Return to
+                    // running while the provider receives the scoped refusal and decides how to finish.
+                    synchronized (dispatchGate) {
+                        ManagedRun current = requiredRun(id);
+                        if (stopped(cancellation) || current.cancellationRequestedAt() != null) return false;
+                        if (current.run().state() == RunState.WAITING_APPROVAL) {
+                            store.resumeAfterApproval(id, approvalId, eventTime(current, Instant.now()));
+                        }
+                        return approval.status() == ApprovalStatus.APPROVED;
+                    }
+                }
+                if (approval.status() == ApprovalStatus.EXPIRED) return false;
+                Thread.sleep(50);
+            }
+            return false;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    private AgentRuntime requiredRuntime(String id) {
+        AgentRuntime runtime = registry.get(id);
+        if (runtime == null) throw new IllegalArgumentException("Unknown runtime: " + id);
+        return runtime;
+    }
+
+    private static boolean requiresWorkspace(AgentRuntime runtime) {
+        return runtime.descriptor().capabilities().contains(RuntimeCapability.WORKSPACE_EXECUTION);
+    }
+
+    private static void requireAvailable(AgentRuntime runtime) {
+        RuntimeAvailability status = runtime.availability();
+        if (!status.available()) throw new RuntimeUnavailableException(status.message());
+    }
+
+    private Path validateExecution(Session session, String scenario) {
+        AgentRuntime runtime = requiredRuntime(session.runtimeId());
+        requireAvailable(runtime);
+        return validateWorkspaceExecution(session, scenario, runtime);
+    }
+
+    private Path validateWorkspaceExecution(Session session, String scenario, AgentRuntime runtime) {
+        if (!requiresWorkspace(runtime)) return null;
+        if (!"normal".equals(scenario)) throw new IllegalArgumentException("Fixture scenarios are only available for the stub");
+        Project project = store.findProject(session.projectId()).orElseThrow();
+        Path canonical = canonicalWorkspace(project);
+        WorkspaceAuthorization grant = store.findWorkspaceAuthorization(project.id())
+                .orElseThrow(() -> new WorkspaceAuthorizationException("Workspace execution has not been authorized"));
+        if (!grant.authorized() || !Path.of(grant.workspace()).equals(canonical)) {
+            throw new WorkspaceAuthorizationException("Workspace execution requires a matching current authorization");
+        }
+        store.findWorkspaceGuard(project.id()).ifPresent(guard -> {
+            RunState state = requiredRun(guard.runId()).run().state();
+            if (state == RunState.PAUSED || state.isTerminal()) {
+                throw new WorkspaceAuthorizationException("An interrupted workspace execution must be reconciled before another attempt");
+            }
+        });
+        return canonical;
+    }
+
+    private static Path canonicalWorkspace(Project project) {
+        try {
+            Path canonical = project.workspace().toRealPath();
+            if (!Files.isDirectory(canonical) || canonical.getParent() == null) {
+                throw new WorkspaceAuthorizationException("Workspace must be an existing non-root directory");
+            }
+            return canonical;
+        } catch (IOException error) {
+            throw new WorkspaceAuthorizationException("Workspace must be an existing accessible directory");
+        }
+    }
+
+    private static Instant eventTime(ManagedRun current, Instant proposed) {
+        return proposed.isBefore(current.run().updatedAt()) ? current.run().updatedAt() : proposed;
     }
 
     private void appendText(UUID id, String text) {
@@ -321,13 +608,13 @@ public final class ExecutionService implements AutoCloseable {
     }
 
     private void failAttempt(UUID id, RuntimeException error) {
-        LOG.log(System.Logger.Level.ERROR, "Demonstration execution failed for run " + id, error);
+        LOG.log(System.Logger.Level.ERROR, "Execution failed for run " + id, error);
         try {
             ManagedRun current = requiredRun(id);
             if (!current.run().state().isTerminal() && current.run().state() != RunState.PAUSED) {
                 store.append(id, UUID.randomUUID(), "control", EventType.RUN_FINISHED,
-                        new EventPayload.RunFinished(RunState.FAILED, "Demonstration execution failed. See local diagnostics."),
-                        current.run().state(), RunState.FAILED, Instant.now());
+                        new EventPayload.RunFinished(RunState.FAILED, "Execution failed. See local diagnostics."),
+                        current.run().state(), RunState.FAILED, eventTime(current, Instant.now()));
             }
         } catch (RuntimeException persistenceError) {
             LOG.log(System.Logger.Level.ERROR, "Unable to persist run failure; recovery will reconcile it", persistenceError);
@@ -338,7 +625,7 @@ public final class ExecutionService implements AutoCloseable {
         return store.findRun(id).orElseThrow(() -> new StoreNotFoundException("Run not found"));
     }
 
-    private boolean stopped(CancellationSource cancellation) {
+    private boolean stopped(CancellationToken cancellation) {
         return closing.get() || cancellation.isCancellationRequested() || Thread.currentThread().isInterrupted();
     }
 
@@ -367,6 +654,10 @@ public final class ExecutionService implements AutoCloseable {
             dispatcher.shutdownNow();
             active.values().forEach(CancellationSource::cancel);
             workers.shutdownNow();
+        }
+        for (AgentRuntime runtime : registry.values()) {
+            try { runtime.close(); }
+            catch (RuntimeException error) { LOG.log(System.Logger.Level.ERROR, "Runtime shutdown failed", error); }
         }
         // Preserve caller cancellation, but do not let an already-interrupted caller skip
         // joining owned threads and close their independently owned database underneath them.

@@ -1,12 +1,12 @@
 # Development roadmap
 
-Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete (2026-11-30)**; M2 is next. See the [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
+Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2 implemented with real-provider acceptance still pending (2026-11-30)**. See the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
 
 | Stage | Scope | Acceptance gate |
 | --- | --- | --- |
 | M0 — complete | Repository baseline, architecture, ADRs, build scaffolding | Six modules, documented runtime contract, clean build, packaged smoke, reproducible JARs and Apache-2.0 |
 | M1 — complete | Domain, local persistence, control API, fake runtime, CLI | Create project/session/run; stream typed events; approve, cancel, restart and retain/replay committed history |
-| M2 | First real external runtime (Codex), local worker | Execute a real coding task in an authorized test repo, show diff and actual test output, handle cancellation and provider failure |
+| M2 — real gate pending | Optional Codex adapter, local execution, durable evidence and workspace ownership | Execute a real coding task in an authorized test repo, show diff and actual test output, handle cancellation and provider failure |
 | M3 | Claude Code / OpenCode adapters, desktop/Web UI | Multiple projects and sessions, runtime capability discovery, Git worktree workflow, approvals, reconnect and consistent UI |
 | M4 | Native harness foundation | Direct model API, typed tool loop, scoped file and shell tools, streaming, budget and cancellation |
 | M5 | Native context and durable recovery | Context compaction, interrupted-run recovery, idempotency policy and regression scenarios |
@@ -44,7 +44,24 @@ M0 delivered the runnable engineering foundation. Its original HTTP demo still r
 - [x] Pass automated tests, five foundation smoke groups and six durable-workflow smoke groups, including a forced JVM termination and restart against the same database; exact counts are in the verification record.
 - [x] Extend the Ubuntu/Windows/macOS workflow to run both packaged smoke scripts and retain reports/artifacts.
 
-M1 validates the local control plane. The runtime remains a fixture with no model calls, shell execution or project-file modification. The next acceptance gate is a real Codex task in an explicitly authorized test workspace, with captured changes and verification evidence.
+M1 validated the local control plane using a fixture with no model calls, shell execution or project-file modification.
+
+## M2 implementation and remaining acceptance
+
+- [x] Add a separate optional Codex app-server adapter; retain the default offline stub and disable Codex execution by default.
+- [x] Discover installation/login status without storing credentials; report separately that startup/model access are unverified.
+- [x] Require an explicit grant for an existing canonical workspace and serialize external writers across sessions.
+- [x] Validate protocol correlation, effective sandbox policy and inherited optional capabilities before submitting the task.
+- [x] Persist bounded text/tool output, scoped file-change approvals, diff artifacts and checksums through the durable API.
+- [x] Record cancellation requests before cleanup; publish terminal results only after observed owned processes stop.
+- [x] Preserve durable workspace guards across crashes and unconfirmed cleanup; require explicit stopped-process reconciliation.
+- [x] Add deterministic process/protocol tests, migration coverage, HTTP/CLI smoke and an opted-in real coding acceptance script.
+- [ ] Pass the real Codex coding task, independent verifier, actual cancellation and injected process-failure gate on a supported host.
+
+The current host has an authenticated Codex installation but a read-only managed Codex home.
+App-server requires a writable installation identifier there, so the live gate remains blocked.
+Do not change credentials or mandatory policies to bypass this boundary, and do not count
+fixture success as completion of M2. Exact observations and results are in the verification record.
 
 ## Development policy
 

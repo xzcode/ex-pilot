@@ -2,9 +2,14 @@ package io.execvori.domain;
 
 import java.util.Objects;
 import java.util.UUID;
+import java.time.Instant;
 
 /** Durable attempt input; retry linkage never reopens the previous attempt. */
-public record ManagedRun(Run run, String prompt, String scenario, UUID previousRunId) {
+public record ManagedRun(Run run, String prompt, String scenario, UUID previousRunId,
+                         Instant cancellationRequestedAt) {
+    public ManagedRun(Run run, String prompt, String scenario, UUID previousRunId) {
+        this(run, prompt, scenario, previousRunId, null);
+    }
     public ManagedRun {
         Objects.requireNonNull(run, "run");
         if (prompt == null || prompt.isBlank()) {
