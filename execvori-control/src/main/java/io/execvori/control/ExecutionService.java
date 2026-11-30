@@ -115,6 +115,22 @@ public final class ExecutionService implements AutoCloseable {
                 new WorkspaceAuthorization(projectId, project.workspace().toString(), false, null));
     }
 
+    public List<GitWorktrees.Entry> worktrees(UUID projectId) {
+        Project project = project(projectId);
+        // Metadata registration alone does not authorize reading the repository.
+        WorkspaceAuthorization grant = workspaceAuthorization(projectId);
+        if (!grant.authorized()) throw new WorkspaceAuthorizationException("Authorize the workspace before inspecting Git worktrees");
+        Path canonical = canonicalWorkspace(project);
+        if (!Path.of(grant.workspace()).equals(canonical)) {
+            throw new WorkspaceAuthorizationException("Workspace authorization no longer matches the canonical directory");
+        }
+        List<GitWorktrees.Entry> entries = GitWorktrees.inspect(canonical);
+        if (!workspaceAuthorization(projectId).equals(grant)) {
+            throw new WorkspaceAuthorizationException("Workspace authorization changed during inspection");
+        }
+        return entries;
+    }
+
     public WorkspaceExecutionGuard executionGuard(UUID projectId) {
         project(projectId);
         return store.findWorkspaceGuard(projectId).orElse(null);

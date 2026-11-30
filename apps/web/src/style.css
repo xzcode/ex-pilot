@@ -104,3 +104,6 @@ code { overflow-wrap:anywhere }
 footer { background:var(--panel); border-top:1px solid var(--line); color:var(--muted); font-size:11px; display:flex; justify-content:space-between; padding:6px 18px }
 @media (max-width:1000px) { .layout{grid-template-columns:235px minmax(0,1fr)} .run-layout{grid-template-columns:1fr} .run-list{max-height:260px} .local-tag{display:none} }
 @media (max-width:680px) { .topbar{align-items:flex-start;flex-direction:column;padding:12px} .layout{grid-template-columns:1fr} .sidebar{display:grid;grid-template-columns:1fr 1fr;border-right:0;border-bottom:1px solid var(--line)} .side-section{min-width:0} .runtimes{grid-column:1/-1} .workspace{padding:12px} .top-tools{justify-content:flex-start} }
+
+.worktree-row { display:grid; gap:4px; padding:8px 0; border-top:1px solid var(--border, #8884); min-width:0; }
+.worktree-row code { overflow-wrap:anywhere; white-space:pre-wrap; }

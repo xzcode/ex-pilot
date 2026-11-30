@@ -20,6 +20,7 @@ export const messages = {
     notAvailable:'Unavailable', localOnly:'Local only · no remote exposure', error:'Error', save:'Save', runDetails:'Run details',
     artifactNote:'Provider output is not independent verification.', reload:'Reload connection', noProject:'No project selected', noSession:'No session selected',
     noRun:'No run selected', truncated:'Truncated', busy:'Working…', close:'Close', appearance:'Appearance', providerStatus:'Runtime status',
+    worktrees:'Git worktrees', worktreeNote:'Read-only repository metadata. Other worktrees are not authorized automatically.', currentWorktree:'Current', lockedWorktree:'Locked', prunableWorktree:'Prunable', detached:'Detached HEAD',
     unknown:'Unknown', input:'Task input', results:'Result evidence', queued:'Queued', running:'Running', paused:'Paused',
     waiting:'Waiting approval', succeeded:'Succeeded', failed:'Failed', canceled:'Canceled', recovering:'Recovering'
   },
@@ -42,6 +43,7 @@ export const messages = {
     notAvailable:'不可用', localOnly:'仅本机 · 禁止远程暴露', error:'错误', save:'保存', runDetails:'任务详情',
     artifactNote:'供应商输出不等于独立验收。', reload:'重新连接', noProject:'未选择项目', noSession:'未选择会话',
     noRun:'未选择任务', truncated:'已截断', busy:'处理中…', close:'关闭', appearance:'外观', providerStatus:'运行时状态',
+    worktrees:'Git 工作树', worktreeNote:'只读仓库元数据，不自动授权其他工作树。', currentWorktree:'当前', lockedWorktree:'已锁定', prunableWorktree:'可清理', detached:'分离 HEAD',
     unknown:'未知', input:'任务输入', results:'执行证据', queued:'排队中', running:'运行中', paused:'已暂停',
     waiting:'等待审批', succeeded:'成功', failed:'失败', canceled:'已取消', recovering:'恢复中'
   }

@@ -46,8 +46,10 @@ Execvori 已具备 SQLite 项目、会话、任务、事件与审批存储，以
 不构建前端也可继续使用 Java API 和 CLI。浏览器修改请求要求回环同源校验及进程级随机凭证。
 不要通过代理或隧道暴露本地服务。详见[控制台指南](docs/web-console.md)。
 
-M2 真实供应商验收以及 M3 的 Claude Code/OpenCode、Git Worktree、桌面端打包仍待完成；
-系统 API 暂时继续报告 M2。
+M3 已加入授权项目的 Git 工作树只读查看，以及服务端 PATH 中 Claude Code、OpenCode 的安装发现。
+发现过程不会启动 CLI，也不验证登录、版本、模型或执行就绪状态；两者暂不能创建会话。
+查看工作树不会创建、删除、切换或自动授权其他工作树。M2 真实供应商验收、M3 的实际
+Claude Code/OpenCode 执行适配、工作树生命周期管理及桌面打包仍待完成；系统 API 继续报告 M2。
 
 ## 构建
 

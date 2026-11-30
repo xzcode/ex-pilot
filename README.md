@@ -48,8 +48,12 @@ without a frontend distribution remains supported for CLI/API use. The browser a
 same loopback origin, with a process-scoped random capability for writes. Do not expose the local
 service through a proxy or tunnel. See [the console guide](docs/web-console.md).
 
-The M2 live-provider gate and the rest of M3 (Claude Code/OpenCode, Git worktrees and desktop
-packaging) remain pending. The system API continues reporting M2 until the stage is complete.
+M3 now includes read-only Git worktree inventory for explicitly authorized projects and
+installation discovery for Claude Code and OpenCode on the server PATH. Discovery does not
+launch either CLI or establish login, version, model access or execution readiness. They remain
+unavailable for new sessions. Worktree inspection does not create, remove, switch or authorize
+another checkout. The M2 live-provider gate, executable Claude Code/OpenCode adapters, managed
+worktree lifecycle and desktop packaging remain pending. The system API continues reporting M2.
 
 ## Build
 

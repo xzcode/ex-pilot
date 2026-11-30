@@ -40,6 +40,8 @@ public class ExecvoriServer {
             throw new IllegalArgumentException("execvori.execution.max-concurrency must be between 1 and 256");
         }
         return new ExecutionService(store, maxConcurrency,
-                List.of(new StubRuntime(), new CodexRuntime(codex.options())));
+                List.of(new StubRuntime(), new CodexRuntime(codex.options()),
+                        new PendingProviderRuntime("claude-code", "Claude Code", "claude"),
+                        new PendingProviderRuntime("opencode", "OpenCode", "opencode")));
     }
 }

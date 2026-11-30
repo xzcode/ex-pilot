@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { get, post, artifactText, stream, terminal, EVENT_TYPES } from './api'
-import type { Project, Session, Runtime, ManagedRun, Approval, Artifact, ExecutionEvent, Grant, Guard, SystemInfo } from './api'
+import type { Project, Session, Runtime, ManagedRun, Approval, Artifact, ExecutionEvent, Grant, Guard, SystemInfo, Worktree } from './api'
 import { usePreferences } from './preferences'
 
 const { locale, theme, t } = usePreferences()
@@ -10,6 +10,8 @@ const projects = ref<Project[]>([]), sessions = ref<Session[]>([]), runs = ref<M
 const runtimes = ref<Runtime[]>([]), system = ref<SystemInfo>()
 const project = ref<Project>(), session = ref<Session>(), selected = ref<ManagedRun>()
 const grant = ref<Grant>(), guard = ref<Guard | null>(null)
+const worktrees = ref<Worktree[] | null>(null), worktreeLoading = ref(false)
+let worktreeEpoch = 0
 const approvals = ref<Approval[]>([]), artifacts = ref<Artifact[]>([])
 const events = ref<ExecutionEvent[]>([]), cursor = ref(0)
 const history = ref<ExecutionEvent[] | null>(null), historyAfter = ref(0)
@@ -74,12 +76,24 @@ async function loadGrant() {
   const p = project.value?.id, epoch = projectEpoch
   if (!p) return
   const [g, lock] = await Promise.all([get<Grant>('/projects/' + p + '/execution-authorization'), get<Guard|null>('/projects/' + p + '/execution-guard')])
-  if (epoch === projectEpoch && !disposed) { grant.value = g; guard.value = lock }
+  if (epoch === projectEpoch && !disposed) { grant.value = g; guard.value = lock; if (!g.authorized) { ++worktreeEpoch; worktrees.value = null; worktreeLoading.value = false } }
+}
+async function inspectWorktrees() {
+  const id = project.value?.id, seq = ++worktreeEpoch
+  if (!id || !grant.value?.authorized) return
+  worktreeLoading.value = true
+  worktrees.value = null
+  try {
+    const items = await get<Worktree[]>('/projects/' + id + '/worktrees')
+    if (seq === worktreeEpoch && project.value?.id === id && grant.value?.authorized && !disposed) worktrees.value = items
+  } catch(e) { if (seq === worktreeEpoch && project.value?.id === id) report(e) }
+  finally { if (seq === worktreeEpoch) worktreeLoading.value = false }
 }
 async function chooseProject(p: Project) {
   if (busy.value) return
   const epoch = ++projectEpoch
   ++sessionListEpoch
+  ++worktreeEpoch; worktrees.value = null; worktreeLoading.value = false
   project.value = p; grant.value = undefined; guard.value = null; showGrant.value = false; confirmPath.value = ''
   sessions.value = []; sessionOffset.value = 0; showSession.value = false; clearSession()
   try { await Promise.all([loadSessions(0), loadGrant()]) } catch(e) { if (epoch === projectEpoch) report(e) }
@@ -195,7 +209,7 @@ async function revoke() {
   const p = project.value
   if (!p || !window.confirm(t('revokeConfirm'))) return
   const g = await action(() => post<Grant>('/projects/' + p.id + '/execution-authorization/revoke'))
-  if (g && project.value?.id === p.id) { grant.value = g; showGrant.value = false }
+  if (g && project.value?.id === p.id) { ++worktreeEpoch; worktrees.value = null; worktreeLoading.value = false; grant.value = g; showGrant.value = false }
 }
 async function cancelRun() {
   const id = selected.value?.run.id
@@ -318,6 +332,14 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
             <label>{{t('confirmPath')}}<code>{{project.workspace}}</code><input v-model="confirmPath" autocomplete="off" :placeholder="t('workspace')"></label>
             <button class="primary" :disabled="busy || confirmPath!==project.workspace">{{t('authorize')}}</button>
           </form>
+          <section v-if="grant?.authorized" class="notice">
+            <div class="section-title"><h2>{{t('worktrees')}}</h2><button :disabled="worktreeLoading || busy" @click="inspectWorktrees">{{worktreeLoading?t('busy'):t('inspect')}}</button></div>
+            <p class="muted">{{t('worktreeNote')}}</p>
+            <div v-for="w in worktrees ?? []" :key="w.path" class="worktree-row">
+              <div><b>{{w.branch?.replace(/^refs\/heads\//,'') || (w.detached?t('detached'):w.bare?'bare':'—')}}</b> <span v-if="w.current" class="pill success">{{t('currentWorktree')}}</span> <span v-if="w.locked" class="pill neutral">{{t('lockedWorktree')}}</span> <span v-if="w.prunable" class="pill neutral">{{t('prunableWorktree')}}</span></div>
+              <code>{{w.path}}</code><small class="muted">{{w.head?.slice(0,12) || '—'}}</small>
+            </div>
+          </section>
           <div v-if="guard" class="notice"><b>{{t('guard')}} · {{short(guard.runId)}}</b><p>{{guard.workspace}}</p><p>{{t('guardNote')}}</p></div>
           <div v-if="!session" class="placeholder"><span class="placeholder-icon">◈</span><h2>{{t('selectSession')}}</h2><button :disabled="busy" class="primary" @click="showSession=true">{{t('newSession')}}</button></div>
           <template v-else>

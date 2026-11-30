@@ -8,6 +8,7 @@ export interface ManagedRun {
 export interface Approval { id: string; runId: string; description: string; status: string; createdAt: string }
 export interface Artifact { id: string; runId: string; name: string; byteCount: number; sha256: string; truncated: boolean; provenance: string }
 export interface ExecutionEvent { sequence: number; eventId: string; runId: string; type: string; timestamp: string; payload: Record<string, unknown> }
+export interface Worktree { path: string; head: string | null; branch: string | null; detached: boolean; bare: boolean; locked: boolean; prunable: boolean; current: boolean }
 export interface Grant { authorized: boolean; workspace: string }
 export interface Guard { runId: string; workspace: string; acquiredAt: string }
 export interface SystemInfo { name: string; version: string; milestone: string; storageMode: string; externalRuntimesAvailable: boolean }

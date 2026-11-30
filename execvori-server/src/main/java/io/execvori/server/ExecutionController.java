@@ -87,6 +87,11 @@ class ExecutionController {
         });
     }
 
+    @GetMapping("/projects/{id}/worktrees")
+    Mono<List<io.execvori.control.GitWorktrees.Entry>> worktrees(@PathVariable UUID id) {
+        return blocking(() -> executions.worktrees(id));
+    }
+
     @GetMapping("/projects/{id}/execution-guard")
     Mono<Object> executionGuard(@PathVariable UUID id) {
         return blocking(() -> {

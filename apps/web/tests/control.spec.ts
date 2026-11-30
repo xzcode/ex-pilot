@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
 import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
@@ -15,6 +15,7 @@ test.beforeAll(async () => {
   temporary = await mkdtemp(join(tmpdir(), 'execvori-browser-'))
   workspace = join(temporary, 'workspace')
   await mkdir(workspace)
+  execFileSync('git', ['-C', workspace, 'init'], {stdio:'ignore'})
   const jar = resolve('../../execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar')
   server = spawn('java', ['-jar', jar, '--server.address=127.0.0.1', '--server.port=0',
     '--execvori.database.path=' + join(temporary, 'browser.db')], { stdio: ['ignore','pipe','pipe'] })
@@ -61,6 +62,18 @@ test('local browser creates project and session, approves, cancels and replays p
   await page.getByLabel('Absolute workspace path').fill(workspace)
   await page.getByRole('button',{name:'Create',exact:true}).click()
   await expect(page.locator('.project-head h2')).toHaveText('Browser acceptance')
+  await expect(page.locator('.runtimes')).toContainText('claude-code')
+  await expect(page.locator('.runtimes')).toContainText('opencode')
+  await expect(page.getByRole('heading',{name:'Git worktrees'})).toHaveCount(0)
+  await page.getByRole('button',{name:'Authorize workspace',exact:true}).click()
+  await page.locator('form.notice input').fill(workspace)
+  await page.locator('form.notice').getByRole('button',{name:'Authorize workspace',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'Git worktrees'})).toBeVisible()
+  await page.getByRole('button',{name:'Inspect',exact:true}).click()
+  await expect(page.locator('.worktree-row')).toContainText('Current')
+  page.once('dialog', d => d.accept())
+  await page.getByRole('button',{name:'Revoke grant',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'Git worktrees'})).toHaveCount(0)
   await page.getByRole('button',{name:'New session',exact:true}).first().click()
   await expect(page.locator('.form-stack select')).toHaveValue('stub')
   await page.getByRole('button',{name:'Create',exact:true}).click()

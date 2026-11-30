@@ -72,3 +72,18 @@ packaged loopback server on an ephemeral port, uses a disposable SQLite database
 and shuts down that process afterward. It exercises real browser rendering, creation, approval,
 reopening, SSE replay, cancellation, persisted theme and language switching using the stub.
 No real model is invoked. See [verification](verification/m3-web.md) for actual observed outcomes.
+
+## M3: installation discovery and worktree inventory
+
+The runtime status panel distinguishes installed command candidates from executable adapters.
+Claude Code (claude) and OpenCode (opencode) are discovered via the server process PATH without
+executing them or accessing their configuration or credentials. Their status is unavailable for
+execution until the provider protocol and isolation gates pass. A PATH hit is not a verified
+version, login, executable health or account capability.
+
+After explicitly granting a registered existing Git worktree root, click Inspect in Git worktrees.
+The server runs a bounded read-only Git inventory and returns the registered worktrees, HEAD,
+branch, detached/locked/prunable flags and the current worktree. The API is
+GET /api/v1/projects/{id}/worktrees. Results describe repository metadata only; other paths are
+not new grants. No worktree is created, deleted, switched, unlocked or pruned by this operation.
+A revoked grant, nested non-root directory or invalid repository is rejected.

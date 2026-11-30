@@ -72,7 +72,32 @@ class ControlApiTest {
                 .expectBody().jsonPath("$.length()").isEqualTo(1)
                 .jsonPath("$[0].id").isEqualTo("stub");
         client.get().uri("/api/v1/runtimes/status").exchange().expectStatus().isOk()
-                .expectBody().jsonPath("$[?(@.id == 'codex')].available").isEqualTo(List.of(false));
+                .expectBody().jsonPath("$[?(@.id == 'codex')].available").isEqualTo(List.of(false))
+                .jsonPath("$[?(@.id == 'claude-code')].available").isEqualTo(List.of(false))
+                .jsonPath("$[?(@.id == 'opencode')].available").isEqualTo(List.of(false));
+    }
+
+    @Test
+    void worktreeInventoryRequiresAuthorizationAndCandidateProvidersCannotExecute() throws Exception {
+        Path root = Files.createDirectory(directory.resolve("inventory-" + UUID.randomUUID())).toRealPath();
+        Process git = new ProcessBuilder("git", "-C", root.toString(), "init").redirectErrorStream(true).start();
+        assertTrue(git.waitFor(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertEquals(0, git.exitValue(), new String(git.getInputStream().readAllBytes()));
+        String projectId = post("/api/v1/projects", Map.of("name", "Inventory fixture", "workspace", root.toString()))
+                .path("id").asText();
+        String base = "/api/v1/projects/" + projectId;
+        client.get().uri(base + "/worktrees").exchange().expectStatus().is4xxClientError();
+        post(base + "/execution-authorization", Map.of("workspace", root.toString(), "authorized", true));
+        client.get().uri(base + "/worktrees").exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.length()").isEqualTo(1)
+                .jsonPath("$[0].current").isEqualTo(true);
+        for (String runtime : List.of("claude-code", "opencode")) {
+            client.post().uri("/api/v1/sessions").contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(Map.of("projectId", projectId, "runtimeId", runtime))
+                    .exchange().expectStatus().isEqualTo(503);
+        }
+        post(base + "/execution-authorization/revoke", Map.of());
+        client.get().uri(base + "/worktrees").exchange().expectStatus().is4xxClientError();
     }
 
     @Test

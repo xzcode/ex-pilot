@@ -104,3 +104,11 @@ See [web-console.md](web-console.md) and [verification/m3-web.md](verification/m
 Do not mark M2 or M3 complete until their remaining gates pass. The GUI does not yet reconcile
 interrupted workspace guards; use the existing explicit CLI process-stop verification workflow.
 Claude Code, OpenCode, Git worktree management, Tauri packaging and other locales remain open.
+
+## M3 follow-up: discovery and read-only worktree inventory
+
+The runtime status API and browser now surface Claude Code and OpenCode PATH discovery without
+running a provider or enabling sessions. Authorized Git worktree roots support a bounded
+read-only inventory through the project API and browser. Other checkout paths are metadata, not
+execution grants. See the console guide. Real provider protocol integration and sandbox gates,
+managed worktree lifecycle and desktop packaging remain open; the M2 real gate remains open.

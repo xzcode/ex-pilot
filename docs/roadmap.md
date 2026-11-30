@@ -70,3 +70,12 @@ Prefer vertical slices to placeholder modules. Each milestone should deliver a c
 ## Product model
 
 Proposed: free local-first client, bring-your-own authorized provider credentials, optional paid cloud execution and team services. Project source is Apache-2.0. Pricing and trademark availability remain undecided; no paid service is currently offered by this repository.
+
+## M3 follow-up implementation checklist
+
+- [x] Surface Claude Code and OpenCode installation discovery without executing their CLIs.
+- [x] Exclude discovery-only providers from executable runtime selection and session creation.
+- [x] Inspect existing Git worktree metadata for explicitly authorized repository roots.
+- [ ] Implement and independently verify safe Claude Code / OpenCode execution adapters.
+- [ ] Implement managed worktree creation, session association, cleanup and conflict handling.
+- [ ] Deliver native desktop packaging and complete remaining M3 acceptance.
