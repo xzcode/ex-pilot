@@ -1,0 +1,61 @@
+export interface Project { id: string; name: string; workspace: string; createdAt: string }
+export interface Session { id: string; projectId: string; runtimeId: string; createdAt: string }
+export interface Runtime { id: string; available: boolean; version: string; message: string }
+export interface ManagedRun {
+  run: { id: string; sessionId: string; state: string; createdAt: string; updatedAt?: string }
+  prompt: string; scenario: string; previousRunId: string | null; cancellationRequestedAt: string | null
+}
+export interface Approval { id: string; runId: string; description: string; status: string; createdAt: string }
+export interface Artifact { id: string; runId: string; name: string; byteCount: number; sha256: string; truncated: boolean; provenance: string }
+export interface ExecutionEvent { sequence: number; eventId: string; runId: string; type: string; timestamp: string; payload: Record<string, unknown> }
+export interface Grant { authorized: boolean; workspace: string }
+export interface Guard { runId: string; workspace: string; acquiredAt: string }
+export interface SystemInfo { name: string; version: string; milestone: string; storageMode: string; externalRuntimesAvailable: boolean }
+export const EVENT_TYPES = ['STATE_CHANGED','TEXT_DELTA','RUN_FINISHED','APPROVAL_REQUESTED','APPROVAL_RESOLVED','RUNTIME_STARTED','TOOL_UPDATED','ARTIFACT','CANCELLATION_REQUESTED'] as const
+export const terminal = (state: string) => ['SUCCEEDED','FAILED','CANCELED'].includes(state)
+const BASE = '/api/v1'
+const BROWSER = 'X-Execvori-Browser'
+let token: string | undefined
+let pendingToken: Promise<string> | undefined
+
+async function errorOf(response: Response) {
+  const body = await response.json().catch(() => null)
+  return new Error(body?.message || 'HTTP ' + response.status)
+}
+async function capability() {
+  if (token) return token
+  if (!pendingToken) pendingToken = (async () => {
+    const r = await fetch(BASE + '/browser/session', { headers: { [BROWSER]: '1' }, cache: 'no-store', credentials: 'same-origin' })
+    if (!r.ok) throw await errorOf(r)
+    const session = await r.json()
+    if (typeof session.token !== 'string' || !session.token) throw new Error('Invalid browser capability')
+    return token = session.token
+  })().finally(() => { pendingToken = undefined })
+  return pendingToken
+}
+export async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const r = await fetch(BASE + path, { headers: { Accept: 'application/json' }, cache: 'no-store', signal })
+  if (!r.ok) throw await errorOf(r)
+  return r.json()
+}
+export async function post<T>(path: string, body: unknown = {}): Promise<T> {
+  const auth = await capability()
+  const r = await fetch(BASE + path, { method: 'POST', headers: {
+    'Content-Type': 'application/json', Accept: 'application/json', [BROWSER]: '1', 'X-Execvori-Token': auth
+  }, body: JSON.stringify(body), credentials: 'same-origin', cache: 'no-store' })
+  if (!r.ok) {
+    // Never automatically retry a mutation, even when a restarted service invalidates its token.
+    if (r.status === 403) token = undefined
+    throw await errorOf(r)
+  }
+  return r.json()
+}
+export async function artifactText(run: string, artifact: string, signal?: AbortSignal) {
+  const r = await fetch(BASE + '/runs/' + encodeURIComponent(run) + '/artifacts/' + encodeURIComponent(artifact) + '/content',
+    { headers: { Accept: 'text/plain' }, cache: 'no-store', signal })
+  if (!r.ok) throw await errorOf(r)
+  return r.text()
+}
+export function stream(run: string, after: number) {
+  return new EventSource(BASE + '/runs/' + encodeURIComponent(run) + '/events/stream?after=' + after)
+}

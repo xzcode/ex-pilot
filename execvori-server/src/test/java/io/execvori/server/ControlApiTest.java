@@ -18,11 +18,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.core.ParameterizedTypeReference;
@@ -32,7 +33,6 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureWebTestClient
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class ControlApiTest {
     @TempDir
@@ -43,8 +43,18 @@ class ControlApiTest {
         registry.add("execvori.database.path", () -> directory.resolve("api-test.db").toString());
     }
 
-    @Autowired
+    @LocalServerPort
+    int port;
+
     WebTestClient client;
+
+    @BeforeEach
+    void connectToActualHttpListener() {
+        client = WebTestClient.bindToServer()
+                .baseUrl("http://127.0.0.1:" + port)
+                .responseTimeout(Duration.ofSeconds(15))
+                .build();
+    }
 
     @Autowired
     ExecutionStore store;
@@ -110,6 +120,47 @@ class ControlApiTest {
                     .expectHeader().doesNotExist("Access-Control-Allow-Origin")
                     .expectBody().jsonPath("$.code").isEqualTo("BROWSER_ORIGIN_FORBIDDEN");
         }
+    }
+
+    @Test
+    void browserCapabilityRequiresMatchingOriginHostAndFetchMetadata() {
+        String host = "127.0.0.1:" + port;
+        String origin = "http://" + host;
+        String route = "/api/v1/browser/session";
+        client.get().uri(route).header("Host", host).exchange().expectStatus().isForbidden();
+        client.get().uri(route).header("Host", host).header("Sec-Fetch-Site", "cross-site")
+                .header("X-Execvori-Browser", "1").exchange().expectStatus().isForbidden();
+        client.get().uri("/api/v1/projects").header("Host", "rebind.invalid:" + port)
+                .exchange().expectStatus().isForbidden().expectBody().jsonPath("$.code").isEqualTo("LOCAL_HOST_REQUIRED");
+        client.get().uri("/api/v1/projects").header("Host", host).header("Origin", "https://untrusted.example")
+                .exchange().expectStatus().isForbidden().expectHeader().doesNotExist("Access-Control-Allow-Origin");
+        JsonNode session = client.get().uri(route).header("Host", host).header("Sec-Fetch-Site", "same-origin")
+                .header("X-Execvori-Browser", "1").exchange().expectStatus().isOk()
+                .expectHeader().valueEquals("Cache-Control", "no-store")
+                .expectHeader().valueEquals("X-Frame-Options", "DENY")
+                .expectBody(JsonNode.class).returnResult().getResponseBody();
+        assertNotNull(session);
+        String token = session.path("token").asText();
+        assertEquals(43, token.length());
+        for (String badToken : List.of("wrong", token + "x")) {
+            client.post().uri("/api/v1/demo/run").header("Host", host).header("Origin", origin)
+                    .header("Sec-Fetch-Site", "same-origin").header("X-Execvori-Browser", "1")
+                    .header("X-Execvori-Token", badToken).contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(Map.of("prompt", "Browser fixture")).exchange().expectStatus().isForbidden();
+        }
+        client.post().uri("/api/v1/demo/run").header("Host", host).header("Origin", "https://untrusted.example")
+                .header("Sec-Fetch-Site", "cross-site").header("X-Execvori-Browser", "1")
+                .header("X-Execvori-Token", token).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("prompt", "Browser fixture")).exchange().expectStatus().isForbidden();
+        client.post().uri("/api/v1/demo/run").header("Host", host)
+                .header("Sec-Fetch-Site", "same-origin").header("X-Execvori-Browser", "1")
+                .header("X-Execvori-Token", token).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("prompt", "Browser fixture")).exchange().expectStatus().isForbidden();
+        client.post().uri("/api/v1/demo/run").header("Host", host).header("Origin", origin)
+                .header("Sec-Fetch-Site", "same-origin").header("X-Execvori-Browser", "1")
+                .header("X-Execvori-Token", token).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("prompt", "Browser fixture")).exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.run.state").isEqualTo("SUCCEEDED");
     }
 
     @Test

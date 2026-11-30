@@ -27,6 +27,17 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      - name: Set up Node 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.3'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Build Vue control console
+        working-directory: apps/web
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
       - name: Set up JDK 21
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
@@ -54,23 +65,32 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/m2-smoke.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install browser for local console acceptance
+        if: runner.os == 'Linux'
+        working-directory: apps/web
+        run: npx playwright install --with-deps chromium
+      - name: Browser acceptance
+        if: runner.os == 'Linux'
+        working-directory: apps/web
+        run: npm test
       - name: Keep test evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: m2-evidence-${{ matrix.os }}
+          name: m3-web-evidence-${{ matrix.os }}
           path: |
             **/target/surefire-reports/
             target/smoke/
             target/m1-smoke/
             target/m2-smoke/
+            apps/web/test-results/
           if-no-files-found: ignore
           retention-days: 7
       - name: Keep executable JARs
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: execvori-ex-m2-candidate-java21
+          name: execvori-ex-m3-web-candidate-java21
           path: |
             execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar
             execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar
