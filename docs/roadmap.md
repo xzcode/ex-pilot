@@ -1,6 +1,6 @@
 # Development roadmap
 
-Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2 live acceptance pending; M3 implementation candidate with remaining live/native gates**. See the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
+Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2 live acceptance pending; M3 implementation/native package gates passed, live-provider gates remain open**. See the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
 
 | Stage | Scope | Acceptance gate |
 | --- | --- | --- |
@@ -80,7 +80,7 @@ Proposed: free local-first client, bring-your-own authorized provider credential
 - [x] Provide paginated Web worktree controls, runtime capabilities, themes/locales, approvals and durable reconnect.
 - [x] Provide native Tauri packaging with a bundled Java runtime, owned local service and normal-shutdown behavior.
 - [ ] Finish independently verified real Claude Code and OpenCode coding, cancellation and process-failure gates.
-- [ ] Complete native platform package/UI acceptance on the final candidate.
+- [x] Complete final installed-package startup/restart on Linux, Windows and macOS, plus the actual Linux WebView workflow; exact platform/UI coverage is in the verification record.
 
 The [M3 verification record](verification/m3.md) separates JVM/fixture tests, real-browser and native
 package checks, actual CLI handshakes and live model tasks. A blocked provider account is not a passed

@@ -2,8 +2,9 @@
 
 Current version: `0.3.0-SNAPSHOT`. **M1 is complete; M2's real Codex gate remains pending.**
 The M3 implementation now includes executable Claude Code/OpenCode adapters, managed worktrees,
-Web views and native desktop packaging. M3 remains an acceptance candidate until the remaining
-live-provider and native-platform gates in [verification/m3.md](verification/m3.md) pass.
+Web views and native desktop packaging. The final Linux, Windows and macOS installed-package
+gates passed at `3944c7c`, including Linux's actual WebView workflow. M3 remains an acceptance
+candidate until the live-provider gates in [verification/m3.md](verification/m3.md) pass.
 Do not turn a CLI handshake, simulated protocol or package build into a completed live gate.
 
 ## Implemented baseline
@@ -95,6 +96,15 @@ The explicitly opted-in `scripts/m3-provider-smoke.py` checks actual provider ed
 unchanged independent verifier, then cancellation and injected process failure. `--coding-only`
 is diagnostic and does not satisfy its complete gate. Provider-account/model availability is a
 separate prerequisite. Store raw evidence only under ignored `target/`; publish sanitized outcomes.
+
+The shared Java/Node/Web acceptance baseline passed on all three operating systems: 127 Java
+tests, 5 Node checks and 18 packaged groups per platform, plus 2 Linux browser flows. The later
+Windows packaging fixes did not change those inputs. Linux/Windows repeated those same gates
+on the final code; its repeated macOS build was still queued at documentation time and is not
+claimed passed. Final native packaging did pass on all three platforms. The independent Windows
+artifact audit matched all 911 resources and verified the corrected PE certificate table and
+launcher-manifest provenance. Exact source checkpoints, workflow links and coverage boundaries
+are recorded in the verification documents.
 
 The current live OpenCode gate is also blocked by automatic approval review of transmission to
 `models.opencode.ai`. Do not retry through another model, wrapper or network route to evade it.

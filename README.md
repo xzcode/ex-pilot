@@ -27,7 +27,8 @@ adapters share the same workspace grants, durable events, cancellation and recov
 | English/Chinese, system locale and four themes | Signed releases, updates and wider localization |
 
 Implementation and live acceptance are tracked separately. The [M3 verification record](docs/verification/m3.md)
-records exact results and remaining provider-account gates. A version probe, protocol fixture or
+records exact results and remaining provider-account/destination-authorization gates. Native
+installed-package checks have passed on Linux, Windows and macOS. A version probe, protocol fixture or
 CLI handshake alone does not prove a successful model task. The earlier
 [M2 real Codex gate](docs/verification/m2.md) remains independently tracked; M3 does not erase it.
 

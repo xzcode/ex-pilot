@@ -25,7 +25,8 @@ CLI、Vue 控制台和 Tauri 桌面端。可选 Codex、Claude Code 和 OpenCode
 | 本地 Web 控制台与自带 Java 的原生桌面包 | 有认证的远程 Worker 和移动控制 |
 | 中英文、系统语言与四种主题 | 签名发布、升级和更多语言 |
 
-实现与真实验收分开记录。[M3 验收记录](docs/verification/m3.md)列出实际结果与剩余账号、授权和平台验收条件。
+实现与真实验收分开记录。[M3 验收记录](docs/verification/m3.md)列出实际结果与剩余账号、外发授权条件。
+Linux、Windows、macOS 的原生包安装后验收已经通过。
 版本预检、协议模拟或 CLI 握手成功均不等于真实模型任务成功。
 此前的 [M2 Codex 真实验收](docs/verification/m2.md)继续独立跟踪，不会因 M3 推进而自动完成。
 

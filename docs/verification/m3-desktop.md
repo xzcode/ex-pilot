@@ -3,6 +3,11 @@
 This record describes actual local results from the desktop implementation checkpoint on
 2026-11-30 UTC. It does not replace the final integrated commit's CI results or the provider gates.
 
+The final native acceptance below was observed at source commit
+`3944c7cc84c232580cf07eb891e102aca09082ad`: all three hosted platform jobs passed, including
+the Windows package-structure follow-up. Earlier sections retain the implementation and
+diagnostic evidence that led to that result.
+
 ## Implemented and observed locally
 
 Environment: Debian 13 x86-64, Temurin JDK `21.0.13.1+2`, Rust/Cargo `1.100.1`, Node
@@ -190,3 +195,66 @@ the verified UTF-8 manifest and checks the final certificate directory again. Th
 intermediate hash and certificate ranges are included in provenance. The source JDK remains
 unchanged. The following candidate still requires the same installed-native gate and a fresh
 package-structure audit; this source correction alone does not close that follow-up.
+
+## Final native acceptance
+
+Source commit **`3944c7cc84c232580cf07eb891e102aca09082ad`**, tree
+`dc801b037936de67839da611da3320c69e529f92`, completed
+[Native desktop packages run 46483650047](https://github.com/xzcode/execvori-ex/actions/runs/46483650047)
+successfully on all three platforms. Each job's full logs were read after completion.
+
+| Platform | Observed acceptance |
+| --- | --- |
+| [Linux x64 — job 142077631246](https://github.com/xzcode/execvori-ex/actions/runs/46483650047/job/142077631246) | **Passed**: 3 Rust tests, bundled JVM lifecycle, real `.deb` build, extracted native launcher with same-origin restart, and actual Tauri WebView browser-token/write/stub-run/terminal-SSE gate |
+| [Windows x64 — job 142077631959](https://github.com/xzcode/execvori-ex/actions/runs/46483650047/job/142077631959) | **Passed**: 5 Rust tests, staged manifest/signature preparation, bundled JVM lifecycle, NSIS install exit 0, installed native smoke exit 0, both HTTP checks and normal shutdown/restart with Unicode/space-containing installation and data directories |
+| [macOS ARM64 — job 142077632041](https://github.com/xzcode/execvori-ex/actions/runs/46483650047/job/142077632041) | **Passed**: 3 Rust tests, bundled JVM lifecycle, `.app` build, actual application executable's normal shutdown/same-origin restart and permission-preserving `.tar.gz` archive |
+
+The Windows installed launcher reported:
+
+```json
+{"desktopBundle":"passed","loopback":true,"bundledJava":true,"gracefulStop":true,"stableOriginOnRestart":true}
+```
+
+The Linux actual WebView reported:
+
+```json
+{"nativeWebview":"passed","checks":["browser-token","same-origin-mutations","stub-run","terminal-sse"]}
+```
+
+### Independent Windows package audit
+
+The new Windows artifact was downloaded and its ZIP hash checked against GitHub's recorded
+digest. The NSIS payload was then extracted without executing its contents on the audit host:
+
+- **911 of 911** inventoried resource sizes and SHA-256 values matched; no missing or changed resource.
+- The actual bundled `java.exe` certificate directory was **offset 0, size 0**.
+- Independent PE parsing and manifest extraction completed with **exit 0 and empty stderr**;
+  the earlier `Unexpected end of archive` result was eliminated.
+- The actual executable's UTF-8 setting and all original manifest settings matched the retained
+  original, including `requestedExecutionLevel=asInvoker` and `uiAccess=false`.
+- The actual executable hash matched provenance:
+  `047ae857552656f3c2ccb4b43660f8e57ffa488d5f18581cf3949f1a922b9ba0`.
+- Provenance retained the original source hash
+  `780196e053dbbcedd94682aa755d6af037a8fe844ae7e687f4ec10c109cbbcd0`, the unsigned intermediate
+  hash `7da168be575080ea9272e3f442572abcf07fc82cc202b25500f24ae6c95bc37f`, manifest hashes,
+  the removed source certificate range and the empty final certificate range.
+
+The actual NSIS installer is **72,822,394 bytes**, SHA-256
+`fe1f7b47f9094e2280cabff5f79d05b724ed8eb0b9782d9730ae1f15e180d698`.
+This closes the observed package-metadata defect as well as the real Windows startup failure.
+
+### Accepted candidate artifacts
+
+These are unsigned development candidates with the workflow's 14-day artifact retention.
+The hashes below identify the outer GitHub artifact ZIP containers, not the individual installers.
+
+| Platform artifact | Artifact ZIP SHA-256 |
+| --- | --- |
+| [Windows NSIS and evidence — 15409501829](https://github.com/xzcode/execvori-ex/actions/runs/46483650047/artifacts/15409501829) | `5724a68aaa6f6dd286260209972b500f37570db94aa2917f3f9ab715bd64d35e` |
+| [Linux `.deb` and evidence — 15408849018](https://github.com/xzcode/execvori-ex/actions/runs/46483650047/artifacts/15408849018) | `310b31a0a2a5c465d434d8fd61e5a25b01e37fb622057ff3af829bb7a4249a0f` |
+| [macOS ARM64 application archive and evidence — 15409108069](https://github.com/xzcode/execvori-ex/actions/runs/46483650047/artifacts/15409108069) | `15a3c8df0dcfd3fe49595e837e3cde955bd248705d6922a9c2b26378b197a9cb` |
+
+This evidence closes the M3 native package/launcher gate for the stated source snapshot.
+The native WebView interaction gate ran on Linux; Windows/macOS graphical workflow coverage
+is not inferred from their headless launcher checks. Signing, notarization and broad public
+distribution remain separate work. No external provider or model call was made by these gates.
