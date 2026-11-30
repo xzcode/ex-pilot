@@ -221,9 +221,11 @@ class ControlApiTest {
         assertEquals("RUN_FINISHED", replay.getLast().event());
         client.get().uri("/api/v1/runs/" + UUID.randomUUID()).exchange().expectStatus().isNotFound()
                 .expectBody().jsonPath("$.code").isEqualTo("NOT_FOUND");
-        client.get().uri("/api/v1/runs/not-a-uuid").exchange().expectStatus().isBadRequest();
+        client.get().uri("/api/v1/runs/not-a-uuid").exchange().expectStatus().isBadRequest()
+                .expectBody().jsonPath("$.code").exists();
         client.get().uri("/api/v1/runs/" + run + "/events/stream")
-                .header("Last-Event-ID", "invalid").exchange().expectStatus().isBadRequest();
+                .header("Last-Event-ID", "invalid").exchange().expectStatus().isBadRequest()
+                .expectBody().jsonPath("$.code").isEqualTo("INVALID_ARGUMENT");
     }
 
     @Test

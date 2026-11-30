@@ -66,3 +66,7 @@ provider executable, SDK runtime, auth home or credentials. The small OpenCode g
 project-owned code staged in a private per-attempt directory and removed after confirmed cleanup.
 Its job is to narrow the provider's exposed tools and approval behavior. Provider CLI versions and
 official interface references are recorded in [external-runtimes.md](external-runtimes.md).
+
+The guard's test-only npm workspace pins `diff` 8.0.4 (BSD-3-Clause) to check patch reconstruction
+against the reviewed ACP behavior. It is not imported by the production guard or shipped in the
+Java/native runtime. Its lockfile is checked in alongside the protocol tests.

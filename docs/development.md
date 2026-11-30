@@ -27,6 +27,7 @@ worktree operations and the explicitly opted-in live-provider gates preserve ope
 The OpenCode file-tool boundary also has a Node gate:
 
 ```bash
+npm ci --prefix execvori-runtime-external --ignore-scripts --no-audit --no-fund
 node --test execvori-runtime-external/src/test/js/opencode-guard.test.mjs
 ```
 

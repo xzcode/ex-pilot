@@ -25,7 +25,7 @@ CLI、Vue 控制台和 Tauri 桌面端。可选 Codex、Claude Code 和 OpenCode
 | 本地 Web 控制台与自带 Java 的原生桌面包 | 有认证的远程 Worker 和移动控制 |
 | 中英文、系统语言与四种主题 | 签名发布、升级和更多语言 |
 
-实现与真实验收分开记录。[M3 验收记录](docs/verification/m3.md)列出实际结果与剩余账号验收条件。
+实现与真实验收分开记录。[M3 验收记录](docs/verification/m3.md)列出实际结果与剩余账号、授权和平台验收条件。
 版本预检、协议模拟或 CLI 握手成功均不等于真实模型任务成功。
 此前的 [M2 Codex 真实验收](docs/verification/m2.md)继续独立跟踪，不会因 M3 推进而自动完成。
 
@@ -79,6 +79,10 @@ OpenCode 当前仅支持已审阅的官方 `@opencode/cli` 2.4.3，并需显式�
 检测到已保存身份或无法验证账号状态时，适配器会拒绝一次性模式；它不会移动或复制凭证。
 旧 `opencode-ai` 1.x 不视为兼容安装。
 设置、协议版本、限制和独立真实供应商验收命令见[外部运行时指南](docs/external-runtimes.md)。
+
+当前 Claude/OpenCode 文件工具模式支持 Linux/macOS，在 Windows 上明确显示不可用。
+Claude 还要求直接 Git 检出目录，拒绝 linked worktree，以及此模式无法保留其策略的本地设置和指令来源。
+桌面平台打包与供应商支持分别验收。
 
 ## 构建
 

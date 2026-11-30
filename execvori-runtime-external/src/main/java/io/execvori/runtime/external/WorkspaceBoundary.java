@@ -22,7 +22,9 @@ final class WorkspaceBoundary {
         // Providers recognize their own home, location and machine path syntax; the JDK does not.
         if (value.startsWith("~") || value.startsWith("$") || value.matches("^[A-Za-z][A-Za-z0-9_-]*:.*") && !value.matches("^[A-Za-z]:[\\\\/].*"))
             throw new IOException("Provider-specific path syntax is unsupported");
-        Path supplied = Path.of(value);
+        Path supplied;
+        try { supplied = Path.of(value); }
+        catch (java.nio.file.InvalidPathException invalid) { throw new IOException("Unsupported filesystem path syntax"); }
         Path target = (supplied.isAbsolute() ? supplied : root.resolve(supplied)).normalize();
         if (!target.startsWith(root) || target.equals(root) && write) throw new IOException("Out-of-workspace path");
         Path cursor = root;

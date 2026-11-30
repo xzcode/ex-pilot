@@ -91,6 +91,11 @@ unverifiable account state exists. It neither moves nor copies credentials. An o
 [external runtime integration](docs/external-runtimes.md) for settings, protocol versions,
 limitations and the separate real-provider acceptance command.
 
+The current Claude/OpenCode file-tool profiles support Linux/macOS and report unavailable on
+Windows. Claude additionally requires a direct Git checkout and refuses linked worktrees or
+local settings/instruction sources whose policies cannot be preserved by this profile. Desktop
+platform packaging and provider support are separate acceptance checks.
+
 ## Build
 
 Requirements: **JDK 21** and network access for the first dependency download. The checked-in wrapper selects **Maven 3.9.11**. Smoke scripts require Python 3; external-provider and managed-worktree workflows require Git.

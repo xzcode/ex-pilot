@@ -26,6 +26,13 @@ cleanup. They do not expose arbitrary shell/network/delegation tools. Each task 
 session; retries are linked attempts, not provider checkpoint resume. Exact protocol versions,
 mandatory-policy handling and configuration restrictions are in [external-runtimes.md](external-runtimes.md).
 
+Current provider scope is explicit: Claude Code 2.1.332 requires a POSIX direct Git checkout,
+rejects linked worktrees and refuses optional settings/instruction sources that this profile
+would otherwise omit. OpenCode 2.4.3 supports Linux/macOS only in explicitly selected one-shot
+state after verifying no discoverable stored identity would lose its organization policy.
+Both file-tool adapters report unavailable on Windows. These limits do not change the separate
+three-platform desktop packaging goal or the managed-worktree support of other runtime modes.
+
 ## Managed worktrees
 
 [Managed worktree operations](managed-worktrees.md) create a new branch, checkout, child project
@@ -88,6 +95,13 @@ The explicitly opted-in `scripts/m3-provider-smoke.py` checks actual provider ed
 unchanged independent verifier, then cancellation and injected process failure. `--coding-only`
 is diagnostic and does not satisfy its complete gate. Provider-account/model availability is a
 separate prerequisite. Store raw evidence only under ignored `target/`; publish sanitized outcomes.
+
+The current live OpenCode gate is also blocked by automatic approval review of transmission to
+`models.opencode.ai`. Do not retry through another model, wrapper or network route to evade it.
+The exact generated input and requested destination authorization are in
+[verification/m3-live-scope.md](verification/m3-live-scope.md). Scope inspection proved the three
+task files matched the public synthetic seed, but is not a completed model task or cleanup proof.
+The Claude gate separately requires a supported host with its own authorized login.
 
 ## Earlier M2 environment blocker
 

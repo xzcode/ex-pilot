@@ -28,10 +28,13 @@ class ExternalRuntimeTest {
     }
     private ExternalRuntime runtime(String provider, String scenario) {
         String java = Path.of(System.getProperty("java.home"), "bin", System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java").toString();
+        Path fixtureHome;
+        try { fixtureHome = Files.createDirectories(temporary.resolve("isolated-fixture-home")).toRealPath(); }
+        catch (java.io.IOException failure) { throw new IllegalStateException("Cannot create the controlled fixture home", failure); }
         ExternalOptions options = new ExternalOptions(true, java, List.of("-cp", System.getProperty("java.class.path"),
                 ProviderFixture.class.getName(), provider, scenario), null, Duration.ofSeconds(10), Duration.ofSeconds(10), 65536);
-        return provider.equals("claude") ? new ClaudeCodeRuntime(options, Map.of(), temporary.resolve("isolated-fixture-home")) : new OpenCodeRuntime(options,
-                Map.of("OPENCODE_DB", ":memory:"), temporary.resolve("isolated-fixture-home"));
+        return provider.equals("claude") ? new ClaudeCodeRuntime(options, Map.of(), fixtureHome) : new OpenCodeRuntime(options,
+                Map.of("OPENCODE_DB", ":memory:"), fixtureHome);
     }
     private boolean supported(String provider) {
         return provider.equals("claude") ? ClaudeCodeRuntime.supportedFilesystem() : OpenCodeRuntime.supportedPlatform();

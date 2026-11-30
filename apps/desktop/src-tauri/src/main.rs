@@ -215,6 +215,7 @@ fn bundle_smoke(resources: &std::path::Path) -> Result<(), String> {
     // Atomically claim a new disposable directory; never follow an existing test path.
     std::fs::create_dir(&data).map_err(|e| e.to_string())?;
     eprintln!("Desktop package smoke: start bundled server");
+    eprintln!("Desktop package smoke: resource directory {}", resources.display());
     let mut backend = Backend::start(resources, &data)?;
     let first_port = backend.port;
     eprintln!("Desktop package smoke: read bundled Web console");

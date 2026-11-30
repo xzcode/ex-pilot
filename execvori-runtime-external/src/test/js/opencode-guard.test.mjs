@@ -7,7 +7,7 @@ import { applyPatch, parsePatch, reversePatch } from 'diff';
 import guard, { wholeDiff } from '../../main/resources/io/execvori/runtime/external/opencode-guard.mjs';
 
 async function fixture(action) {
-  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'execvori-guard-test-'));
+  const temporary = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'execvori-guard-test-')));
   const root = fs.mkdirSync(path.join(temporary, 'workspace')) ?? path.join(temporary, 'workspace');
   const ticket = path.join(temporary, 'authorized.json'), proof = path.join(temporary, 'ready.json');
   fs.writeFileSync(ticket, JSON.stringify({ nonce: 'test-nonce', sessionId: 'authorized-session' }));

@@ -114,7 +114,10 @@ jobs:
           $test = Start-Process -FilePath $binary -ArgumentList '--smoke-test' -RedirectStandardOutput $nativeOut -RedirectStandardError $nativeErr -Wait -PassThru
           Write-Host "Installed native smoke exit code: $($test.ExitCode)"
           Get-Content $nativeOut, $nativeErr -ErrorAction SilentlyContinue
-          if ($test.ExitCode -ne 0) { throw "Installed native smoke failed with $($test.ExitCode)" }
+          if ($test.ExitCode -ne 0) {
+            python scripts/diagnose-desktop-start.py --resources (Join-Path $destination 'resources') --output (Join-Path $evidence.FullName 'jvm-start-diagnostic.json')
+            throw "Installed native smoke failed with $($test.ExitCode); JVM startup diagnostics captured"
+          }
       - name: Preserve unsigned native candidates and evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

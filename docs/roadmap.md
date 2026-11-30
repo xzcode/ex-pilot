@@ -84,4 +84,7 @@ Proposed: free local-first client, bring-your-own authorized provider credential
 
 The [M3 verification record](verification/m3.md) separates JVM/fixture tests, real-browser and native
 package checks, actual CLI handshakes and live model tasks. A blocked provider account is not a passed
-model task. Signed/notarized distribution, upgrades and broad platform productization remain M11.
+model task. The current OpenCode live gate additionally requires the explicit external-destination
+authorization described in [its reviewable input scope](verification/m3-live-scope.md); an automatic
+approval rejection must not be bypassed through another execution route. Signed/notarized
+distribution, upgrades and broad platform productization remain M11.
