@@ -94,3 +94,13 @@ If the live gate exposes a protocol/version or host-policy incompatibility, fix 
 that boundary and retain the failing evidence. Complete M2 only after all three live scenarios
 pass. Desktop/Web UI and other external adapters remain M3; a native model/tool harness
 remains M4. No GUI, remote worker or commercial service is delivered by this candidate.
+
+## Parallel M3 Web console slice
+
+The initial Vue control console is being developed against the unchanged durable API while the M2
+real-provider gate remains blocked. It includes safe same-origin browser mutations, paginated
+projects/sessions/runs, SSE replay, approvals, artifact views, cancellation and explicit retries.
+See [web-console.md](web-console.md) and [verification/m3-web.md](verification/m3-web.md).
+Do not mark M2 or M3 complete until their remaining gates pass. The GUI does not yet reconcile
+interrupted workspace guards; use the existing explicit CLI process-stop verification workflow.
+Claude Code, OpenCode, Git worktree management, Tauri packaging and other locales remain open.

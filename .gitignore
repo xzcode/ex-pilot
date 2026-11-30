@@ -25,3 +25,7 @@ Thumbs.db
 node_modules/
 dist/
 __pycache__/
+
+# Browser test outputs
+apps/web/test-results/
+apps/web/playwright-report/

@@ -46,3 +46,7 @@ Do not copy code, branding, fixtures or assets from reference products without r
 Preserve applicable `LICENSE`, `NOTICE` and copyright files when packaging project source and dependencies. The server's nested dependencies retain their own embedded metadata. Before publishing a distributable release, review the resolved runtime graph and ship additional attributions required by the actual packaged artifacts. Source licensing does not settle trademarks, model-service terms or subscription authentication rules.
 
 Generated outputs, local caches, downloaded SDKs and private package credentials do not belong in Git. Builds must not depend on an undocumented private artifact repository. Any future commercial integration needs its own documented interface and redistribution review.
+
+## M3 Web console dependencies
+
+Vue 3.5.46 is the UI runtime; Vite 8.4.0, its Vue plugin 6.0.11, TypeScript 5.9.3, vue-tsc 3.3.14 and Playwright 1.65.1 are development/build/test tools. The npm lockfile pins the resolved graph and integrity values. Vue is MIT-licensed; Vite generates third-party-licenses.md alongside the browser assets, which is packaged into the JAR. The build does not load a remote CDN at runtime. Build tools and the test browser are not shipped. A complete release-level license/advisory audit remains required.

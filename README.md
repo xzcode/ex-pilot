@@ -19,11 +19,35 @@ Execvori has SQLite-backed projects, sessions, runs, events and approvals, with 
 | Durable ordered events, JSON pagination and SSE reconnect | Context compaction and provider checkpoint resume |
 | Scoped file approvals, cancellation and linked retries | Automated worktree management and broader approval policies |
 | Tool events and artifacts with provenance/hash metadata | A general independent artifact-verification service |
-| Local API, CLI and separate fixture/real-provider acceptance scripts | Remote workers, Vue / Tauri clients and multi-agent scheduling |
+| Local API, CLI and separate fixture/real-provider acceptance scripts | Remote workers, Tauri packaging and multi-agent scheduling |
 
 The adapter's implementation and its acceptance evidence are separate. `scripts/m2-smoke.py` uses a clearly labeled simulated protocol peer; it proves neither a model call nor a working provider sandbox. `scripts/m2-codex-smoke.py` is the explicit real-provider gate: an actual Codex edit must fix a failing independent verifier, and real process cancellation/failure must be observed. See the [M2 verification record](docs/verification/m2.md) for the gate's observed outcome and any environment blocker. A successful version/login probe alone does not prove app-server startup, model access or quota.
 
 Prompts, workspace paths, tool output and execution history are stored in plaintext SQLite. An enabled Codex run can send project context to the configured provider and edit its authorized Git workspace. Execvori does not read or copy Codex authentication files, supply subscriptions or store provider credentials. Review the [local execution boundary](docs/security/threat-model.md) before enabling it.
+
+## Local Web control console (M3 work in progress)
+
+The initial Vue 3 / TypeScript console is packaged with the server when its frontend is built.
+It creates projects, sessions and runs, displays runtime availability, follows durable SSE events,
+reviews approvals and artifacts, and requests cancellation or linked retries. English and Simplified
+Chinese follow the system locale by default; four selectable themes are retained locally. It does not
+enable a remote listener, resume provider threads or supply new provider adapters.
+
+Build the frontend before Maven packaging (Node.js 24 is used in CI):
+
+    cd apps/web
+    npm ci --ignore-scripts --no-audit --no-fund
+    npm run build
+    cd ../..
+    ./mvnw -B -ntp clean verify
+
+Start the JAR below and open http://127.0.0.1:7820/ directly in a local browser. A Java-only build
+without a frontend distribution remains supported for CLI/API use. The browser accepts only the
+same loopback origin, with a process-scoped random capability for writes. Do not expose the local
+service through a proxy or tunnel. See [the console guide](docs/web-console.md).
+
+The M2 live-provider gate and the rest of M3 (Claude Code/OpenCode, Git worktrees and desktop
+packaging) remain pending. The system API continues reporting M2 until the stage is complete.
 
 ## Build
 
@@ -110,7 +134,7 @@ Routine operations already allowed by the sandbox may execute without an approva
 
 Recovered in-flight runs remain `PAUSED`; there is no automatic provider resume or replay of a previously started attempt. **An orderly server shutdown, including Ctrl+C, also pauses active external attempts and retains their workspace guards**, even when child-process cleanup finishes. Crash recovery and unconfirmed cleanup retain the same guard. After any such interrupted external attempt, inspect `projects guard PROJECT_ID`, confirm the previous provider **and child tools** have stopped, then use `projects reconcile PROJECT_ID --run RUN_ID --confirm-stopped` before further workspace execution or retrying/canceling that paused attempt. Reconciliation refuses a known live original provider process and performs no automatic kill.
 
-Use a local filesystem for the database. The service enforces loopback binding and rejects browser-origin mutations; it provides no multi-user authentication, encrypted store or container boundary. Codex's sandbox is delegated to the installed runtime and operating system, with limits described in the [threat model](docs/security/threat-model.md).
+Use a local filesystem for the database. The service enforces loopback binding, matching Host and same-origin browser capabilities; it provides no multi-user authentication, encrypted store or container boundary. Codex's sandbox is delegated to the installed runtime and operating system, with limits described in the [threat model](docs/security/threat-model.md).
 
 ## Modules and product direction
 
@@ -125,7 +149,7 @@ Use a local filesystem for the database. The service enforces loopback binding a
 | `execvori-server` | Spring Boot 3.5.16 / WebFlux API and SSE |
 | `execvori-cli` | Local diagnostics plus HTTP control commands |
 
-Future clients use Vue 3 / TypeScript, a Tauri desktop shell and a later mobile control client. The UI plan includes system-locale selection and black, gray, soft-white and white themes. Other providers, the native harness, remote workers and a general verification service remain later work.
+The initial local Web console uses Vue 3 / TypeScript and includes English/Chinese and system-locale selection plus black, gray, soft-white and white themes. Tauri packaging, other UI languages and a later mobile control client remain planned. Other providers, the native harness, remote workers and a general verification service remain later work.
 
 There is no arbitrary product-level project, session or task-count cap. Active execution has a configurable concurrency bound (default `4`), and request, event-page and provider-output sizes are bounded. One attempt owns a session at a time; workspace execution is also serialized to avoid overlapping writes.
 

@@ -11,7 +11,7 @@ javac -version
 ./mvnw -B -ntp clean verify
 ```
 
-On Windows use `mvnw.cmd`. First use downloads Maven, plugins and dependencies. Import the root `pom.xml` in an IDE and select JDK 21. The eight-module reactor produces these entry points:
+On Windows use `mvnw.cmd`. First use downloads Maven, plugins and dependencies. Import the root `pom.xml` in an IDE and select JDK 21. The eight-module reactor produces these entry points (the optional Web console is built separately before Maven packaging; see [web-console.md](web-console.md)):
 
 | Artifact | Use |
 | --- | --- |
@@ -167,7 +167,7 @@ curl -H 'Content-Type: application/json' \
   http://127.0.0.1:7820/api/v1/runs
 ```
 
-PowerShell can use `Invoke-RestMethod` with the same URI, `-Method Post`, `-ContentType application/json` and JSON `-Body`. Browser-origin mutations are rejected; a browser UI is not yet a supported client.
+PowerShell can use `Invoke-RestMethod` with the same URI, `-Method Post`, `-ContentType application/json` and JSON `-Body`. Browser-origin mutations are accepted only with the local same-origin checks and process-scoped capability described in [web-console.md](web-console.md). Origin-less local CLI commands remain supported.
 
 ### Cancellation and result evidence
 
@@ -210,7 +210,7 @@ Prompts are limited to 16,384 UTF-16 code units; the default body buffer is 64 K
 | Status | Typical cause |
 | --- | --- |
 | `400` | Invalid JSON, fields, scenario, UUID, cursor or page size |
-| `403` | Browser-origin mutation, missing/revoked/mismatched workspace grant, or unresolved interrupted execution |
+| `403` | Invalid Host, cross-origin/unauthorized browser mutation, missing/revoked/mismatched workspace grant, or unresolved interrupted execution |
 | `404` | Resource or route does not exist |
 | `409` | Conflicting approval/state/guard operation, overlapping grant, or a known provider still running during reconciliation |
 | `413` | Request body exceeds the configured buffer limit |

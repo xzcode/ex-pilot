@@ -11,7 +11,7 @@ Persistent assets include project names, workspace paths/grants, prompts, sessio
 | Boundary or risk | Implemented control | Remaining limit |
 | --- | --- | --- |
 | Unauthenticated network API | Loopback-only bind; separate management port rejected | Local software can call it; tunnels/proxies can expose it |
-| Browser-origin mutations | Reject unsafe methods with `Origin`; JSON required for creation/decisions | Header checks do not establish identity or prevent malicious local clients |
+| Browser-origin requests | Matching loopback Host/port, reject cross-origin requests, require same-origin fetch metadata and a random per-process capability for browser mutations; no CORS, no framing | Local native clients may still use the API without browser headers; not user authentication |
 | Oversized input/workload | Request/prompt/page bounds and configurable active-run concurrency | No hostile multi-user rate limiting or tenancy system |
 | Competing schedulers for one DB | File lock enforces one owning Execvori process | It is not a distributed lease or a guard against unrelated SQLite editors |
 | Partial state/event updates | Transactional state changes and event appends before publication | Disk, OS and storage failures remain possible; tests are not a hardware-durability proof |
@@ -73,3 +73,9 @@ Repository content, model output, tool responses and adapter logs are untrusted 
 External actions with uncertain effects require reconciliation before replay. Explicit retry records a new attempt; it does not make deployments, pushes or destructive commands safe to repeat.
 
 Remote or browser clients need authentication, transport protection, origin/CSRF policy and credential revocation. Remote workers also need enrollment, leases and reconnect semantics. Revisit this threat model when those boundaries are introduced and retain clear distinctions between implemented protections and future work.
+
+## M3 local browser capability
+
+The browser console is same-origin static content from the packaged server. The filter rejects unrecognized Host/port values to reduce DNS rebinding exposure, rejects cross-origin requests and requires same-origin fetch metadata plus an unguessable process-scoped header for browser writes. Capability acquisition requires the custom browser header and same-origin fetch metadata. The token is held only in page memory and regenerated on restart. No CORS permission, external scripts, embedding, credential persistence or public listener is added. A stale-token mutation fails visibly and is not automatically retried.
+
+These controls address hostile websites, not malicious local programs, which can send native requests or forge headers. Local host trust remains required. Vue escapes provider text and artifacts instead of interpreting them as HTML. The browser cannot automatically reconcile a retained workspace guard. Remote authentication and stronger host isolation remain separate gates.
