@@ -1,0 +1,19 @@
+{
+  "brand_version": "1.0",
+  "revision": "v1.0.0-rollout.2",
+  "repository": "xzcode/ex-brand",
+  "commit": "70ac6162242840d73bb19b1e3a26ebf819d4293f",
+  "product": "execvori-ex",
+  "reviewed_png_sha256": "169f0865fc33f14599813f5a382b2337b9ae2d8cf6916a243b986b5c6e63adc3",
+  "files": {
+    "assets/ex-brand/icon.png": {
+      "sha256": "5c902daa171ed60f38b83f98368b49617b70cb5ccd58d40bdcc047fa580e35b7",
+      "source": "icons/execvori-ex/256.png"
+    },
+    "assets/ex-brand/master.svg": {
+      "sha256": "1e5998a62d57b4774ac7c1f055259229d3da24db481daa4bef615735e0ea9a58",
+      "source": "icons/execvori-ex/master.svg"
+    }
+  },
+  "notes": "Exact adopted candidate master. SVG contains the shared raster badge; no independent rebrand. Packaging runtime verification remains separate."
+}

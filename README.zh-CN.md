@@ -1,5 +1,7 @@
 # Execvori EX
 
+<img src="assets/ex-brand/icon.png" width="80" height="80" alt="Execvori EX logo" />
+
 **统一 AI 智能体控制与执行平台**
 
 从智能到执行。

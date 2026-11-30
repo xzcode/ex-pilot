@@ -1,5 +1,7 @@
 # Execvori EX
 
+<img src="assets/ex-brand/icon.png" width="80" height="80" alt="Execvori EX logo" />
+
 **AI Agent Control & Execution Platform**
 
 *From Intelligence to Execution.*
