@@ -3,7 +3,10 @@
 mod backend;
 
 use backend::Backend;
-use std::sync::{atomic::{AtomicBool, AtomicI32, Ordering}, Arc, Mutex};
+use std::sync::{
+    atomic::{AtomicBool, AtomicI32, Ordering},
+    Arc, Mutex,
+};
 use std::thread;
 use std::time::Duration;
 use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
@@ -20,7 +23,9 @@ struct State {
 
 fn local_navigation(url: &tauri::Url, origin: &Option<String>) -> bool {
     if let Some(origin) = origin {
-        url.origin().ascii_serialization() == *origin && url.username().is_empty() && url.password().is_none()
+        url.origin().ascii_serialization() == *origin
+            && url.username().is_empty()
+            && url.password().is_none()
     } else {
         url.scheme() == "tauri" && url.host_str() == Some("localhost")
             || url.scheme() == "http" && url.host_str() == Some("tauri.localhost")
@@ -38,12 +43,19 @@ fn message(app: &tauri::AppHandle, text: &str) {
 }
 
 fn stop_for_exit(handle: &tauri::AppHandle, state: &Arc<State>) {
-    if state.closing.swap(true, Ordering::AcqRel) { return; }
+    if state.closing.swap(true, Ordering::AcqRel) {
+        return;
+    }
     let state = state.clone();
     let handle = handle.clone();
     thread::spawn(move || {
-        let outcome = state.backend.lock().unwrap().as_mut()
-            .map(|backend| backend.shutdown(Duration::from_secs(30))).unwrap_or(Ok(()));
+        let outcome = state
+            .backend
+            .lock()
+            .unwrap()
+            .as_mut()
+            .map(|backend| backend.shutdown(Duration::from_secs(30)))
+            .unwrap_or(Ok(()));
         match outcome {
             Ok(()) => {
                 state.backend.lock().unwrap().take();
@@ -67,8 +79,12 @@ fn main() {
     }
     let context = tauri::generate_context!();
     if smoke {
-        let resources = tauri::utils::platform::resource_dir(context.package_info(), &tauri::utils::Env::default())
-            .expect("Cannot locate desktop resources").join("resources");
+        let resources = tauri::utils::platform::resource_dir(
+            context.package_info(),
+            &tauri::utils::Env::default(),
+        )
+        .expect("Cannot locate desktop resources")
+        .join("resources");
         if let Err(error) = bundle_smoke(&resources) {
             eprintln!("{error}");
             std::process::exit(1);
@@ -189,7 +205,11 @@ fn main() {
         .expect("Cannot initialize Execvori EX desktop");
     app.run(move |handle, event| {
         match event {
-            RunEvent::WindowEvent { label, event: tauri::WindowEvent::CloseRequested { api, .. }, .. } if label == "main" => {
+            RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::CloseRequested { api, .. },
+                ..
+            } if label == "main" => {
                 // Keep the actual window alive so a slow/uncertain shutdown remains visible.
                 api.prevent_close();
                 stop_for_exit(handle, &state);
@@ -202,20 +222,32 @@ fn main() {
         }
     });
     if ui_smoke {
-        let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("execvori-desktop-smoke-{}", std::process::id())));
+        let _ = std::fs::remove_dir_all(
+            std::env::temp_dir().join(format!("execvori-desktop-smoke-{}", std::process::id())),
+        );
     }
     let exit_code = finish_state.exit_code.load(Ordering::Acquire);
-    if exit_code != 0 { std::process::exit(exit_code); }
+    if exit_code != 0 {
+        std::process::exit(exit_code);
+    }
 }
 
 fn bundle_smoke(resources: &std::path::Path) -> Result<(), String> {
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-        .map_err(|e| e.to_string())?.as_nanos();
-    let data = std::env::temp_dir().join(format!("execvori-desktop-package-{}-{stamp}", std::process::id()));
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_nanos();
+    let data = std::env::temp_dir().join(format!(
+        "execvori-desktop-package-{}-{stamp}",
+        std::process::id()
+    ));
     // Atomically claim a new disposable directory; never follow an existing test path.
     std::fs::create_dir(&data).map_err(|e| e.to_string())?;
     eprintln!("Desktop package smoke: start bundled server");
-    eprintln!("Desktop package smoke: resource directory {}", resources.display());
+    eprintln!(
+        "Desktop package smoke: resource directory {}",
+        resources.display()
+    );
     let mut backend = Backend::start(resources, &data)?;
     let first_port = backend.port;
     eprintln!("Desktop package smoke: read bundled Web console");
@@ -230,7 +262,9 @@ fn bundle_smoke(resources: &std::path::Path) -> Result<(), String> {
     let check = reopened.smoke_check();
     eprintln!("Desktop package smoke: stop reopened server");
     reopened.shutdown(Duration::from_secs(30))?;
-    if !stable_origin { return Err("The desktop origin changed on restart".into()); }
+    if !stable_origin {
+        return Err("The desktop origin changed on restart".into());
+    }
     check?;
     eprintln!("Desktop package smoke: remove disposable data");
     std::fs::remove_dir_all(data).map_err(|e| e.to_string())?;
@@ -284,11 +318,27 @@ mod tests {
     #[test]
     fn native_navigation_is_limited_to_the_owned_origin() {
         let origin = Some("http://127.0.0.1:41001".into());
-        assert!(local_navigation(&"http://127.0.0.1:41001/#session".parse().unwrap(), &origin));
-        for url in ["http://127.0.0.1:41002/", "https://127.0.0.1:41001/", "https://example.org/", "file:///etc/passwd", "http://user@127.0.0.1:41001/", "http://localhost:41001/"] {
+        assert!(local_navigation(
+            &"http://127.0.0.1:41001/#session".parse().unwrap(),
+            &origin
+        ));
+        for url in [
+            "http://127.0.0.1:41002/",
+            "https://127.0.0.1:41001/",
+            "https://example.org/",
+            "file:///etc/passwd",
+            "http://user@127.0.0.1:41001/",
+            "http://localhost:41001/",
+        ] {
             assert!(!local_navigation(&url.parse().unwrap(), &origin), "{url}");
         }
-        assert!(local_navigation(&"tauri://localhost/index.html".parse().unwrap(), &None));
-        assert!(!local_navigation(&"http://127.0.0.1:41001/".parse().unwrap(), &None));
+        assert!(local_navigation(
+            &"tauri://localhost/index.html".parse().unwrap(),
+            &None
+        ));
+        assert!(!local_navigation(
+            &"http://127.0.0.1:41001/".parse().unwrap(),
+            &None
+        ));
     }
 }

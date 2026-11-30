@@ -86,7 +86,7 @@ class ControlApiTest {
         String projectId = post("/api/v1/projects", Map.of("name", "Inventory fixture", "workspace", root.toString()))
                 .path("id").asText();
         String base = "/api/v1/projects/" + projectId;
-        client.get().uri(base + "/worktrees").exchange().expectStatus().is4xxClientError();
+        client.get().uri(base + "/worktrees").exchange().expectStatus().is4xxClientError().expectBody(Void.class);
         post(base + "/execution-authorization", Map.of("workspace", root.toString(), "authorized", true));
         client.get().uri(base + "/worktrees").exchange().expectStatus().isOk()
                 .expectBody().jsonPath("$.length()").isEqualTo(1)
@@ -94,10 +94,10 @@ class ControlApiTest {
         for (String runtime : List.of("claude-code", "opencode")) {
             client.post().uri("/api/v1/sessions").contentType(MediaType.APPLICATION_JSON)
                     .bodyValue(Map.of("projectId", projectId, "runtimeId", runtime))
-                    .exchange().expectStatus().isEqualTo(503);
+                    .exchange().expectStatus().isEqualTo(503).expectBody(Void.class);
         }
         post(base + "/execution-authorization/revoke", Map.of());
-        client.get().uri(base + "/worktrees").exchange().expectStatus().is4xxClientError();
+        client.get().uri(base + "/worktrees").exchange().expectStatus().is4xxClientError().expectBody(Void.class);
     }
 
     @Test
@@ -129,7 +129,7 @@ class ControlApiTest {
     void perRequestResourceBoundsAreEnforced() {
         client.post().uri("/api/v1/demo/run").contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"prompt\":\"" + "x".repeat(16_385) + "\"}")
-                .exchange().expectStatus().isBadRequest();
+                .exchange().expectStatus().isBadRequest().expectBody(Void.class);
         client.post().uri("/api/v1/demo/run").contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"prompt\":\"" + "x".repeat(70_000) + "\"}")
                 .exchange().expectStatus().isEqualTo(413)
@@ -152,13 +152,13 @@ class ControlApiTest {
         String host = "127.0.0.1:" + port;
         String origin = "http://" + host;
         String route = "/api/v1/browser/session";
-        client.get().uri(route).header("Host", host).exchange().expectStatus().isForbidden();
+        client.get().uri(route).header("Host", host).exchange().expectStatus().isForbidden().expectBody(Void.class);
         client.get().uri(route).header("Host", host).header("Sec-Fetch-Site", "cross-site")
-                .header("X-Execvori-Browser", "1").exchange().expectStatus().isForbidden();
+                .header("X-Execvori-Browser", "1").exchange().expectStatus().isForbidden().expectBody(Void.class);
         client.get().uri("/api/v1/projects").header("Host", "rebind.invalid:" + port)
                 .exchange().expectStatus().isForbidden().expectBody().jsonPath("$.code").isEqualTo("LOCAL_HOST_REQUIRED");
         client.get().uri("/api/v1/projects").header("Host", host).header("Origin", "https://untrusted.example")
-                .exchange().expectStatus().isForbidden().expectHeader().doesNotExist("Access-Control-Allow-Origin");
+                .exchange().expectStatus().isForbidden().expectHeader().doesNotExist("Access-Control-Allow-Origin").expectBody(Void.class);
         JsonNode session = client.get().uri(route).header("Host", host).header("Sec-Fetch-Site", "same-origin")
                 .header("X-Execvori-Browser", "1").exchange().expectStatus().isOk()
                 .expectHeader().valueEquals("Cache-Control", "no-store")
@@ -171,16 +171,16 @@ class ControlApiTest {
             client.post().uri("/api/v1/demo/run").header("Host", host).header("Origin", origin)
                     .header("Sec-Fetch-Site", "same-origin").header("X-Execvori-Browser", "1")
                     .header("X-Execvori-Token", badToken).contentType(MediaType.APPLICATION_JSON)
-                    .bodyValue(Map.of("prompt", "Browser fixture")).exchange().expectStatus().isForbidden();
+                    .bodyValue(Map.of("prompt", "Browser fixture")).exchange().expectStatus().isForbidden().expectBody(Void.class);
         }
         client.post().uri("/api/v1/demo/run").header("Host", host).header("Origin", "https://untrusted.example")
                 .header("Sec-Fetch-Site", "cross-site").header("X-Execvori-Browser", "1")
                 .header("X-Execvori-Token", token).contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("prompt", "Browser fixture")).exchange().expectStatus().isForbidden();
+                .bodyValue(Map.of("prompt", "Browser fixture")).exchange().expectStatus().isForbidden().expectBody(Void.class);
         client.post().uri("/api/v1/demo/run").header("Host", host)
                 .header("Sec-Fetch-Site", "same-origin").header("X-Execvori-Browser", "1")
                 .header("X-Execvori-Token", token).contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("prompt", "Browser fixture")).exchange().expectStatus().isForbidden();
+                .bodyValue(Map.of("prompt", "Browser fixture")).exchange().expectStatus().isForbidden().expectBody(Void.class);
         client.post().uri("/api/v1/demo/run").header("Host", host).header("Origin", origin)
                 .header("Sec-Fetch-Site", "same-origin").header("X-Execvori-Browser", "1")
                 .header("X-Execvori-Token", token).contentType(MediaType.APPLICATION_JSON)
@@ -190,8 +190,8 @@ class ControlApiTest {
 
     @Test
     void unknownApiAndUnexposedManagementEndpointsRemainUnavailable() {
-        client.get().uri("/api/v1/workers").exchange().expectStatus().isNotFound();
-        client.get().uri("/actuator/env").exchange().expectStatus().isNotFound();
+        client.get().uri("/api/v1/workers").exchange().expectStatus().isNotFound().expectBody(Void.class);
+        client.get().uri("/actuator/env").exchange().expectStatus().isNotFound().expectBody(Void.class);
     }
 
     @Test
@@ -239,7 +239,7 @@ class ControlApiTest {
         assertNotNull(approvals);
         String approval = approvals.get(0).path("id").asText();
         client.post().uri("/api/v1/approvals/" + approval + "/decision").contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("approved", "true")).exchange().expectStatus().isBadRequest();
+                .bodyValue(Map.of("approved", "true")).exchange().expectStatus().isBadRequest().expectBody(Void.class);
         post("/api/v1/approvals/" + approval + "/decision", Map.of("approved", true));
         awaitState(approvalRun, "SUCCEEDED");
         client.post().uri("/api/v1/approvals/" + approval + "/decision").contentType(MediaType.APPLICATION_JSON)
@@ -286,12 +286,12 @@ class ControlApiTest {
                 .expectBody().jsonPath("$.authorized").isEqualTo(false);
         client.post().uri(authorization).contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("workspace", directory.toRealPath().toString(), "authorized", true))
-                .exchange().expectStatus().is4xxClientError();
+                .exchange().expectStatus().is4xxClientError().expectBody(Void.class);
         client.get().uri(authorization).exchange().expectStatus().isOk()
                 .expectBody().jsonPath("$.authorized").isEqualTo(false);
         client.post().uri(authorization).contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("workspace", workspace.toString(), "authorized", "true"))
-                .exchange().expectStatus().isBadRequest();
+                .exchange().expectStatus().isBadRequest().expectBody(Void.class);
         assertTrue(post(authorization, Map.of("workspace", workspace.toString(), "authorized", true))
                 .path("authorized").asBoolean());
         client.post().uri("/api/v1/sessions").contentType(MediaType.APPLICATION_JSON)
@@ -333,7 +333,7 @@ class ControlApiTest {
                 Map.of("runId", runId.toString(), "confirmedStopped", "true"),
                 Map.of("runId", "invalid", "confirmedStopped", true))) {
             client.post().uri(guardPath + "/reconcile").contentType(MediaType.APPLICATION_JSON)
-                    .bodyValue(invalid).exchange().expectStatus().isBadRequest();
+                    .bodyValue(invalid).exchange().expectStatus().isBadRequest().expectBody(Void.class);
         }
         client.get().uri(guardPath).exchange().expectStatus().isOk()
                 .expectBody().jsonPath("$.runId").isEqualTo(runId.toString());

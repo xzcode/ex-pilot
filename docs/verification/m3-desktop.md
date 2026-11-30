@@ -96,3 +96,32 @@ The Windows installer payload was downloaded and inspected: it contains the nati
 does not explain or override the failed installed-native gate. The workflow now captures separate
 installer/native stdout, stderr and exit codes and checks installed file presence, so the next
 run can identify the failure precisely. No runtime safety policy was relaxed in response.
+
+## Windows JVM startup cause and compatibility fix
+
+At commit `034f5fad8885cf3acb2ef7ba1b5be4088dcc8315`,
+[run 46473096843](https://github.com/xzcode/execvori-ex/actions/runs/46473096843) again passed
+Linux native WebView acceptance (job `142039921667`) and macOS package/launcher acceptance
+(job `142039921472`). Windows job `142039920717` installed the NSIS package successfully,
+but the native launcher failed before the bundled server announced readiness.
+
+The failure-only diagnostic ran the same installed Java executable and JAR with a fresh empty
+database, retained stdin and captured bounded output. Ordinary `D:\...` paths returned
+readiness and exited normally after stdin closed. Tauri's resource resolver supplied
+`\\?\D:\...` verbatim paths; using those paths reproduced an immediate HotSpot fatal error:
+
+```text
+Internal Error (classLoader.cpp:372)
+guarantee(name != nullptr) failed: jimage file name is null
+```
+
+This is observed JVM startup evidence, not an inference from package contents or a port-retry
+workaround. The launcher now uses pinned `dunce 1.0.5` to simplify each complete Java, JAR,
+working-directory and database path only when its meaning can be preserved. Windows paths
+that still require a verbatim/device prefix are rejected explicitly before launching Java.
+The database argument remains an `OsString`; no lossy display/string conversion is used.
+
+Two Windows regression groups cover spaces/Unicode and rejection of unsafe special or long
+paths. The next installed-native gate uses an installation directory containing spaces and
+Chinese characters and still requires normal startup, HTTP access, shutdown and same-origin
+restart. This source fix is not claimed accepted on Windows until that real gate passes.

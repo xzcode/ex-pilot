@@ -19,6 +19,13 @@ server attachment mode. The WebView may navigate only within the resulting exact
 New windows and downloads are denied. No native IPC capability or shell/filesystem plugin is
 granted to the WebView; the existing same-origin browser token and HTTP access checks apply.
 
+On Windows, the launcher converts Tauri's canonical resource paths to ordinary local drive
+paths only when that conversion preserves their exact meaning. This avoids a bundled HotSpot
+startup failure with Windows verbatim paths. Special device/UNC paths and canonical paths too
+long to convert safely fail with an explicit unsupported-path message before Java starts;
+use a shorter local installation and application-data directory with ordinary Windows names.
+Spaces and Unicode remain intact in the executable, JAR and database arguments.
+
 The desktop uses a persistent database in Tauri's per-user application data directory for
 `io.execvori.desktop`, separate from the standalone server's default `~/.execvori/execvori.db`.
 Opening a second instance never adopts another process or overrides the SQLite ownership lock.

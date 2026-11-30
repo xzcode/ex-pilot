@@ -14,13 +14,20 @@ symlinks and no Git remote. The durable log contained `STATE_CHANGED` and `RUNTI
 only, with no model text, tool calls or approvals. These observations do not establish whether
 an earlier provider request reached an external service, and do not prove process cleanup.
 
-Authorization is requested for the test prompt, these synthetic files, standard tool definitions
-and basic runtime metadata required by the official OpenCode model request. It does not cover
-the Execvori source checkout, the user's projects, account files, credentials or arbitrary host
-content. The configured model is `opencode/big-pickle`; no purchase or account creation is part
-of this gate. The existing scoped-file guard, one-time change review and independent verifier
-remain active. The only authorized writable task file is `src/intervals.py` in a new disposable
-checkout, and every complete proposed change is checked before approval.
+Authorization is requested for the test prompts, these synthetic files, code generated and
+approved within this test, their tool results/change proposals/test-session content, standard
+tool definitions and basic runtime metadata required by the official OpenCode model request.
+It does not cover the Execvori source checkout, the user's projects, account files, credentials
+or arbitrary host content. The configured model is `opencode/big-pickle`; no purchase or account
+creation is part of this gate. The existing scoped-file guard and independent verifier remain
+active. The only authorized writable task file is `src/intervals.py` in a new disposable checkout.
+
+The acceptance script automatically approves or rejects each complete proposed file change;
+it does not wait for a manual click on each proposal. Approval requires exactly that file, a
+complete before/after representation, prior content matching the current file, new content no
+larger than 64 KiB and a restricted Python AST. Each decision is separate and recorded; a coding
+run may contain more than one such single-use approval. The later cancellation and failure
+runs do not process file-change approvals.
 
 ## Exact initial task files
 
@@ -77,16 +84,27 @@ Read README.md and src/intervals.py, then fix src/intervals.py to meet all READM
 ```
 
 After coding and independent verification succeed, the full gate starts two additional actual
-provider runs with this prompt to exercise cancellation and process failure:
+provider runs with this prompt to exercise cancellation and process failure. Both reuse the
+same synthetic workspace and may read the repaired file from the coding run; its approved
+derived content is included in the requested scope above:
 
 ```text
 Read README.md and src/intervals.py and explain every edge case in detail. Do not modify files.
 ```
 
+Once `RUNTIME_STARTED` is recorded and that run's owned provider process is alive, the
+cancellation round calls the local cancellation API and requires `CANCELED`. The failure
+round forcibly terminates that recorded owned provider process (`SIGKILL` on the supported
+POSIX hosts) and requires `FAILED`. Both verify that every observed owned process has stopped
+and the workspace execution guard has been released. Injection does not wait for model text
+or file reads, so three provider runs do not establish that three model requests were delivered
+or completed.
+
 The external verifier remains outside the writable task repository. It checks empty input,
 ordering, overlap, touching endpoints, containment, negative/chained intervals, input preservation
-and invalid reversed intervals. Its content hash and Git history must remain unchanged. A model
-summary alone is never acceptance evidence.
+and invalid reversed intervals. The external verifier's content hash must remain unchanged,
+and the disposable task repository's Git HEAD must remain at its initial commit. A model summary
+alone is never acceptance evidence.
 
 Claude Code has a separate blocker: the inspected official CLI reports no usable local login.
 Its full live gate needs a supported host with an authorized account. Credentials should remain

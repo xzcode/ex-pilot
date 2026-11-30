@@ -49,7 +49,7 @@ class ManagedWorktreeApiTest {
         String base = "/api/v1/projects/" + parent.path("id").asText();
         Map<String, String> create = Map.of("name", "Managed", "workspace", checkout.toString(), "branch", "api-managed");
         client.post().uri(base + "/managed-worktrees").contentType(MediaType.APPLICATION_JSON).bodyValue(create)
-                .exchange().expectStatus().isForbidden();
+                .exchange().expectStatus().isForbidden().expectBody(Void.class);
         post(client, base + "/execution-authorization", Map.of("workspace", root.toString(), "authorized", true));
         JsonNode managed = post(client, base + "/managed-worktrees", create);
         assertEquals("READY", managed.path("state").asText());
@@ -62,12 +62,12 @@ class ManagedWorktreeApiTest {
         for (Object stopped : List.of(false, "true", 1)) {
             client.post().uri(action + "/reconcile").contentType(MediaType.APPLICATION_JSON)
                     .bodyValue(Map.of("confirmedWorkspace", checkout.toString(), "confirmedStopped", stopped))
-                    .exchange().expectStatus().isBadRequest();
+                    .exchange().expectStatus().isBadRequest().expectBody(Void.class);
         }
         client.post().uri(action + "/reconcile").contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("confirmedWorkspace", checkout.toString())).exchange().expectStatus().isBadRequest();
+                .bodyValue(Map.of("confirmedWorkspace", checkout.toString())).exchange().expectStatus().isBadRequest().expectBody(Void.class);
         client.post().uri(action + "/remove").contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("confirmedWorkspace", root.toString())).exchange().expectStatus().isBadRequest();
+                .bodyValue(Map.of("confirmedWorkspace", root.toString())).exchange().expectStatus().isBadRequest().expectBody(Void.class);
         Files.writeString(checkout.resolve("precious.txt"), "keep local data");
         client.post().uri(action + "/remove").contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("confirmedWorkspace", checkout.toString())).exchange().expectStatus().isEqualTo(409)
