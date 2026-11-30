@@ -54,3 +54,24 @@ The separate Playwright suite exercises the shared Vue controls and preferences 
 
 Record final workflow run IDs and conclusions after observing them; creating a workflow file
 does not count as passing native UI or another platform's packaging acceptance.
+
+## Hosted Linux native UI accepted
+
+The desktop/worktree checkpoint at commit `24fbcf9162f3b3df617a874a4cee786b507c2bbc`
+was tested by [Native desktop packages run 46462036781](https://github.com/xzcode/execvori-ex/actions/runs/46462036781).
+The [Ubuntu 24.04 job 142000575177](https://github.com/xzcode/execvori-ex/actions/runs/46462036781/job/142000575177)
+completed **successfully**. Its logs were inspected, including all three Rust boundary tests,
+bundled-Java lifecycle checks, optimized `.deb` packaging, extracted native executable startup
+and stable-origin restart. The actual Tauri WebView under Xvfb returned:
+
+```json
+{"nativeWebview":"passed","checks":["browser-token","same-origin-mutations","stub-run","terminal-sse"]}
+```
+
+This closes the previously blocked Linux native UI proof for that source checkpoint. It does
+not mean Windows/macOS or a later integrated source commit were tested by that job.
+
+In the same run, Windows job `142000574403` failed while Python decoded Cargo's UTF-8 JSON
+metadata with Windows cp1252. The preparation script now requests UTF-8 explicitly; a focused
+local reproduction with non-ASCII metadata passes, and a new Windows CI run is still required.
+The macOS job was still queued when this observation was recorded.

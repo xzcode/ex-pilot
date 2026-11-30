@@ -107,6 +107,7 @@ test('local browser creates project and session, approves, cancels and replays p
   page.once('dialog', d => d.accept())
   await page.getByRole('button',{name:'Cancel run',exact:true}).click()
   await expect(page.locator('.run-detail .section-title').first()).toContainText('Canceled',{timeout:15_000})
+  await expect(page.locator('.run-item.active')).toContainText('Canceled')
   await expect(page.locator('.event').filter({hasText:'RUN_FINISHED'})).toHaveCount(1)
   await page.screenshot({path:test.info().outputPath('console-overview.png'),fullPage:true})
   await page.getByLabel('Language').selectOption('zh')

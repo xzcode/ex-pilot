@@ -136,14 +136,17 @@ async function chooseSession(s: Session) {
   session.value = s; scenario.value = 'normal'; prompt.value = ''; clearRun(); runs.value = []; runOffset.value = 0
   try { await loadRuns(0) } catch(e) { if (epoch === sessionEpoch) report(e) }
 }
+function updateRun(run: ManagedRun) {
+  selected.value = run
+  const index = runs.value.findIndex(r => r.run.id === run.run.id)
+  if (index >= 0) runs.value[index] = run
+}
 async function refreshDetails(id: string, epoch: number) {
   const [run, a, f] = await Promise.all([
     get<ManagedRun>('/runs/' + id), get<Approval[]>('/runs/' + id + '/approvals'), get<Artifact[]>('/runs/' + id + '/artifacts')
   ])
   if (epoch !== runEpoch || disposed) return
-  selected.value = run; approvals.value = a; artifacts.value = f
-  const index = runs.value.findIndex(r => r.run.id === id)
-  if (index >= 0) runs.value[index] = run
+  updateRun(run); approvals.value = a; artifacts.value = f
 }
 async function checkStreamEnd(id: string, epoch: number, current: EventSource) {
   try {
@@ -281,7 +284,7 @@ async function cancelRun() {
   const id = selected.value?.run.id
   if (!id || !window.confirm(t('cancelConfirm'))) return
   const r = await action(() => post<ManagedRun>('/runs/' + id + '/cancel'))
-  if (r && selected.value?.run.id === id) { selected.value = r; await tick() }
+  if (r && selected.value?.run.id === id) { updateRun(r); await tick() }
 }
 async function retry() {
   const id = selected.value?.run.id

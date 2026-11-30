@@ -90,6 +90,9 @@ jobs:
       - name: Exercise macOS application bundle
         if: runner.os == 'macOS'
         run: '"apps/desktop/src-tauri/target/release/bundle/macos/Execvori EX.app/Contents/MacOS/execvori-desktop" --smoke-test'
+      - name: Archive macOS executable permissions
+        if: runner.os == 'macOS'
+        run: tar -czf apps/desktop/src-tauri/target/release/bundle/execvori-ex-macos.tar.gz -C apps/desktop/src-tauri/target/release/bundle/macos "Execvori EX.app"
       - name: Exercise Windows packaged resources
         if: runner.os == 'Windows'
         run: |
@@ -105,7 +108,9 @@ jobs:
         with:
           name: execvori-desktop-${{ matrix.os }}
           path: |
-            apps/desktop/src-tauri/target/release/bundle/
+            apps/desktop/src-tauri/target/release/bundle/deb/*.deb
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+            apps/desktop/src-tauri/target/release/bundle/execvori-ex-macos.tar.gz
             apps/desktop/src-tauri/resources/manifest.json
             target/m3-desktop-smoke/
           if-no-files-found: warn

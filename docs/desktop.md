@@ -70,7 +70,8 @@ Set `JAVA_HOME` to the full target-platform JDK, with `cargo` on PATH. Use `mvnw
 `python` where appropriate on Windows. The final bundle type is `nsis` for Windows and `app`
 for macOS. Linux `.deb`, Windows NSIS `.exe` and macOS `.app` candidates appear under
 `apps/desktop/src-tauri/target/release/bundle/`. A macOS `.app` must retain its complete contents
-and executable permissions when transferred. Use the native CI artifact or archive it as a whole.
+and executable permissions when transferred. The native CI artifact contains an inner
+`execvori-ex-macos.tar.gz`; extract that archive to restore the complete executable `.app`.
 
 `prepare-desktop.py` refuses a JAR without both the compiled Web console and desktop lifecycle
 component. It stages a `jlink` runtime, the server, Apache license/notices, pinned brand provenance,

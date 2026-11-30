@@ -33,6 +33,19 @@ jobs:
           node-version: '24.22.3'
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
+      - name: Isolate Git configuration for temporary test repositories
+        shell: bash
+        run: |
+          # Fixture repositories must not inherit the runner's Git LFS filters or hooks.
+          # Production Git calls continue to preserve the operator's configuration.
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          fixture_config = Path(os.environ['RUNNER_TEMP']) / 'execvori-test.gitconfig'
+          fixture_config.write_text('', encoding='utf-8')
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:
+              output.write(f'GIT_CONFIG_GLOBAL={fixture_config}\nGIT_CONFIG_NOSYSTEM=1\nGIT_CONFIG_COUNT=0\n')
+          PY
       - name: Build Vue control console
         working-directory: apps/web
         run: |

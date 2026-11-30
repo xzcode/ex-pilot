@@ -18,7 +18,9 @@ VERSION = "0.3.0-SNAPSHOT"
 
 
 def run(argv, **kwargs):
-    return subprocess.run(argv, cwd=ROOT, check=True, text=True, **kwargs)
+    # Cargo metadata is UTF-8 JSON, including author/description text. Windows' ANSI
+    # locale can be cp1252 and must not be used to decode that subprocess protocol.
+    return subprocess.run(argv, cwd=ROOT, check=True, text=True, encoding="utf-8", **kwargs)
 
 
 def main():
