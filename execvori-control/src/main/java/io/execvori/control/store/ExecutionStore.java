@@ -2,6 +2,7 @@ package io.execvori.control.store;
 
 import io.execvori.domain.Approval;
 import io.execvori.domain.ManagedRun;
+import io.execvori.domain.ManagedWorktree;
 import io.execvori.domain.Project;
 import io.execvori.domain.RunState;
 import io.execvori.domain.Session;
@@ -21,6 +22,14 @@ public interface ExecutionStore extends AutoCloseable {
     Project createProject(Project project);
     Optional<Project> findProject(UUID id);
     List<Project> listProjects(int limit, long offset);
+    ManagedWorktree createManagedWorktree(ManagedWorktree worktree, Project project, Session session);
+    Optional<ManagedWorktree> findManagedWorktree(UUID id);
+    Optional<ManagedWorktree> findManagedWorktreeForProject(UUID projectId);
+    List<ManagedWorktree> listManagedWorktrees(UUID parentProjectId, int limit, long offset);
+    ManagedWorktree transitionManagedWorktree(UUID id, ManagedWorktree.State expected,
+                                             ManagedWorktree.State next, String problem, Instant now);
+    void recoverInterruptedWorktrees(Instant now);
+    boolean hasUnfinishedRuns(UUID projectId);
     Optional<WorkspaceAuthorization> findWorkspaceAuthorization(UUID projectId);
     WorkspaceAuthorization saveWorkspaceAuthorization(WorkspaceAuthorization authorization);
     Optional<WorkspaceExecutionGuard> findWorkspaceGuard(UUID projectId);

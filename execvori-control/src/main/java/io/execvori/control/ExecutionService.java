@@ -7,6 +7,7 @@ import io.execvori.control.store.StoreNotFoundException;
 import io.execvori.domain.Approval;
 import io.execvori.domain.ApprovalStatus;
 import io.execvori.domain.ManagedRun;
+import io.execvori.domain.ManagedWorktree;
 import io.execvori.domain.Project;
 import io.execvori.domain.Run;
 import io.execvori.domain.RunState;
@@ -93,6 +94,7 @@ public final class ExecutionService implements AutoCloseable {
         }
         // Started work has an uncertain outcome after process loss; only queued work is auto-dispatched.
         store.recoverInterrupted(Instant.now());
+        store.recoverInterruptedWorktrees(Instant.now());
         slots = new Semaphore(maxConcurrency);
         workers = new ThreadPoolExecutor(maxConcurrency, maxConcurrency, 0, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(maxConcurrency), namedThreads("execvori-worker"));
@@ -131,6 +133,144 @@ public final class ExecutionService implements AutoCloseable {
         return entries;
     }
 
+    public List<ManagedWorktree> managedWorktrees(UUID parentProjectId, int limit, long offset) {
+        project(parentProjectId);
+        return store.listManagedWorktrees(parentProjectId, limit, offset);
+    }
+
+    public ManagedWorktree createManagedWorktree(UUID parentProjectId, String name, String workspace,
+            String branch, String baseRef, String runtimeId) {
+        ensureOpen();
+        String selected = runtimeId == null ? "stub" : runtimeId;
+        // Availability probes may block; never hold the dispatcher gate while probing a provider.
+        requireAvailable(requiredRuntime(selected));
+        synchronized (dispatchGate) {
+            Path root = authorizedRepository(parentProjectId);
+            requireWorktreeIdle(parentProjectId);
+            ManagedGitWorktrees.Prepared prepared = ManagedGitWorktrees.prepare(root, workspace, branch, baseRef);
+            Instant now = Instant.now();
+            Project child = new Project(UUID.randomUUID(), name, prepared.destination(), now);
+            Session initial = new Session(UUID.randomUUID(), child.id(), selected, now);
+            ManagedWorktree intent = new ManagedWorktree(UUID.randomUUID(), parentProjectId, child.id(), initial.id(),
+                    prepared.destination().toString(), prepared.branch(), prepared.baseCommit(), prepared.commonDirectory().toString(),
+                    ManagedWorktree.State.CREATING, null, now, now);
+            store.createManagedWorktree(intent, child, initial);
+            try {
+                ManagedGitWorktrees.create(root, intent);
+                return store.transitionManagedWorktree(intent.id(), ManagedWorktree.State.CREATING,
+                        ManagedWorktree.State.READY, null, Instant.now());
+            } catch (RuntimeException failure) {
+                recordWorktreeFailure(intent, failure);
+                throw failure;
+            }
+        }
+    }
+
+    public ManagedWorktree removeManagedWorktree(UUID parentProjectId, UUID worktreeId, String confirmedWorkspace) {
+        synchronized (dispatchGate) {
+            Path root = authorizedRepository(parentProjectId);
+            ManagedWorktree current = managedWorktree(parentProjectId, worktreeId, confirmedWorkspace);
+            if (current.state() == ManagedWorktree.State.REMOVED) return current;
+            if (current.state() != ManagedWorktree.State.READY) {
+                throw new WorktreeConflictException("Reconcile the interrupted worktree operation before removing it");
+            }
+            requireWorktreeIdle(parentProjectId);
+            requireWorktreeIdle(current.projectId());
+            for (long offset = 0; ; offset += 1000) {
+                List<ManagedWorktree> children = store.listManagedWorktrees(current.projectId(), 1000, offset);
+                if (children.stream().anyMatch(child -> child.state() != ManagedWorktree.State.REMOVED)) {
+                    throw new WorktreeConflictException("Remove this checkout's managed child worktrees before removing their source");
+                }
+                if (children.size() < 1000) break;
+            }
+            ManagedGitWorktrees.verifyOwned(root, current);
+            ManagedGitWorktrees.requireClean(current);
+            ManagedWorktree removing = store.transitionManagedWorktree(current.id(), current.state(),
+                    ManagedWorktree.State.REMOVING, null, Instant.now());
+            try {
+                ManagedGitWorktrees.remove(root, removing);
+                return store.transitionManagedWorktree(current.id(), ManagedWorktree.State.REMOVING,
+                        ManagedWorktree.State.REMOVED, null, Instant.now());
+            } catch (RuntimeException failure) {
+                recordWorktreeFailure(removing, failure);
+                throw failure;
+            }
+        }
+    }
+
+    public ManagedWorktree reconcileManagedWorktree(UUID parentProjectId, UUID worktreeId, String confirmedWorkspace, boolean confirmedStopped) {
+        if (!confirmedStopped) throw new IllegalArgumentException("Confirm that the interrupted Git operation and its child processes have stopped");
+        synchronized (dispatchGate) {
+            Path root = authorizedRepository(parentProjectId);
+            ManagedWorktree current = managedWorktree(parentProjectId, worktreeId, confirmedWorkspace);
+            if (current.state() == ManagedWorktree.State.REMOVED || current.state() == ManagedWorktree.State.READY) return current;
+            if (current.state() != ManagedWorktree.State.RECOVERY_REQUIRED) {
+                throw new WorktreeConflictException("The worktree operation is still in progress");
+            }
+            requireWorktreeIdle(parentProjectId);
+            requireWorktreeIdle(current.projectId());
+            ManagedWorktree.State recovered;
+            if (ManagedGitWorktrees.missing(root, current)) {
+                recovered = ManagedWorktree.State.REMOVED;
+            } else {
+                ManagedGitWorktrees.verifyOwned(root, current);
+                ManagedGitWorktrees.requireClean(current);
+                recovered = ManagedWorktree.State.READY;
+            }
+            // Recovery never restores the execution grant or resets/deletes files.
+            return store.transitionManagedWorktree(current.id(), current.state(), recovered, null, Instant.now());
+        }
+    }
+
+    private ManagedWorktree managedWorktree(UUID parentProjectId, UUID worktreeId, String confirmedWorkspace) {
+        ManagedWorktree value = store.findManagedWorktree(worktreeId)
+                .filter(worktree -> worktree.parentProjectId().equals(parentProjectId))
+                .orElseThrow(() -> new StoreNotFoundException("Managed worktree not found for this project"));
+        if (confirmedWorkspace == null || !Path.of(confirmedWorkspace).isAbsolute()
+                || !Path.of(confirmedWorkspace).normalize().equals(Path.of(value.workspace()))) {
+            throw new IllegalArgumentException("confirmedWorkspace must match the managed worktree's recorded absolute directory");
+        }
+        return value;
+    }
+
+    private Path authorizedRepository(UUID projectId) {
+        Project source = project(projectId);
+        requireManagedWorktreeReady(projectId);
+        Path root = canonicalWorkspace(source);
+        WorkspaceAuthorization grant = workspaceAuthorization(projectId);
+        if (!grant.authorized() || !Path.of(grant.workspace()).equals(root)) {
+            throw new WorkspaceAuthorizationException("Authorize the source repository before managing its worktrees");
+        }
+        return root;
+    }
+
+    private void requireWorktreeIdle(UUID projectId) {
+        if (store.findWorkspaceGuard(projectId).isPresent() || store.hasUnfinishedRuns(projectId)
+                || activeWorkspaceProjects.containsKey(projectId)
+                || activeSessions.keySet().stream().map(store::findSession)
+                    .anyMatch(session -> session.isPresent() && session.get().projectId().equals(projectId))) {
+            throw new WorktreeConflictException("Finish or cancel queued/active attempts and reconcile retained guards before managing this worktree");
+        }
+    }
+
+    private void requireManagedWorktreeReady(UUID projectId) {
+        store.findManagedWorktreeForProject(projectId).ifPresent(worktree -> {
+            if (worktree.state() != ManagedWorktree.State.READY) {
+                throw new WorktreeConflictException("This managed worktree is not ready; reconcile it before granting access or starting work");
+            }
+        });
+    }
+
+    private void recordWorktreeFailure(ManagedWorktree current, RuntimeException failure) {
+        String problem = failure instanceof WorktreeConflictException ? failure.getMessage()
+                : "The operation did not complete; inspect and reconcile this worktree before use";
+        try {
+            store.transitionManagedWorktree(current.id(), current.state(), ManagedWorktree.State.RECOVERY_REQUIRED, problem, Instant.now());
+        } catch (RuntimeException persistence) {
+            failure.addSuppressed(persistence);
+        }
+    }
+
     public WorkspaceExecutionGuard executionGuard(UUID projectId) {
         project(projectId);
         return store.findWorkspaceGuard(projectId).orElse(null);
@@ -167,6 +307,7 @@ public final class ExecutionService implements AutoCloseable {
         synchronized (dispatchGate) {
             String workspace = workspaceAuthorization(projectId).workspace();
             if (authorized) {
+                requireManagedWorktreeReady(projectId);
                 Path canonical = canonicalWorkspace(project);
                 if (confirmedWorkspace == null) throw new IllegalArgumentException("workspace confirmation is required");
                 try {
@@ -237,6 +378,7 @@ public final class ExecutionService implements AutoCloseable {
     public Session createSession(UUID projectId, String runtimeId) {
         ensureOpen();
         project(projectId);
+        requireManagedWorktreeReady(projectId);
         String selected = runtimeId == null ? "stub" : runtimeId;
         requireAvailable(requiredRuntime(selected));
         return store.createSession(new Session(UUID.randomUUID(), projectId, selected, Instant.now()));
@@ -574,6 +716,7 @@ public final class ExecutionService implements AutoCloseable {
     }
 
     private Path validateWorkspaceExecution(Session session, String scenario, AgentRuntime runtime) {
+        requireManagedWorktreeReady(session.projectId());
         if (!requiresWorkspace(runtime)) return null;
         if (!"normal".equals(scenario)) throw new IllegalArgumentException("Fixture scenarios are only available for the stub");
         Project project = store.findProject(session.projectId()).orElseThrow();

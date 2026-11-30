@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
-import { mkdtemp, mkdir, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, writeFile, access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { once } from 'node:events'
@@ -9,6 +9,7 @@ let server: ChildProcess | undefined
 let temporary: string
 let base: string
 let workspace: string
+let managedSource: string
 let log = ''
 
 test.beforeAll(async () => {
@@ -16,6 +17,12 @@ test.beforeAll(async () => {
   workspace = join(temporary, 'workspace')
   await mkdir(workspace)
   execFileSync('git', ['-C', workspace, 'init'], {stdio:'ignore'})
+  managedSource = join(temporary, 'managed-source')
+  await mkdir(managedSource)
+  execFileSync('git', ['-C', managedSource, 'init'], {stdio:'ignore'})
+  await writeFile(join(managedSource, 'README.md'), '# Browser worktree acceptance\n')
+  execFileSync('git', ['-C', managedSource, 'add', 'README.md'], {stdio:'ignore'})
+  execFileSync('git', ['-C', managedSource, '-c', 'user.name=Execvori test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'Seed'], {stdio:'ignore'})
   const jar = resolve('../../execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar')
   server = spawn('java', ['-jar', jar, '--server.address=127.0.0.1', '--server.port=0',
     '--execvori.database.path=' + join(temporary, 'browser.db')], { stdio: ['ignore','pipe','pipe'] })
@@ -101,7 +108,59 @@ test('local browser creates project and session, approves, cancels and replays p
   await page.getByRole('button',{name:'Cancel run',exact:true}).click()
   await expect(page.locator('.run-detail .section-title').first()).toContainText('Canceled',{timeout:15_000})
   await expect(page.locator('.event').filter({hasText:'RUN_FINISHED'})).toHaveCount(1)
+  await page.screenshot({path:test.info().outputPath('console-overview.png'),fullPage:true})
   await page.getByLabel('Language').selectOption('zh')
   await expect(page.getByRole('heading',{name:'项目',exact:true})).toBeVisible()
   expect(pageErrors).toEqual([])
+})
+
+test('managed worktree has its own grant and session, keeps history, and refuses dirty cleanup', async ({page}) => {
+  const checkout = join(temporary, 'browser-managed-task')
+  await page.goto(base)
+  await page.getByLabel('Language').selectOption('en')
+  await page.getByRole('button',{name:'New project',exact:true}).first().click()
+  await page.getByLabel('Project name',{exact:true}).fill('Managed source')
+  await page.getByLabel('Absolute workspace path').fill(managedSource)
+  await page.getByRole('button',{name:'Create',exact:true}).click()
+  await page.getByRole('button',{name:'Authorize workspace',exact:true}).click()
+  await page.locator('form.notice input').fill(managedSource)
+  await page.locator('form.notice').getByRole('button',{name:'Authorize workspace',exact:true}).click()
+  await page.getByRole('button',{name:'New worktree',exact:true}).click()
+  await page.getByLabel('Worktree project name',{exact:true}).fill('Browser task workspace')
+  await page.getByLabel('New branch',{exact:true}).fill('feature/browser-task')
+  await page.getByLabel('New workspace path',{exact:true}).fill(checkout)
+  await page.getByRole('button',{name:'Create worktree',exact:true}).click()
+  await expect(page.locator('.project-head h2')).toHaveText('Browser task workspace')
+  await expect(page.locator('.project-head')).toContainText('Not authorized')
+  await expect(page.getByPlaceholder('What should the agent do?')).toBeVisible()
+  await page.getByRole('button',{name:'Authorize workspace',exact:true}).click()
+  await page.locator('form.notice input').fill(checkout)
+  await page.locator('form.notice').getByRole('button',{name:'Authorize workspace',exact:true}).click()
+  await page.getByPlaceholder('What should the agent do?').fill('Worktree session history')
+  await page.getByRole('button',{name:'Start run',exact:true}).click()
+  await expect(page.locator('.run-detail .section-title').first()).toContainText('Succeeded',{timeout:15_000})
+  await page.reload()
+  await page.getByRole('button',{name:/Browser task workspace/}).click()
+  await page.getByRole('button',{name:/stub ·/}).click()
+  await page.getByRole('button',{name:/Worktree session history/}).click()
+  await expect(page.locator('.event').filter({hasText:'RUN_FINISHED'})).toHaveCount(1)
+  await writeFile(join(checkout, 'untracked.txt'), 'Keep this work.\n')
+  await page.getByRole('button',{name:/Managed source/}).click()
+  await page.getByRole('button',{name:'Inspect',exact:true}).click()
+  const managed = page.locator('.managed-worktree').filter({hasText:'feature/browser-task'})
+  await expect(managed).toHaveAttribute('data-state','READY')
+  await page.screenshot({path:test.info().outputPath('managed-worktrees.png'),fullPage:true})
+  await managed.getByRole('button',{name:'Remove worktree',exact:true}).click()
+  await page.getByLabel('Type the exact worktree path to remove it').fill(checkout)
+  await page.getByRole('button',{name:'Remove clean worktree',exact:true}).click()
+  await expect(page.getByRole('alert')).toContainText(/dirty|untracked|clean|uncommitted/i)
+  await access(join(checkout, 'untracked.txt'))
+  await rm(join(checkout, 'untracked.txt'))
+  await page.getByRole('button',{name:'Remove clean worktree',exact:true}).click()
+  await expect(managed).toHaveAttribute('data-state','REMOVED')
+  await expect(access(checkout)).rejects.toThrow()
+  execFileSync('git', ['-C', managedSource, 'show-ref', '--verify', 'refs/heads/feature/browser-task'], {stdio:'ignore'})
+  await managed.getByRole('button',{name:'Open session',exact:true}).click()
+  await page.getByRole('button',{name:/Worktree session history/}).click()
+  await expect(page.locator('.run-detail .section-title').first()).toContainText('Succeeded')
 })

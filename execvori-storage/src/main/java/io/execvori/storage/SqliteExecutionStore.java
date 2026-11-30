@@ -8,6 +8,7 @@ import io.execvori.control.store.StoreNotFoundException;
 import io.execvori.domain.Approval;
 import io.execvori.domain.ApprovalStatus;
 import io.execvori.domain.ManagedRun;
+import io.execvori.domain.ManagedWorktree;
 import io.execvori.domain.Project;
 import io.execvori.domain.Run;
 import io.execvori.domain.RunState;
@@ -91,6 +92,116 @@ public final class SqliteExecutionStore implements ExecutionStore {
     }
 
     @Override
+    public synchronized ManagedWorktree createManagedWorktree(ManagedWorktree worktree, Project project, Session session) {
+        Objects.requireNonNull(worktree, "worktree");
+        if (worktree.state() != ManagedWorktree.State.CREATING || !worktree.projectId().equals(project.id())
+                || !worktree.sessionId().equals(session.id()) || !session.projectId().equals(project.id())
+                || !worktree.workspace().equals(project.workspace().toString())) {
+            throw new IllegalArgumentException("Managed worktree creation requires matching project/session metadata");
+        }
+        return transaction(() -> {
+            Path requested = Path.of(worktree.workspace());
+            for (WorkspaceAuthorization grant : rows("SELECT * FROM workspace_authorizations WHERE authorized=1",
+                    this::authorizationRow)) {
+                Path owned = Path.of(grant.workspace());
+                if (requested.startsWith(owned) || owned.startsWith(requested)) {
+                    throw new StoreConflictException("The destination overlaps an authorized workspace");
+                }
+            }
+            for (WorkspaceExecutionGuard guard : rows("SELECT * FROM workspace_execution_guards", this::guardRow)) {
+                Path owned = Path.of(guard.workspace());
+                if (requested.startsWith(owned) || owned.startsWith(requested)) {
+                    throw new StoreConflictException("The destination overlaps an execution guard");
+                }
+            }
+            for (ManagedWorktree existing : rows("SELECT * FROM managed_worktrees WHERE state<>'REMOVED'", this::worktreeRow)) {
+                Path owned = Path.of(existing.workspace());
+                if (requested.startsWith(owned) || owned.startsWith(requested)) {
+                    throw new StoreConflictException("The destination overlaps another managed worktree");
+                }
+            }
+            update("INSERT INTO projects(id,name,workspace,created_at) VALUES(?,?,?,?)",
+                    project.id(), project.name(), project.workspace(), project.createdAt());
+            update("INSERT INTO sessions(id,project_id,runtime_id,created_at) VALUES(?,?,?,?)",
+                    session.id(), session.projectId(), session.runtimeId(), session.createdAt());
+            update("INSERT INTO managed_worktrees(id,parent_project_id,project_id,session_id,workspace,branch,base_commit,"
+                    + "common_directory,state,problem,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                    worktree.id(), worktree.parentProjectId(), worktree.projectId(), worktree.sessionId(), worktree.workspace(),
+                    worktree.branch(), worktree.baseCommit(), worktree.commonDirectory(), worktree.state(), worktree.problem(),
+                    worktree.createdAt(), worktree.updatedAt());
+            return worktree;
+        });
+    }
+
+    @Override
+    public synchronized Optional<ManagedWorktree> findManagedWorktree(UUID id) {
+        return read(() -> one("SELECT * FROM managed_worktrees WHERE id=?", this::worktreeRow, id));
+    }
+
+    @Override
+    public synchronized Optional<ManagedWorktree> findManagedWorktreeForProject(UUID projectId) {
+        return read(() -> one("SELECT * FROM managed_worktrees WHERE project_id=?", this::worktreeRow, projectId));
+    }
+
+    @Override
+    public synchronized List<ManagedWorktree> listManagedWorktrees(UUID parentProjectId, int limit, long offset) {
+        validatePage(limit, offset);
+        return read(() -> rows("SELECT * FROM managed_worktrees WHERE parent_project_id=? ORDER BY rowid LIMIT ? OFFSET ?",
+                this::worktreeRow, parentProjectId, limit, offset));
+    }
+
+    @Override
+    public synchronized ManagedWorktree transitionManagedWorktree(UUID id, ManagedWorktree.State expected,
+            ManagedWorktree.State next, String problem, Instant now) {
+        return transaction(() -> {
+            ManagedWorktree current = one("SELECT * FROM managed_worktrees WHERE id=?", this::worktreeRow, id)
+                    .orElseThrow(() -> new StoreNotFoundException("Managed worktree not found"));
+            if (current.state() != expected || !expected.canTransitionTo(next)) {
+                throw new StoreConflictException("Managed worktree state changed");
+            }
+            if (next == ManagedWorktree.State.REMOVING) {
+                if (unfinishedRuns(current.projectId()) || one("SELECT * FROM workspace_execution_guards WHERE project_id=?",
+                        this::guardRow, current.projectId()).isPresent()) {
+                    throw new StoreConflictException("Finish queued/active work and reconcile execution guards before removal");
+                }
+            }
+            if (next != ManagedWorktree.State.READY) {
+                update("UPDATE workspace_authorizations SET authorized=0,updated_at=? WHERE project_id=?", now, current.projectId());
+            }
+            update("UPDATE managed_worktrees SET state=?,problem=?,updated_at=? WHERE id=?", next, problem, now, id);
+            return current.transition(next, problem, now);
+        });
+    }
+
+    @Override
+    public synchronized void recoverInterruptedWorktrees(Instant now) {
+        transaction(() -> {
+            update("UPDATE workspace_authorizations SET authorized=0,updated_at=? WHERE project_id IN "
+                    + "(SELECT project_id FROM managed_worktrees WHERE state IN ('CREATING','REMOVING'))", now);
+            update("UPDATE managed_worktrees SET state='RECOVERY_REQUIRED',problem=?,updated_at=? "
+                    + "WHERE state IN ('CREATING','REMOVING')", "Process stopped during a worktree operation; inspect and reconcile before use", now);
+            return null;
+        });
+    }
+
+    @Override
+    public synchronized boolean hasUnfinishedRuns(UUID projectId) {
+        return read(() -> unfinishedRuns(projectId));
+    }
+
+    private boolean unfinishedRuns(UUID projectId) throws SQLException {
+        return scalarLong("SELECT COUNT(*) FROM runs r JOIN sessions s ON s.id=r.session_id "
+                + "WHERE s.project_id=? AND r.state NOT IN ('SUCCEEDED','FAILED','CANCELED')", projectId) != 0;
+    }
+
+    private void requireManagedWorktreeReady(UUID projectId) throws SQLException {
+        Optional<ManagedWorktree> managed = one("SELECT * FROM managed_worktrees WHERE project_id=?", this::worktreeRow, projectId);
+        if (managed.isPresent() && managed.get().state() != ManagedWorktree.State.READY) {
+            throw new StoreConflictException("Managed worktree is not ready; reconcile it or retain its history without running work");
+        }
+    }
+
+    @Override
     public synchronized Optional<WorkspaceAuthorization> findWorkspaceAuthorization(UUID projectId) {
         return read(() -> one("SELECT * FROM workspace_authorizations WHERE project_id=?",
                 this::authorizationRow, projectId));
@@ -105,6 +216,7 @@ public final class SqliteExecutionStore implements ExecutionStore {
                 throw new StoreNotFoundException("Project does not exist");
             }
             if (authorization.authorized()) {
+                requireManagedWorktreeReady(authorization.projectId());
                 Path requested = Path.of(authorization.workspace());
                 if (!requested.isAbsolute()) throw new StoreConflictException("Workspace grant must be absolute");
                 for (WorkspaceExecutionGuard guard : rows("SELECT * FROM workspace_execution_guards", this::guardRow)) {
@@ -158,6 +270,7 @@ public final class SqliteExecutionStore implements ExecutionStore {
     public synchronized Session createSession(Session session) {
         Objects.requireNonNull(session, "session");
         return transaction(() -> {
+            requireManagedWorktreeReady(session.projectId());
             if (one("SELECT * FROM projects WHERE id=?", this::projectRow, session.projectId()).isEmpty()) {
                 throw new StoreNotFoundException("Project does not exist");
             }
@@ -192,6 +305,8 @@ public final class SqliteExecutionStore implements ExecutionStore {
             if (one("SELECT * FROM sessions WHERE id=?", this::sessionRow, run.sessionId()).isEmpty()) {
                 throw new StoreNotFoundException("Session does not exist");
             }
+            Session owner = one("SELECT * FROM sessions WHERE id=?", this::sessionRow, run.sessionId()).orElseThrow();
+            requireManagedWorktreeReady(owner.projectId());
             if (managed.previousRunId() != null) {
                 ManagedRun previous = requireRun(managed.previousRunId());
                 if (!previous.run().sessionId().equals(run.sessionId())) {
@@ -246,6 +361,8 @@ public final class SqliteExecutionStore implements ExecutionStore {
     public synchronized void claimRun(UUID runId, String canonicalWorkspace, Instant now) {
         transaction(() -> {
             ManagedRun current = requireRun(runId);
+            Session owner = one("SELECT * FROM sessions WHERE id=?", this::sessionRow, current.run().sessionId()).orElseThrow();
+            requireManagedWorktreeReady(owner.projectId());
             if (canonicalWorkspace != null) {
                 Session session = one("SELECT * FROM sessions WHERE id=?", this::sessionRow,
                         current.run().sessionId()).orElseThrow();
@@ -561,6 +678,14 @@ public final class SqliteExecutionStore implements ExecutionStore {
     private Project projectRow(ResultSet row) throws SQLException {
         return new Project(UUID.fromString(row.getString("id")), row.getString("name"),
                 Path.of(row.getString("workspace")), Instant.parse(row.getString("created_at")));
+    }
+
+    private ManagedWorktree worktreeRow(ResultSet row) throws SQLException {
+        return new ManagedWorktree(UUID.fromString(row.getString("id")), UUID.fromString(row.getString("parent_project_id")),
+                UUID.fromString(row.getString("project_id")), UUID.fromString(row.getString("session_id")),
+                row.getString("workspace"), row.getString("branch"), row.getString("base_commit"), row.getString("common_directory"),
+                ManagedWorktree.State.valueOf(row.getString("state")), row.getString("problem"),
+                Instant.parse(row.getString("created_at")), Instant.parse(row.getString("updated_at")));
     }
 
     private Session sessionRow(ResultSet row) throws SQLException {

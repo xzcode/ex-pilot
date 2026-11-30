@@ -65,7 +65,7 @@ class ControlApiTest {
                 .expectBody().jsonPath("$.status").isEqualTo("UP");
         client.get().uri("/api/v1/system").exchange().expectStatus().isOk()
                 .expectBody().jsonPath("$.name").isEqualTo("Execvori EX")
-                .jsonPath("$.milestone").isEqualTo("M2")
+                .jsonPath("$.milestone").isEqualTo("M3 candidate")
                 .jsonPath("$.storageMode").isEqualTo("SQLITE")
                 .jsonPath("$.externalRuntimesAvailable").isEqualTo(false);
         client.get().uri("/api/v1/runtimes").exchange().expectStatus().isOk()

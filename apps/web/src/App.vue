@@ -1,16 +1,22 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { get, post, artifactText, stream, terminal, EVENT_TYPES } from './api'
-import type { Project, Session, Runtime, ManagedRun, Approval, Artifact, ExecutionEvent, Grant, Guard, SystemInfo, Worktree } from './api'
+import type { Project, Session, Runtime, RuntimeDescriptor, ManagedRun, Approval, Artifact, ExecutionEvent, Grant, Guard, SystemInfo, Worktree, ManagedWorktree } from './api'
 import { usePreferences } from './preferences'
+import brandIcon from '../../../assets/ex-brand/icon.png'
 
 const { locale, theme, t } = usePreferences()
 const PAGE = 40
 const projects = ref<Project[]>([]), sessions = ref<Session[]>([]), runs = ref<ManagedRun[]>([])
 const runtimes = ref<Runtime[]>([]), system = ref<SystemInfo>()
+const runtimeDescriptors = ref<RuntimeDescriptor[]>([])
 const project = ref<Project>(), session = ref<Session>(), selected = ref<ManagedRun>()
 const grant = ref<Grant>(), guard = ref<Guard | null>(null)
 const worktrees = ref<Worktree[] | null>(null), worktreeLoading = ref(false)
+const managedWorktrees = ref<ManagedWorktree[]>([]), showWorktree = ref(false)
+const managedOffset = ref(0), confirmedGitStopped = ref(false)
+const worktreeName = ref(''), worktreePath = ref(''), worktreeBranch = ref(''), worktreeBase = ref('HEAD'), worktreeRuntime = ref('stub')
+const removingWorktree = ref<ManagedWorktree>(), removePath = ref('')
 let worktreeEpoch = 0
 const approvals = ref<Approval[]>([]), artifacts = ref<Artifact[]>([])
 const events = ref<ExecutionEvent[]>([]), cursor = ref(0)
@@ -32,6 +38,27 @@ let detailRefresh = false, disposed = false
 function message(e: unknown) { return e instanceof Error ? e.message : String(e) }
 function report(e: unknown) { error.value = message(e) }
 function short(id: string) { return id.slice(0, 8) }
+function capabilities(id: string) { return runtimeDescriptors.value.find(r => r.id === id)?.capabilities ?? [] }
+function capabilityLabel(value: string) {
+  switch (value) {
+    case 'STREAMING_TEXT': return t('capStreaming')
+    case 'CANCELLATION': return t('capCancellation')
+    case 'RESUME': return t('capResume')
+    case 'APPROVALS': return t('capApprovals')
+    case 'TOOL_EVENTS': return t('capTools')
+    case 'WORKSPACE_EXECUTION': return t('capWorkspace')
+    default: return value
+  }
+}
+function worktreeStateLabel(state: ManagedWorktree['state']) {
+  switch (state) {
+    case 'CREATING': return t('worktreeCreating')
+    case 'READY': return t('worktreeReady')
+    case 'REMOVING': return t('worktreeRemoving')
+    case 'REMOVED': return t('worktreeRemoved')
+    case 'RECOVERY_REQUIRED': return t('worktreeRecovery')
+  }
+}
 function date(value?: string) { return value ? new Date(value).toLocaleString() : '—' }
 function stateLabel(value: string) {
   switch(value) {
@@ -76,16 +103,19 @@ async function loadGrant() {
   const p = project.value?.id, epoch = projectEpoch
   if (!p) return
   const [g, lock] = await Promise.all([get<Grant>('/projects/' + p + '/execution-authorization'), get<Guard|null>('/projects/' + p + '/execution-guard')])
-  if (epoch === projectEpoch && !disposed) { grant.value = g; guard.value = lock; if (!g.authorized) { ++worktreeEpoch; worktrees.value = null; worktreeLoading.value = false } }
+  if (epoch === projectEpoch && !disposed) { grant.value = g; guard.value = lock; if (!g.authorized) { ++worktreeEpoch; worktrees.value = null; managedWorktrees.value = []; worktreeLoading.value = false; showWorktree.value = false; removingWorktree.value = undefined } }
 }
-async function inspectWorktrees() {
+async function inspectWorktrees(offset = managedOffset.value) {
   const id = project.value?.id, seq = ++worktreeEpoch
   if (!id || !grant.value?.authorized) return
   worktreeLoading.value = true
   worktrees.value = null
   try {
-    const items = await get<Worktree[]>('/projects/' + id + '/worktrees')
-    if (seq === worktreeEpoch && project.value?.id === id && grant.value?.authorized && !disposed) worktrees.value = items
+    const [items, managed] = await Promise.all([
+      get<Worktree[]>('/projects/' + id + '/worktrees'),
+      get<ManagedWorktree[]>('/projects/' + id + '/managed-worktrees?limit=' + PAGE + '&offset=' + offset)
+    ])
+    if (seq === worktreeEpoch && project.value?.id === id && grant.value?.authorized && !disposed) { worktrees.value = items; managedWorktrees.value = managed; managedOffset.value = offset }
   } catch(e) { if (seq === worktreeEpoch && project.value?.id === id) report(e) }
   finally { if (seq === worktreeEpoch) worktreeLoading.value = false }
 }
@@ -94,6 +124,8 @@ async function chooseProject(p: Project) {
   const epoch = ++projectEpoch
   ++sessionListEpoch
   ++worktreeEpoch; worktrees.value = null; worktreeLoading.value = false
+  managedWorktrees.value = []; managedOffset.value = 0; showWorktree.value = false; removingWorktree.value = undefined; removePath.value = ''; confirmedGitStopped.value = false
+  worktreeName.value = ''; worktreePath.value = ''; worktreeBranch.value = ''; worktreeBase.value = 'HEAD'
   project.value = p; grant.value = undefined; guard.value = null; showGrant.value = false; confirmPath.value = ''
   sessions.value = []; sessionOffset.value = 0; showSession.value = false; clearSession()
   try { await Promise.all([loadSessions(0), loadGrant()]) } catch(e) { if (epoch === projectEpoch) report(e) }
@@ -209,7 +241,41 @@ async function revoke() {
   const p = project.value
   if (!p || !window.confirm(t('revokeConfirm'))) return
   const g = await action(() => post<Grant>('/projects/' + p.id + '/execution-authorization/revoke'))
-  if (g && project.value?.id === p.id) { ++worktreeEpoch; worktrees.value = null; worktreeLoading.value = false; grant.value = g; showGrant.value = false }
+  if (g && project.value?.id === p.id) { ++worktreeEpoch; worktrees.value = null; managedWorktrees.value = []; worktreeLoading.value = false; grant.value = g; showGrant.value = false; showWorktree.value = false; removingWorktree.value = undefined }
+}
+async function openManagedWorktree(item: ManagedWorktree) {
+  const epoch = projectEpoch
+  const result = await action(async () => {
+    const [p, s] = await Promise.all([get<Project>('/projects/' + item.projectId), get<Session>('/sessions/' + item.sessionId)])
+    return { p, s }
+  })
+  if (!result || disposed || epoch !== projectEpoch) return
+  await chooseProject(result.p)
+  await chooseSession(result.s)
+}
+async function createManagedWorktree() {
+  const p = project.value?.id
+  if (!p || !grant.value?.authorized) return
+  const item = await action(() => post<ManagedWorktree>('/projects/' + p + '/managed-worktrees', {
+    name: worktreeName.value.trim(), workspace: worktreePath.value.trim(), branch: worktreeBranch.value.trim(),
+    baseRef: worktreeBase.value.trim() || 'HEAD', runtimeId: worktreeRuntime.value
+  }))
+  if (!item || project.value?.id !== p) return
+  showWorktree.value = false
+  try { await loadProjects(0) } catch(e) { report(e) }
+  await openManagedWorktree(item)
+}
+async function removeManagedWorktree() {
+  const item = removingWorktree.value, p = project.value?.id
+  if (!item || !p || removePath.value !== item.workspace) return
+  const operation = item.state === 'RECOVERY_REQUIRED' ? 'reconcile' : 'remove'
+  if (operation === 'reconcile' && !confirmedGitStopped.value) return
+  const result = await action(() => post<ManagedWorktree>('/projects/' + p + '/managed-worktrees/' + item.id + '/' + operation, {
+    confirmedWorkspace:removePath.value, ...(operation === 'reconcile' ? {confirmedStopped:true} : {})
+  }))
+  if (!result || project.value?.id !== p) return
+  removingWorktree.value = undefined; removePath.value = ''
+  await inspectWorktrees()
 }
 async function cancelRun() {
   const id = selected.value?.run.id
@@ -233,8 +299,8 @@ async function refresh() {
   if (loading.value) return
   loading.value = true; error.value = ''
   try {
-    const [s, r] = await Promise.all([get<SystemInfo>('/system'),get<Runtime[]>('/runtimes/status'),loadProjects(),loadSessions(),loadRuns(),loadGrant()])
-    if (!disposed) { system.value = s; runtimes.value = r }
+    const [s, r, d] = await Promise.all([get<SystemInfo>('/system'),get<Runtime[]>('/runtimes/status'),get<RuntimeDescriptor[]>('/runtimes'),loadProjects(),loadSessions(),loadRuns(),loadGrant()])
+    if (!disposed) { system.value = s; runtimes.value = r; runtimeDescriptors.value = d }
     if (selected.value) await refreshDetails(selected.value.run.id, runEpoch)
   } catch(e) { report(e) } finally { loading.value = false }
 }
@@ -277,7 +343,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
 <template>
   <div class="app">
     <header class="topbar">
-      <div class="brand"><div class="mark" aria-hidden="true"><span>EV</span><small>EX</small></div><div><h1>Execvori EX</h1><p>{{ t('subtitle') }}</p></div></div>
+      <div class="brand"><img class="brand-icon" :src="brandIcon" width="40" height="40" alt=""><div><h1>Execvori EX</h1><p>{{ t('subtitle') }}</p></div></div>
       <div class="top-tools">
         <span class="local-tag">{{ t('localOnly') }}</span>
         <label><span>{{ t('language') }}</span><select v-model="locale" aria-label="Language"><option value="system">{{t('system')}}</option><option value="en">English</option><option value="zh">简体中文</option></select></label>
@@ -315,7 +381,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
         </section>
         <section class="side-section runtimes">
           <h2>{{t('providerStatus')}}</h2>
-          <div v-for="r in runtimes" :key="r.id" class="runtime-row"><span :class="['dot',r.available?'ok':'off']"></span><div><b>{{r.id}}</b><small>{{r.available?(r.version||'—'):t('notAvailable')}}</small><small class="diagnostic">{{r.message}}</small></div></div>
+          <div v-for="r in runtimes" :key="r.id" class="runtime-row"><span :class="['dot',r.available?'ok':'off']"></span><div><b>{{r.id}}</b><small>{{r.available?(r.version||'—'):t('notAvailable')}}</small><small class="diagnostic">{{r.message}}</small><div class="capabilities" :aria-label="t('capabilities')"><span v-for="c in capabilities(r.id)" :key="c" class="pill">{{capabilityLabel(c)}}</span></div></div></div>
         </section>
       </aside>
       <main class="workspace">
@@ -333,19 +399,48 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
             <button class="primary" :disabled="busy || confirmPath!==project.workspace">{{t('authorize')}}</button>
           </form>
           <section v-if="grant?.authorized" class="notice">
-            <div class="section-title"><h2>{{t('worktrees')}}</h2><button :disabled="worktreeLoading || busy" @click="inspectWorktrees">{{worktreeLoading?t('busy'):t('inspect')}}</button></div>
+            <div class="section-title"><h2>{{t('worktrees')}}</h2><div class="actions"><button :disabled="worktreeLoading || busy" @click="inspectWorktrees()">{{worktreeLoading?t('busy'):t('inspect')}}</button><button :disabled="busy || !!guard" @click="showWorktree=!showWorktree">{{t('newWorktree')}}</button></div></div>
             <p class="muted">{{t('worktreeNote')}}</p>
+            <form v-if="showWorktree" class="worktree-form form-stack" @submit.prevent="createManagedWorktree">
+              <div class="form-grid">
+                <label>{{t('worktreeName')}}<input v-model="worktreeName" required maxlength="256"></label>
+                <label>{{t('worktreeBranch')}}<input v-model="worktreeBranch" required maxlength="256" placeholder="feature/my-task" autocapitalize="off" spellcheck="false"></label>
+                <label>{{t('newWorkspace')}}<input v-model="worktreePath" required maxlength="4096" autocomplete="off" spellcheck="false"></label>
+                <label>{{t('baseRef')}}<input v-model="worktreeBase" maxlength="256" placeholder="HEAD" spellcheck="false"></label>
+                <label>{{t('runtime')}}<select v-model="worktreeRuntime"><option v-for="r in available" :key="r.id" :value="r.id">{{r.id}}</option></select></label>
+              </div>
+              <p class="muted">{{t('newWorktreeNote')}}</p>
+              <div class="actions"><button class="primary" :disabled="busy || !worktreeName.trim() || !worktreePath.trim() || !worktreeBranch.trim() || !available.some(r=>r.id===worktreeRuntime)">{{t('createWorktree')}}</button><button type="button" :disabled="busy" @click="showWorktree=false">{{t('cancel')}}</button></div>
+            </form>
             <div v-for="w in worktrees ?? []" :key="w.path" class="worktree-row">
               <div><b>{{w.branch?.replace(/^refs\/heads\//,'') || (w.detached?t('detached'):w.bare?'bare':'—')}}</b> <span v-if="w.current" class="pill success">{{t('currentWorktree')}}</span> <span v-if="w.locked" class="pill neutral">{{t('lockedWorktree')}}</span> <span v-if="w.prunable" class="pill neutral">{{t('prunableWorktree')}}</span></div>
               <code>{{w.path}}</code><small class="muted">{{w.head?.slice(0,12) || '—'}}</small>
             </div>
+            <section v-if="worktrees!==null" class="managed-worktrees">
+              <h3>{{t('managedWorktrees')}}</h3>
+              <p v-if="!managedWorktrees.length" class="muted empty">{{t('noItems')}}</p>
+              <article v-for="w in managedWorktrees" :key="w.id" class="managed-worktree" :data-state="w.state">
+                <div class="section-title"><b>{{w.branch}}</b><span class="pill neutral">{{worktreeStateLabel(w.state)}}</span></div>
+                <code>{{w.workspace}}</code>
+                <p v-if="w.problem" class="muted">{{w.problem}}</p>
+                <div class="actions"><button :disabled="busy || !w.projectId || !w.sessionId" @click="openManagedWorktree(w)">{{t('openWorktree')}}</button><button v-if="w.state==='READY' || w.state==='RECOVERY_REQUIRED'" :disabled="busy || !!guard" @click="removingWorktree=w; removePath=''; confirmedGitStopped=false">{{w.state==='RECOVERY_REQUIRED'?t('reconcileWorktree'):t('removeWorktree')}}</button></div>
+                <form v-if="removingWorktree?.id===w.id" class="form-stack remove-worktree" @submit.prevent="removeManagedWorktree">
+                  <p>{{w.state==='RECOVERY_REQUIRED'?t('reconcileWorktreeNote'):t('removeWorktreeNote')}}</p>
+                  <label>{{w.state==='RECOVERY_REQUIRED'?t('reconcileWorktreePath'):t('removeWorktreePath')}}<input v-model="removePath" autocomplete="off" :placeholder="w.workspace" spellcheck="false"></label>
+                  <label v-if="w.state==='RECOVERY_REQUIRED'" class="checkbox-label"><input v-model="confirmedGitStopped" type="checkbox">{{t('gitStopped')}}</label>
+                  <div class="actions"><button :disabled="busy || removePath!==w.workspace || (w.state==='RECOVERY_REQUIRED' && !confirmedGitStopped)">{{w.state==='RECOVERY_REQUIRED'?t('reconcileWorktree'):t('confirmRemoveWorktree')}}</button><button type="button" :disabled="busy" @click="removingWorktree=undefined; removePath=''">{{t('cancel')}}</button></div>
+                </form>
+              </article>
+              <div class="pager"><button :disabled="busy || worktreeLoading || managedOffset===0" @click="inspectWorktrees(Math.max(0,managedOffset-PAGE))">{{t('prev')}}</button><button :disabled="busy || worktreeLoading || managedWorktrees.length<PAGE" @click="inspectWorktrees(managedOffset+PAGE)">{{t('next')}}</button></div>
+            </section>
           </section>
           <div v-if="guard" class="notice"><b>{{t('guard')}} · {{short(guard.runId)}}</b><p>{{guard.workspace}}</p><p>{{t('guardNote')}}</p></div>
           <div v-if="!session" class="placeholder"><span class="placeholder-icon">◈</span><h2>{{t('selectSession')}}</h2><button :disabled="busy" class="primary" @click="showSession=true">{{t('newSession')}}</button></div>
           <template v-else>
             <section class="composer">
               <div class="section-title"><h2>{{t('input')}}</h2><span class="pill neutral">{{session.runtimeId}} · {{short(session.id)}}</span></div>
-              <p class="muted">{{session.runtimeId==='stub'?t('stubNote'):t('codexNote')}}</p>
+              <p class="muted">{{session.runtimeId==='stub'?t('stubNote'):session.runtimeId==='codex'?t('codexNote'):t('externalNote')}}</p>
+              <div class="capabilities" :aria-label="t('capabilities')"><span v-for="c in capabilities(session.runtimeId)" :key="c" class="pill">{{capabilityLabel(c)}}</span></div>
               <form @submit.prevent="submitRun">
                 <textarea v-model="prompt" :placeholder="t('prompt')" rows="3" maxlength="16384" required :disabled="busy"></textarea>
                 <div class="composer-bottom">

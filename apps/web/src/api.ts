@@ -1,6 +1,7 @@
 export interface Project { id: string; name: string; workspace: string; createdAt: string }
 export interface Session { id: string; projectId: string; runtimeId: string; createdAt: string }
 export interface Runtime { id: string; available: boolean; version: string; message: string }
+export interface RuntimeDescriptor { id: string; name: string; version: string; capabilities: string[] }
 export interface ManagedRun {
   run: { id: string; sessionId: string; state: string; createdAt: string; updatedAt?: string }
   prompt: string; scenario: string; previousRunId: string | null; cancellationRequestedAt: string | null
@@ -9,6 +10,11 @@ export interface Approval { id: string; runId: string; description: string; stat
 export interface Artifact { id: string; runId: string; name: string; byteCount: number; sha256: string; truncated: boolean; provenance: string }
 export interface ExecutionEvent { sequence: number; eventId: string; runId: string; type: string; timestamp: string; payload: Record<string, unknown> }
 export interface Worktree { path: string; head: string | null; branch: string | null; detached: boolean; bare: boolean; locked: boolean; prunable: boolean; current: boolean }
+export interface ManagedWorktree {
+  id: string; parentProjectId: string; projectId: string; sessionId: string; workspace: string;
+  branch: string; baseCommit: string; state: 'CREATING'|'READY'|'REMOVING'|'REMOVED'|'RECOVERY_REQUIRED';
+  commonDirectory: string; problem: string | null; createdAt: string; updatedAt: string
+}
 export interface Grant { authorized: boolean; workspace: string }
 export interface Guard { runId: string; workspace: string; acquiredAt: string }
 export interface SystemInfo { name: string; version: string; milestone: string; storageMode: string; externalRuntimesAvailable: boolean }

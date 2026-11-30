@@ -14,7 +14,8 @@ import java.util.List;
 
 /** Immutable, ordered, checksummed migrations. Existing databases advance transactionally. */
 final class SchemaMigrator {
-    private static final List<String> NAMES = List.of("V001__execution_store.sql", "V002__workspace_execution.sql");
+    private static final List<String> NAMES = List.of("V001__execution_store.sql", "V002__workspace_execution.sql",
+            "V003__managed_worktrees.sql");
 
     private SchemaMigrator() { }
 

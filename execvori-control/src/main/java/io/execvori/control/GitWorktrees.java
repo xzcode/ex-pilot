@@ -78,7 +78,6 @@ public final class GitWorktrees {
                 if (path == null) continue;
                 Path worktree = Path.of(path);
                 if (!worktree.isAbsolute() || (!bare && (head == null || !head.matches("[0-9a-f]{40}|[0-9a-f]{64}")))) throw invalid();
-                if (result.size() >= 1000) throw new IllegalArgumentException("Too many Git worktrees to display");
                 result.add(new Entry(path, head, branch, detached, bare, locked, prunable,
                         worktree.normalize().equals(workspace)));
                 path = head = branch = null;

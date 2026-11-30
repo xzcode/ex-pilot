@@ -6,6 +6,7 @@ import io.execvori.control.ExecutionService;
 import io.execvori.control.store.EventPage;
 import io.execvori.domain.Approval;
 import io.execvori.domain.ManagedRun;
+import io.execvori.domain.ManagedWorktree;
 import io.execvori.domain.Project;
 import io.execvori.domain.RunArtifact;
 import io.execvori.domain.Session;
@@ -90,6 +91,39 @@ class ExecutionController {
     @GetMapping("/projects/{id}/worktrees")
     Mono<List<io.execvori.control.GitWorktrees.Entry>> worktrees(@PathVariable UUID id) {
         return blocking(() -> executions.worktrees(id));
+    }
+
+    @GetMapping("/projects/{id}/managed-worktrees")
+    Mono<List<ManagedWorktree>> managedWorktrees(@PathVariable UUID id,
+            @RequestParam(defaultValue = "100") int limit, @RequestParam(defaultValue = "0") long offset) {
+        requirePage(limit, offset);
+        return blocking(() -> executions.managedWorktrees(id, limit, offset));
+    }
+
+    @PostMapping(value = "/projects/{id}/managed-worktrees", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Mono<ManagedWorktree> createManagedWorktree(@PathVariable UUID id, @RequestBody JsonNode body) {
+        String name = requiredString(body, "name", 256);
+        String workspace = requiredString(body, "workspace", 4096);
+        String branch = requiredString(body, "branch", 256);
+        String baseRef = optionalString(body, "baseRef", "HEAD", 1024);
+        String runtime = optionalString(body, "runtimeId", "stub", 100);
+        return blocking(() -> executions.createManagedWorktree(id, name, workspace, branch, baseRef, runtime));
+    }
+
+    @PostMapping(value = "/projects/{id}/managed-worktrees/{worktreeId}/remove", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Mono<ManagedWorktree> removeManagedWorktree(@PathVariable UUID id, @PathVariable UUID worktreeId, @RequestBody JsonNode body) {
+        String confirmed = requiredString(body, "confirmedWorkspace", 4096);
+        return blocking(() -> executions.removeManagedWorktree(id, worktreeId, confirmed));
+    }
+
+    @PostMapping(value = "/projects/{id}/managed-worktrees/{worktreeId}/reconcile", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Mono<ManagedWorktree> reconcileManagedWorktree(@PathVariable UUID id, @PathVariable UUID worktreeId, @RequestBody JsonNode body) {
+        String confirmed = requiredString(body, "confirmedWorkspace", 4096);
+        JsonNode stopped = body.get("confirmedStopped");
+        if (stopped == null || !stopped.isBoolean() || !stopped.booleanValue()) {
+            throw new IllegalArgumentException("confirmedStopped must be true after checking that the interrupted Git operation and its child processes have stopped");
+        }
+        return blocking(() -> executions.reconcileManagedWorktree(id, worktreeId, confirmed, true));
     }
 
     @GetMapping("/projects/{id}/execution-guard")
