@@ -4,6 +4,7 @@ import io.execvori.control.DemoService;
 import io.execvori.domain.RunState;
 import io.execvori.runtime.spi.EventPayload;
 import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.stream.Collectors;
 
@@ -22,7 +23,9 @@ public final class ExecvoriCli {
     }
 
     public static void main(String[] args) {
-        int status = new ExecvoriCli().run(args, new PrintWriter(System.out, true), new PrintWriter(System.err, true));
+        int status = new ExecvoriCli().run(args,
+                new PrintWriter(System.out, true, StandardCharsets.UTF_8),
+                new PrintWriter(System.err, true, StandardCharsets.UTF_8));
         if (status != 0) {
             System.exit(status);
         }

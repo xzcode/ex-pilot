@@ -23,10 +23,13 @@ routes and CLI commands. The runtime's Java interface is documented in
 
 ## Verification
 
-A clean Maven build passed **35 tests with zero failures, errors or skipped tests**. The
+A clean Maven build passed **36 tests with zero failures, errors or skipped tests**. The
 packaged applications passed five smoke groups, including CLI Unicode input and exit codes,
 real HTTP responses, event ordering, and rejected invalid/browser-origin requests. A second
 clean package operation produced identical CLI and server SHA-256 values in the same environment.
+
+The hosted Windows smoke exposed a native-console encoding difference. CLI stdout/stderr
+now explicitly use UTF-8; a child-JVM regression forces a Windows-1252 console to verify the fix.
 
 Exact commands, coverage boundaries and hashes are in [verification/m0.md](verification/m0.md).
 The GitHub Actions workflow runs the build and packaged smoke on Ubuntu, Windows and macOS;

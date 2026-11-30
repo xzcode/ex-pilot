@@ -5,6 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.nio.ByteBuffer;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 class ExecvoriCliTest {
@@ -64,6 +70,37 @@ class ExecvoriCliTest {
             if (wasInterrupted) {
                 Thread.currentThread().interrupt();
             }
+        }
+    }
+
+    @Test
+    void mainWritesUtf8EvenWhenNativeConsoleEncodingIsWindows1252() throws Exception {
+        String executable = System.getProperty("os.name").toLowerCase(Locale.ROOT).startsWith("windows")
+                ? "java.exe" : "java";
+        String java = Path.of(System.getProperty("java.home"), "bin", executable).toString();
+        String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
+        Process process = new ProcessBuilder(java, "-Dstdout.encoding=windows-1252",
+                "-Dstderr.encoding=windows-1252", "-cp", classpath,
+                ExecvoriCli.class.getName(), "--help").start();
+        try {
+            assertTrue(process.waitFor(30, TimeUnit.SECONDS), "CLI help subprocess timed out");
+            byte[] output = process.getInputStream().readAllBytes();
+            byte[] errors = process.getErrorStream().readAllBytes();
+            String help = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(output)).toString();
+            assertEquals(0, process.exitValue(), new String(errors, StandardCharsets.UTF_8));
+            assertTrue(help.contains(" — local M0 command line"));
+            assertTrue(help.contains("demo [--prompt <text>]"));
+        } finally {
+            if (process.isAlive()) {
+                process.destroyForcibly();
+                process.waitFor(5, TimeUnit.SECONDS);
+            }
+            process.getInputStream().close();
+            process.getErrorStream().close();
+            process.getOutputStream().close();
         }
     }
 

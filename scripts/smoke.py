@@ -62,10 +62,13 @@ def main():
     def cli(*arguments, expected_code=0):
         result = subprocess.run(
             [args.java, "-Dfile.encoding=UTF-8", "-jar", str(jars["cli"]), *arguments],
-            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=30,
+            cwd=ROOT, capture_output=True, timeout=30,
         )
-        require(result.returncode == expected_code, f"CLI {arguments}: {result.returncode}\n{result.stdout}\n{result.stderr}")
-        return result.stdout
+        # Decode in this thread so a bad Windows output encoding is a clear failure.
+        stdout = result.stdout.decode("utf-8")
+        stderr = result.stderr.decode("utf-8")
+        require(result.returncode == expected_code, f"CLI {arguments}: {result.returncode}\n{stdout}\n{stderr}")
+        return stdout
 
     require("Execvori" in cli("--help"), "CLI help did not identify the application")
     require(version in cli("--version"), "CLI version does not match the Maven project")

@@ -26,6 +26,9 @@ Build from the repository root so all modules and shared packaging resources are
 
 ## CLI
 
+CLI standard output and standard error use UTF-8 on every supported platform, including
+when a Windows system console uses another code page. Read redirected or piped output as UTF-8.
+
 The CLI runs the shared control facade directly. It does not require the HTTP server and is not an HTTP remote-control client.
 
 ```bash

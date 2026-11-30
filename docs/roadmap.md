@@ -28,7 +28,7 @@ Security, observability, accessibility and validation are continuous requirement
 - [x] Create the Maven parent and six modules: domain, runtime SPI, stub, control, server and CLI.
 - [x] Add the deterministic test runtime and a Linux/Windows/macOS CI workflow.
 - [x] Add development setup, four architecture decisions, the threat model and handoff notes.
-- [x] Verify a clean build: 35 tests, zero failures/errors/skips; packaged CLI/HTTP smoke passed.
+- [x] Verify a clean build: 36 tests, zero failures/errors/skips; packaged CLI/HTTP smoke passed.
 - [x] Repeat clean packaging without rerunning tests; both executable JAR SHA-256 values are unchanged in the same environment.
 
 M0 is a runnable engineering foundation. Its HTTP demo returns a collected JSON result; it does not yet provide durable sessions, SSE, an approval API, a real model connection or a graphical client. Those remain explicit later gates.
