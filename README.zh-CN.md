@@ -10,11 +10,19 @@
 
 Execvori EX 是本地优先的 AI Agent 管理与执行平台，长期采用第三方运行时适配与自研 Harness 并行发展的路线。
 
-## 当前范围：M8 安全远程 Worker 候选版本
+## 当前范围：M8 安全远程 Worker（开发候选版本）
 
 M8 新增独立的认证 TLS Worker 通道、短期注册、明确的远端工作区绑定、持久化租约、审批/事件/产物回传，
 以及保留不确定状态的重连、撤销和崩溃恢复。Worker 使用独立进程及自己的本地数据库。
 完整配置见[远程 Worker 指南](docs/remote-workers.md)，实际验证见[M8 验收记录](docs/verification/m8.md)。
+
+**M8 实现及所有无需账号的验收项已完成。** 已验收源码
+[a70acdbc](https://github.com/xzcode/execvori-ex/commit/a70acdbc1cec26154ff43a2e5e8bc7cbd649b319)
+通过 Linux、Windows、macOS 核心 CI 及实际原生桌面包生命周期验收，包括 Linux 浏览器与原生 WebView
+流程、Windows NSIS 安装后的程序，以及 macOS ARM64 应用。
+[M8 记录](docs/verification/m8.md)列出准确源码、成功任务及覆盖范围。
+这些检查使用受信 Worker、同一主机上的 TLS 和回环模型模拟，并不证明 WAN 可用性或真实供应商质量。
+软件包仍是未签名的开发候选版本；下一功能阶段为 M9 带认证的远程/Web/移动端监督控制。
 
 M7 新增持久化依赖图、独立 Git worktree 内的有限并发、整组取消和带 SHA-256 的真实文件重叠与工具执行证据。
 任务组全部运行成功后进入“等待验收”，保留人工整合与独立验收步骤。详见[多 Agent 指南](docs/multi-agent.md)和[M7 验收记录](docs/verification/m7.md)。

@@ -10,7 +10,7 @@
 
 Execvori EX is a local-first platform for running and coordinating AI agents across projects and execution environments. Its long-term direction combines adapters for existing agent runtimes with an independently developed harness.
 
-## Current scope: M8 secure remote Worker candidate
+## Current scope: M8 secure remote Workers (development candidate)
 
 Execvori has SQLite-backed projects, sessions, runs, ordered events and approvals, with a local
 WebFlux API, CLI, Vue console and Tauri desktop shell. Optional Codex, Claude Code and OpenCode
@@ -26,6 +26,15 @@ whole-group cancellation and checksummed Git-overlap/tool-evidence reports.
 M8 adds a separate authenticated TLS Worker channel, short-lived enrollment, explicit remote
 workspace bindings, durable leases, approval/event/artifact forwarding and conservative reconnect,
 revocation and crash recovery. The Worker runs as an independent process with its own local store.
+
+**M8 implementation and all account-independent acceptance gates are complete.** Accepted source
+[a70acdbc](https://github.com/xzcode/execvori-ex/commit/a70acdbc1cec26154ff43a2e5e8bc7cbd649b319)
+passed Linux/Windows/macOS core CI and actual native desktop package lifecycles, including Linux
+browser/native WebView flows, the installed Windows NSIS package and the macOS ARM64 application.
+The [M8 record](docs/verification/m8.md) identifies the exact source, successful jobs and coverage.
+These checks use trusted Workers and same-host TLS/loopback-model fixtures; they do not establish
+WAN availability or real-provider quality. Packages remain unsigned development candidates.
+The next feature milestone is M9 authenticated remote/Web/mobile supervision.
 
 | Implemented | Later milestones |
 | --- | --- |

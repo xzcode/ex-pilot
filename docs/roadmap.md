@@ -1,6 +1,6 @@
 # Development roadmap
 
-Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages; M7 local multi-agent implementation and all account-independent gates passed, including final-source three-platform core CI and native packages**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M7 verification](verification/m7.md), [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
+Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages; M7 local multi-agent implementation and all account-independent gates passed, including final-source three-platform core CI and native packages; M8 secure remote Worker implementation and all account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles. M9 is the next feature milestone**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M8 verification](verification/m8.md), [M7 verification](verification/m7.md), [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
 
 | Stage | Scope | Acceptance gate |
 | --- | --- | --- |
@@ -12,8 +12,8 @@ Milestones are acceptance gates, not delivery-date promises. Status: **M1 comple
 | M5 — implementation/account-independent gates passed | Native context and durable recovery | Context compaction, interrupted-run recovery, idempotency policy and regression scenarios |
 | M6 — implementation/account-independent gates passed | MCP, Skills and repository instructions | Explicit trust boundaries, dynamic tool discovery, versioned skills and instruction precedence |
 | M7 — implementation/account-independent gates passed | Local multi-agent scheduling | Atomic dependency graph, bounded concurrency, separate workspaces, conflict evidence and verification history |
-| M8 — implementation candidate; final gates in progress | Secure remote worker | Authenticated enrollment, pinned TLS, durable leases/evidence, heartbeat, revocation and retained workspace claims |
-| M9 | Remote/Web/mobile control | Authenticated multi-device run supervision, approvals, logs, artifacts and cancellation |
+| M8 — implementation/account-independent gates passed | Secure remote worker | Authenticated enrollment, pinned TLS, durable leases/evidence, heartbeat, revocation and retained workspace claims |
+| M9 — next feature milestone | Remote/Web/mobile control | Authenticated multi-device run supervision, approvals, logs, artifacts and cancellation |
 | M10 | Engineering automation | Build/test/review pipeline, milestone tracking, scoped Git/CI/deployment integrations |
 | M11 | Quality and productization | Cross-platform packaging, localization, themes, upgrades, adapter contract tests, task-level evaluations |
 | M12 | Optional commercial services | Evaluate hosted workers, team access, billing and enterprise policies only after local product viability |
@@ -169,10 +169,14 @@ remain explicit. Earlier live-provider gates are unchanged. M8 extends the execu
 - [x] Retain Worker-local guards and host workspace claims across process loss, and refuse a second state directory that overlaps unresolved work; require host inspection before controller reconciliation.
 - [x] Provide HTTP/CLI and English/Chinese Web enrollment, binding, Worker/lease inspection, existing run navigation, revocation and explicit recovery.
 - [x] Complete local Linux gates: 294 Java tests, 57 packaged groups, five Node checks, Vue build and seven browser flows, including real TLS/separate-process native fixture actions and two-sided crash recovery.
-- [ ] Complete exact-source Linux/Windows/macOS core CI and existing native package lifecycle gates; record source equality, artifacts and limits.
+- [x] Complete final-source Linux/Windows/macOS core CI at `a70acdbc1cec26154ff43a2e5e8bc7cbd649b319`: Linux 294 Java/0 skips/57 packaged/7 browser; Windows 253 Java/41 explicit skips/33 packaged; macOS 254 Java/40 explicit skips/33 packaged; all platforms pass Vue build and 5 Node checks.
+- [x] Pass final-source Linux extracted Debian lifecycle and four native WebView flows, Windows NSIS installation and actual installed lifecycle, and macOS ARM64 application lifecycle including stable-origin restart; source-tree equality, successful jobs and unchanged-source infrastructure retries are recorded in M8 evidence.
 
 See [remote Workers](remote-workers.md) and [M8 verification](verification/m8.md). The profile trusts
 the Worker and its host user and does not attest software or create an OS sandbox. Workspaces are
 bound explicitly without automatic copying or reassignment. M7 DAGs remain local; remote MCP and
-checkpoint continuation are not enabled. Earlier live-provider gates remain deferred. The next
-feature milestone is M9 authenticated remote/Web/mobile supervision.
+checkpoint continuation are not enabled. Linux exercises actual native file/command work against
+the loopback model fixture; Windows/macOS exercise portable TLS/stub behavior and explicitly refuse
+unsupported native file execution. The same-host gates do not establish WAN availability or
+real-provider quality. Packages remain unsigned development candidates, and earlier live-provider
+gates remain deferred. The next feature milestone is M9 authenticated remote/Web/mobile supervision.

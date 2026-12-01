@@ -1,10 +1,12 @@
-# M8 secure remote Worker handoff
+# M8 acceptance and M9 handoff
 
 Development application/package version: `0.3.0-SNAPSHOT` / `0.3.0`; remote Worker profile: `0.8.0`.
-Branch: `milestone/m8-remote-worker`, based on M7 final documentation source
-`1067b2a69897434da967de32262ab32df9d1cfd8` and draft
-[PR #6](https://github.com/xzcode/execvori-ex/pull/6). Earlier candidates remain unmerged.
-This stage does not publish a release or alter the existing account/destination deferral.
+Branch: `milestone/m8-remote-worker`. Draft [PR #7](https://github.com/xzcode/execvori-ex/pull/7)
+is stacked on `milestone/m7-multi-agent` / draft
+[PR #6](https://github.com/xzcode/execvori-ex/pull/6), whose final documentation source is
+`1067b2a69897434da967de32262ab32df9d1cfd8`. These development candidates remain unmerged.
+M8 implementation and all account-independent acceptance gates are complete; the next feature
+milestone is M9. This stage does not publish a release or alter the existing account/destination deferral.
 
 ## Delivered
 
@@ -38,11 +40,29 @@ checkpoint continuation and MCP are outside this remote profile.
 
 ## Acceptance
 
-The M8 local account-independent gates passed: 294 Java tests, 57 packaged groups, five Node
-checks, Vue build and all seven browser flows (the new flow passed its focused corrected rerun).
-Exact-source three-platform acceptance is in progress. [M8 verification](verification/m8.md)
-records each observed result, correction and exact
-accepted source when available; pending gates must not be described as passed.
+Accepted implementation source:
+`a70acdbc1cec26154ff43a2e5e8bc7cbd649b319`, tree
+`2db011a70943c64a6f16c031c77abf52ed459744`. The PR test merge
+`03dd8c0c64ebd4988f3289f231dbe5a92c7b750d` has the same source tree.
+[Core run 46649922092](https://github.com/xzcode/execvori-ex/actions/runs/46649922092/attempts/2)
+and [native package run 46649922115](https://github.com/xzcode/execvori-ex/actions/runs/46649922115/attempts/2)
+both succeeded at attempt 2.
+
+| Core platform | Java passed / explicit skips | Packaged groups | Node checks |
+| --- | --- | --- | --- |
+| Linux | 294 / 0 | 57 | 5 |
+| Windows | 253 / 41 | 33 | 5 |
+| macOS | 254 / 40 | 33 | 5 |
+
+All three platforms passed the Vue build; Linux also passed all seven browser flows. Native
+package acceptance passed the actual extracted Debian lifecycle and four native WebView flows on
+Linux (three Rust and three JVM checks), NSIS installation and the actual installed lifecycle on
+Windows (five Rust and three JVM checks), and the macOS ARM64 `.app` lifecycle including stable-origin
+restart (three Rust and three JVM checks).
+
+Linux core retried unchanged source after an external font-mirror download failure; macOS native
+retried unchanged source after runner allocation failed. [M8 verification](verification/m8.md)
+retains the exact successful job IDs, artifacts, corrections and platform limits.
 
 Use `./mvnw -B -ntp clean verify`, then all packaged smoke scripts through
 `python3 scripts/m8-smoke.py`, and `npm test` under `apps/web`. CI also performs the existing

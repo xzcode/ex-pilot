@@ -1,6 +1,6 @@
-# Runtime and durable control contracts, M6 candidate
+# Runtime and durable control contracts, through M8
 
-Status: Java runtime SPI, deterministic stub, durable local control, optional Codex/Claude Code/OpenCode adapters and the native model/tool harness. This remains an early interface version. Protocol fixtures and real-provider gates have separate evidence; see [M2 verification](verification/m2.md), [M3 verification](verification/m3.md) and [M4 verification](verification/m4.md) for what has actually run.
+Status: implemented contracts through M8 cover the Java runtime SPI, deterministic stub, durable local control, optional Codex/Claude Code/OpenCode adapters, native model/tool harness with local checkpoint and extension support, local DAG orchestration and opt-in remote Workers. This remains an early interface version. Protocol fixtures, packaged/browser checks and real-provider gates have separate evidence; see [M2](verification/m2.md), [M3](verification/m3.md), [M4](verification/m4.md), [M5](verification/m5.md), [M6](verification/m6.md), [M7](verification/m7.md) and [M8 verification](verification/m8.md) for observed results and remaining limits.
 
 ## Module and execution boundaries
 
@@ -12,9 +12,9 @@ Status: Java runtime SPI, deterministic stub, durable local control, optional Co
 | `execvori-runtime-codex` | Opt-in app-server transport, scoped approvals, tool events and owned child processes |
 | `execvori-runtime-external` | Opt-in Claude stdio/OpenCode ACP file tools, policy preflight, scoped approvals and owned processes |
 | `execvori-runtime-native` | Opt-in direct HTTP model/tool loop, approved files/named commands, budgets and durable usage |
-| `execvori-control` | Ephemeral `DemoService`, durable `ExecutionService` and `ExecutionStore` interface |
-| `execvori-storage` | SQLite implementation, migrations, ownership and payload serialization |
-| `execvori-server` | HTTP/SSE transport and service composition |
+| `execvori-control` | Ephemeral `DemoService`, durable `ExecutionService`/`ExecutionStore`, and `RemoteRuntime`/`RemoteCoordinator`/`RemoteWorkerStore` contracts |
+| `execvori-storage` | SQLite implementation, migrations, local/remote ownership, evidence and payload serialization |
+| `execvori-server` | Loopback management HTTP/SSE, separate Worker TLS gateway, standalone outbound Worker entry point and service composition |
 | `execvori-cli` | Standalone demo and JDK HTTP client for persistent commands |
 
 Domain, runtime SPI, stub and control use only the Java standard library at runtime. The CLI has no JDBC or Jackson dependency and does not open the server's database. Storage owns the application SQLite/Jackson implementation. Provider adapters own their JSON protocols; the external module also uses read-only SQLite metadata checks to reject unsafe OpenCode account modes without selecting credential values. Provider protocol fields do not leak into domain state transitions.
@@ -32,8 +32,15 @@ There are two deliberate execution paths. `DemoService.run(prompt)` creates and 
 | `claude-code`, adapter version `0.3.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Explicitly enabled; supported executable and local authentication probe; protocol and model access remain run-time gates |
 | `opencode`, adapter version `0.3.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Explicitly enabled; reviewed CLI version and supported account/state mode; workspace/policy checks also run per attempt |
 | `native-api`, profile version `0.6.0` | `STREAMING_TEXT`, `CANCELLATION`, `RESUME`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION`, `MCP_TOOLS`, `SKILLS`, `REPOSITORY_INSTRUCTIONS` | Operator-enabled destination/model and local key/host checks; no network probe; checkpoint continuation additionally validates its policy/workspace binding |
+| `remote`, adapter version `0.8.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION`, `REMOTE_EXECUTION` | Remote execution is enabled and the adapter is open; each attempt still requires an authorized local anchor, explicit binding and connected Worker |
 
 An external availability version identifies the installed executable, while its descriptor version identifies the adapter. Status does not certify model access, quota or every run-specific policy check. Disabled/unavailable runtimes appear in `/api/v1/runtimes/status`; `/api/v1/runtimes` includes only currently available descriptors. Only the native adapter advertises `RESUME`, for its own committed local context images; it does not resume provider-managed threads.
+
+`REMOTE_EXECUTION` identifies the controller-side adapter, not an arbitrary network destination.
+The remote descriptor advertises the transport's implemented features; the reviewed Worker
+workspace/profile binding determines which local runtime will execute. Its availability does not
+certify that a particular Worker is online or has a free slot. Disabling new remote execution does
+not disable reconciliation of retained leases.
 
 `RuntimeDescriptor.requireCapability(...)` and the default `AgentRuntime.resumeSession(...)` throw `UnsupportedCapabilityException` with the runtime ID and missing capability. A newly opened session is not a resumed session.
 
@@ -44,7 +51,7 @@ The stub's control-plane `approval` scenario is a demonstration gate and does no
 1. `openSession(SessionRequest)` creates runtime-session metadata for a project definition. The project path is not itself workspace authorization. Durable control validates the grant; the Codex adapter additionally validates the existing Git repository root.
 2. `RuntimeSession.execute(RunRequest, Consumer<RuntimeEvent>, CancellationToken)` synchronously executes one attempt. The caller supplies a new run UUID and non-blank prompt. An overload accepts `ApprovalHandler`; Codex's three-argument path denies requests by default.
 3. Events reach the observer sequentially on the execution thread. A slow observer provides backpressure. Observer exceptions abort execution and propagate; adapters must not subsequently report successful completion.
-4. One runtime session permits one active execution. Direct concurrent calls on that session fail; separate runtime sessions are independent. The active slot is released on success, cancellation or failure.
+4. One runtime session permits one active execution. Direct concurrent calls on that session fail; separate runtime sessions are independent. The in-memory execution slot is released when the call ends. Durable workspace guards and a remote Worker's unresolved lease can remain owned after an uncertain outcome.
 5. `cancel()` requests cooperative cancellation of the active run. An idle session is unaffected. A caller-owned `CancellationSource` can request cancellation before execution starts.
 6. `close()` is idempotent, requests cancellation and prevents further execution. Closing the runtime closes its owned sessions and prevents creation of new sessions.
 
@@ -126,7 +133,7 @@ The enum permits more transitions than the current HTTP service exposes. There i
 | `runId` | Owning attempt UUID |
 | `sequence` | Positive per-run sequence, starting at `1` |
 | `timestamp` | UTC instant |
-| `source` | Producer identity: `stub`, `codex`, `claude-code`, `opencode` or `control` |
+| `source` | Producer identity: `stub`, `codex`, `claude-code`, `opencode`, `native-api`, `remote` or `control` |
 | `schemaVersion` | Currently `1` |
 | `type` | Event discriminator matching its typed payload |
 | `payload` | One of the known records below |
@@ -176,9 +183,9 @@ Stable IDs and cursors allow replay and client deduplication. They do not guaran
 
 ## Recovery, retry and acceptance
 
-On startup, `RUNNING`, `WAITING_APPROVAL` and `RECOVERING` attempts become `PAUSED`. Pending approvals expire with resolution events, followed by a recorded state change. Previously committed event IDs remain intact. Queued work can be scheduled except where an unresolved workspace guard blocks its project. Terminal states remain unchanged. Orderly shutdown, crash recovery and unconfirmed runtime cleanup all retain guards for interrupted external attempts.
+On controller startup, `RUNNING`, `WAITING_APPROVAL` and `RECOVERING` attempts become `PAUSED`. Pending approvals expire with resolution events, followed by a recorded state change. Previously committed event IDs remain intact. Controller-queued work can be scheduled except where an unresolved workspace guard blocks its project. Terminal states remain unchanged. Orderly shutdown, crash recovery and unconfirmed runtime cleanup all retain guards for interrupted workspace attempts. The standalone Worker's additional restart rules are described below.
 
-`POST /api/v1/runs/{id}/retry` creates a new queued ID with `previousRunId` from an eligible paused or terminal attempt, after rechecking runtime availability, authorization and unresolved guards. It does not rewrite or resume the original. Before retrying or canceling a guarded paused attempt, reconcile the matching guard with explicit confirmation that the provider and child tools stopped. Control requires no active worker and rejects a known live original provider process; it does not automatically kill or adopt anything. Grant revocation or an overlapping new grant cannot bypass a retained paused guard.
+`POST /api/v1/runs/{id}/retry` creates a new queued ID with `previousRunId` from an eligible paused or terminal attempt, after rechecking runtime availability, authorization and unresolved guards. It does not rewrite or resume the original. Before retrying or canceling a guarded paused attempt, reconcile the matching guard with explicit confirmation that the provider and child tools stopped. Control requires the matching paused attempt to have no active local execution. For local runtimes, a recorded original provider process is checked on that same host, and a known live original process prevents reconciliation; control does not automatically kill or adopt it. For `remote`, control delegates to lease reconciliation and never interprets a Worker PID through the controller's `ProcessHandle` API. Remote recovery first requires inspection/reconciliation on the Worker host, then confirmation of the same lease on the controller. Grant revocation or an overlapping new grant cannot bypass a retained paused guard.
 
 During orderly shutdown the closing controller stops accepting provider events, then stops owned execution resources before closing the store. Any active external attempt is conservatively paused with its workspace guard retained, even if child-process cleanup finishes. This retains the existing durable shutdown semantics and requires explicit reconciliation after every interrupted external attempt. External hard-kill recovery does not discover/adopt orphaned processes or roll back workspace effects. Reconciliation releases stored uncertainty after operator confirmation, not after proving every host process and side effect safe.
 
@@ -256,8 +263,121 @@ approval containing the complete arguments and definition digest.
 
 Checkpoint format `execvori-native-v2` retains active skill identities and a frozen MCP catalog hash.
 When MCP is configured, every image containing a model turn must contain a catalog hash. Resume
-locally verifies configuration and source identity; approved worker startup verifies the discovered
+locally verifies configuration and source identity; approved MCP-process startup verifies the discovered
 catalog before model or pending-tool execution. A catalog change can fail the newly created child
 without reopening its historical source. Started operations with unknown outcomes cannot be replayed.
 M5 v1 images are not upgraded or interpreted as v2. See [extensions.md](extensions.md) for the exact
 schema subset, source limits and trust boundaries.
+
+## M8 remote execution contract
+
+### Authority, identity and scheduling
+
+`RemoteRuntime` implements the existing SPI as runtime `remote`. A remote session and attempt use
+the same controller `ExecutionService`, persisted session, Run UUID, cancellation record, approval
+records and event log as local execution. The controller claims the Run and its workspace guard
+before the adapter offers a lease; the adapter does not acquire a second claim. The controller
+project still needs an explicitly authorized existing canonical directory, used as the local scope
+anchor. A reviewed binding selects a Worker ID, opaque workspace alias, runtime profile and
+binding revision. It neither synchronizes source files nor grants access to an arbitrary remote path.
+The Worker maintains its own local attempt and correlates it with the controller lease in a durable
+journal; those local records do not replace the controller's Run.
+
+The Worker gateway is a separate opt-in TLS listener. Worker credentials, single-use enrollment
+and pinned controller identity are independent of browser/management authority; the management
+service remains loopback-only. An authenticated credential determines the Worker ID. Each Worker
+process has a new boot ID, and every lease binds that identity to the controller Run/project,
+workspace alias, selected runtime, binding revision and generation. Heartbeat/frame requests must
+match that lease; the transport cannot nominate another Worker's identity or decide a controller
+approval.
+
+One Worker owns at most one executing or unresolved lease. A new offer waits for its slot; an
+expired or uncertain lease is never reassigned. A `FINISHED` lease also keeps its slot while its
+last frame has not been published into the controller Run. The Worker accepts only explicitly
+configured `stub`/`native-api` profiles and verifies its local workspace identities and ownership.
+The existing M7 local DAG API rejects nodes whose runtime advertises `REMOTE_EXECUTION`: it cannot
+verify remote worktrees or common Git ancestry. Remote sessions execute as independent attempts.
+
+### Ordered frames and approval scope
+
+`RemoteWorkerStore` persists the lease protocol separately from the controller event log.
+`RemoteFrameCodec` accepts only the following frame kinds:
+
+| Frame kind | Accepted content and controller handling |
+| --- | --- |
+| `EVENT` | Typed `TEXT_DELTA`, `TOOL_UPDATED`, `ARTIFACT` or `MODEL_USAGE` payloads; `RemoteRuntime` publishes them through its ordinary observer with source `remote` |
+| `APPROVAL` | A bounded `RuntimeApproval`; the adapter invokes the existing controller `ApprovalHandler` |
+| `FINISHED` | Terminal Run state, bounded summary and `cleanupConfirmed`; publication requires the final-proof checks below |
+| `UNCERTAIN` | Bounded cleanup/operation uncertainty; the adapter raises `RuntimeCleanupException` |
+
+Remote frames cannot inject state transitions, approval-resolution events, cancellation events or
+checkpoint-control events. `RUNTIME_STARTED` and remote process IDs are not forwarded into
+controller runtime-start records, and controller reconciliation never probes a remote PID as a
+local process. The controller assigns the durable event sequence; the Worker frame sequence is a
+separate cursor.
+
+Frames are ordered and bounded, with strict schemas and valid Unicode before canonical UTF-8
+serialization. An accepted frame and its receive cursor commit before acknowledgement. Repeating
+the same sequence and canonical content is idempotent; a conflicting replay or gap during execution
+preserves uncertainty. A changed replay against retained terminal evidence is refused without
+reopening completed history. The response's `lastSequence` and lease state describe what is
+actually retained: a late frame can receive `UNCERTAIN` without being inserted. Network ACKs do
+not establish that a terminal controller Run has been published.
+
+The controller scopes the approval identity with the lease ID. Its retained decision must match
+that lease's exact approval frame sequence and provider request ID; a changed decision conflicts.
+A positive decision requires an active, unexpired, uncanceled lease and a matching active Run.
+Native write/command proposals keep their existing full-description, single-operation approval
+boundary. A Worker cannot grant itself approval or reuse a decision from another lease.
+Heartbeats continue while the runtime waits for review.
+
+### Final proof, cancellation and recovery
+
+Receiving `FINISHED(cleanupConfirmed=true)` records completion evidence but does not alone release
+the controller guard or Worker slot. `RemoteRuntime` consumes earlier frames in order, then the
+controller's terminal store transaction rechecks the lease's `FINISHED` state, current Worker
+boot/revocation, final cleanup proof, cancellation outcome and preceding processed cursor.
+The Run state, terminal event, scope-anchor guard removal and final `processedSequence` advance
+commit together. A pending cancellation cannot become success through a late Worker result.
+Once fully published, terminal history remains immutable across duplicate ACK requests, later
+revocation and later boot changes.
+
+After delivery, terminal cancellation requires confirmed remote cleanup. The Worker measures its
+remaining lease budget from request start using a monotonic clock; its independent watchdog
+requests local cancellation on expiry even during network or approval waits. The cancellation
+budget cannot be extended indefinitely by repeated heartbeats, and canceling an already expired
+lease cannot renew its authority. Loss of delivery/cleanup certainty raises
+`RuntimeCleanupException`, leaving the controller Run `PAUSED` and its guard retained.
+Cancellation before any lease is created can complete without remote cleanup evidence.
+
+Controller restart and Worker boot changes freeze previously owned leases, including unpublished
+completion evidence. A Worker restart pauses interrupted local work and cancels previously queued
+local attempts before normal dispatch. It does not replay accepted work. During a live process's
+reconnection, only the exact durably retained pending frame is retransmitted; losing a final ACK
+does not start another attempt. The original local database/journal and the persistent host
+workspace claim survive process loss, so choosing another Worker state directory cannot bypass
+an unresolved workspace owner.
+
+Recovery is explicit at both ends. First stop and inspect the original Worker host, review effects
+and confirm that its runtime/tools stopped; local `worker inspect` and `worker reconcile` operate
+on that retained state and lease. Then controller reconciliation requires the same inactive paused
+attempt and an explicit stopped-process confirmation before resolving its lease and scope-anchor
+guard. The controller delegates this path to `RemoteRuntime.reconcileRun` and never uses local
+`ProcessHandle` checks for remote execution. This releases reviewed uncertainty, not a rollback or
+proof of all remote side effects, and does not resume the old attempt. Configuration, exact commands
+and response-loss/idempotence behavior are documented in [remote-workers.md](remote-workers.md).
+
+### Supported scope and trust boundary
+
+The M8 adapter does not advertise `RESUME`, `MCP_TOOLS`, `SKILLS` or `REPOSITORY_INSTRUCTIONS`.
+Even when its Worker executes `native-api`, this remote profile has no checkpoint continuation,
+remote MCP/Skills configuration or automatic source synchronization/integration. A fresh explicit
+task or linked retry may repeat prior effects and requires the applicable ownership/review checks.
+
+TLS and scoped credentials authenticate the channel; they do not attest a hostile Worker host.
+The Worker executable, its operator configuration and approved foreground programs are trusted.
+Lease expiry is not proof that a disconnected machine or an external provider stopped. Canonical
+workspace guards and approved named commands are not an OS sandbox; commands retain the Worker
+account's host permissions. Retained events and a remote success result do not establish independent
+code correctness. M8 acceptance evidence and its limits are recorded separately in
+[verification/m8.md](verification/m8.md).
