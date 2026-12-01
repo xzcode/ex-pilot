@@ -1,10 +1,10 @@
 # Execvori EX architecture
 
-This document describes the local execution implementation through the M6 candidate and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) defines the adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records durable control and [ADR 0006](adr/0006-optional-codex-app-server.md) records the optional Codex process boundary. Implementation status and observed real-provider acceptance are tracked separately in [M2 verification](verification/m2.md) and [M3 verification](verification/m3.md).
+This document describes execution through the M8 candidate and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) defines the adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records durable control, [ADR 0006](adr/0006-optional-codex-app-server.md) the optional Codex process boundary, and [ADR 0007](adr/0007-authenticated-remote-worker.md) the separate Worker transport. Implementation status and observed real-provider acceptance remain separately tracked.
 
 ## Module boundaries
 
-Execvori remains a local modular monolith with one owning server process for each database. CLI, browser and desktop views use the local HTTP API; the standalone CLI demo continues to call the original in-memory facade. Each external attempt owns its provider process/session, including OpenCode's private server and ACP process. Remote workers remain a later boundary.
+The controller remains a local modular monolith with one owning server process for each database. CLI, browser and desktop views use the local HTTP API; the standalone CLI demo continues to call the original in-memory facade. Each external attempt owns its provider process/session, including OpenCode's private server and ACP process. M8 adds an outbound-only standalone Worker with its own local database; a separate controller TLS listener exposes only its authenticated Worker protocol.
 
 ```mermaid
 flowchart TD
@@ -122,7 +122,7 @@ Java 21, Maven 3.9.11 and Spring Boot 3.5.16 / WebFlux remain the baseline. The 
 
 Default HTTP access is `127.0.0.1:7820`; non-loopback bind addresses and separate management listeners are rejected. Browser-origin mutations require the matching loopback origin, Fetch Metadata and the current process-scoped capability. The database path defaults to `~/.execvori/execvori.db` and may be overridden with `execvori.database.path`.
 
-Prompts, workspace paths and retained tool/artifact content are plaintext. There is no remote authentication, credential store or encryption. Codex owns its supported authentication and host sandbox; Execvori validates the requested protocol boundary without providing an independent OS isolation layer. Local software with appropriate filesystem or network access can inspect the data/API. See the [threat model](security/threat-model.md).
+Prompts, workspace paths and retained tool/artifact content are plaintext. The local user API has no multi-user authentication or database encryption. The separate M8 Worker listener has enrollment, independent credentials and TLS; controller records contain credential hashes while the Worker keeps its credential in a private local file. Provider authentication stays with the selected runtime/host. Execvori provides no independent OS isolation layer. See the [threat model](security/threat-model.md).
 
 ## Platform additions and later work
 
@@ -133,9 +133,9 @@ child project/session before Git runs; restart requires reconciliation of incomp
 The desktop owns its bundled Java process over a parent lifetime pipe and accepts only that
 process's exact loopback origin.
 
-The native model/tool loop is implemented in M4; multi-agent scheduling, authenticated remote workers and
-mobile controls retain their own later milestones. Runtime resume, model selection and approvals
-are not interchangeable across vendors.
+The native model/tool loop is implemented in M4, local multi-agent scheduling in M7 and authenticated
+remote Workers in M8. Multi-device/mobile user controls remain M9. Runtime resume, model selection
+and approvals are not interchangeable across vendors or between local and remote profiles.
 
 The M2 fixture gate validates packaged protocol/control behavior without a provider. Its separate real gate requires an actual disposable repository change, a failing independent baseline followed by a passing verifier, and real cancellation/process-failure evidence. A blocked real environment must remain a blocked gate; passing fixtures cannot replace it. Broader tools or remote access need their own authorization, isolation and acceptance work.
 
@@ -147,6 +147,7 @@ The M2 fixture gate validates packaged protocol/control behavior without a provi
 - [ADR 0004: Local server boundary](adr/0004-local-server-boundary.md)
 - [ADR 0005: Durable local runs](adr/0005-durable-local-runs.md)
 - [ADR 0006: Optional Codex app-server](adr/0006-optional-codex-app-server.md)
+- [ADR 0007: Authenticated remote Worker](adr/0007-authenticated-remote-worker.md)
 
 ## Native harness foundation
 
@@ -238,3 +239,36 @@ The execution gate excludes local dispatch/submission/grant changes while snapsh
 and rechecked. Checksummed reports are append-only historical captures. Conservative changed-path
 overlaps select no winner and perform no merge. [The workflow guide](multi-agent.md) defines the
 exact profile, limits, APIs and operator recovery/integration steps.
+
+## Separate remote Worker execution (M8)
+
+Migration V006 stores enrollment token/credential hashes, Worker boot identities and catalogues,
+explicit project bindings, leases, canonical ordered frames and approval decisions. `RemoteRuntime`
+uses the existing Run claim, local scope-anchor grant/guard, session and concurrency slot. A lease
+can be offered only for a currently owned run and a matching reviewed binding. Worker identity
+comes from authentication; boot/generation/binding identity is checked at every subsequent step.
+
+The server adapter composes a separate JDK HTTPS listener. It has no route to browser management,
+SSE, Actuator or arbitrary controller history. A separate `worker --config FILE` entry point starts
+an outbound-only process, private state files and its own ExecutionService/SQLite. Configured
+canonical directories and `stub`/`native-api` profiles are immutable for that process; a controller
+request supplies only their aliases. The controller does not transfer source or provider credentials.
+
+Before local dispatch the Worker saves a lease journal and a host-wide workspace claim. It starts
+one local run using a fixed session/idempotency identity and forwards committed events through one
+persisted unacknowledged frame. An interrupted pointer update is recovered by lookup, never by
+calling start again. A fresh Worker process cancels previous queued requests, preserves started
+uncertainty and requires local stopped-process reconciliation for a retained host claim.
+
+Frames are committed before ACK, validated against a strict event allowlist and published through
+the existing runtime observer/approval boundaries. Remote process IDs never reach local PID checks.
+The final frame's cleanup assertion, Worker/boot identity, cancellation outcome, local terminal
+event and processed cursor are checked/committed at the storage boundary. A received FINISHED frame
+alone cannot release the Worker slot. Exact final-frame retransmission retrieves the retained ACK.
+
+Lease expiry, revocation, process loss and contradictory evidence preserve PAUSED/UNCERTAIN guards.
+The Worker uses a monotonic watchdog and a complete-response HTTP deadline; it cannot renew itself
+by delaying a response. Same-user host claims combine stable OS locks with persisted active lease
+records so another Worker state directory cannot bypass uncertain process cleanup. This is an
+ownership protocol among trusted local processes, not an OS sandbox or proof of a remote machine's
+honesty. See [the Worker guide](remote-workers.md) and [ADR 0007](adr/0007-authenticated-remote-worker.md).

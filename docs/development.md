@@ -15,7 +15,7 @@ On Windows use `mvnw.cmd`. First use downloads Maven, plugins and dependencies. 
 
 | Artifact | Use |
 | --- | --- |
-| `execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar` | Persistent local HTTP/SSE service with optional Codex, Claude Code and OpenCode adapters |
+| `execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar` | Persistent local HTTP/SSE controller, optional separate Worker TLS listener, or standalone `worker --config FILE` process |
 | `execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar` | Diagnostics, standalone demo and HTTP control commands |
 
 Build from the repository root. For targeted development use `-pl <module> -am`; full reactor verification remains the acceptance command. Do not commit private Maven settings or package credentials.
@@ -68,7 +68,7 @@ A second server cannot own the same database; stop the original process or selec
 
 Stop the server with Ctrl+C. An orderly stop pauses active external attempts and retains their workspace guards, even if owned-process cleanup finishes; reconcile those interrupted attempts before further workspace execution. Preserve the database and SQLite sidecar files after a crash. Do not delete a `-wal` file to clear a lock: it can contain committed transactions. SQLite explains the local-filesystem requirement and WAL lifecycle in its [official documentation](https://www.sqlite.org/wal.html).
 
-Non-loopback bind addresses are rejected. An explicit `management.server.port` is also rejected, including when it equals the main port. The service has no remote or multi-user authentication and should not be exposed through a proxy or tunnel.
+Non-loopback management bind addresses are rejected. An explicit `management.server.port` is also rejected, including when it equals the main port. The management API has no multi-user authentication and should not be exposed through a proxy or tunnel. M8's separately configured `execvori.remote` listener exposes only authenticated Worker operations; see [remote-workers.md](remote-workers.md).
 
 ### Optional Codex setup
 
@@ -141,7 +141,7 @@ The base URL is `http://127.0.0.1:7820`. Identifiers are UUID strings. Creation 
 | Method and path | Body/query and result |
 | --- | --- |
 | `GET /actuator/health` | Basic application health |
-| `GET /api/v1/system` | M7 implementation candidate / SQLITE / external-runtime preflight availability report |
+| `GET /api/v1/system` | M8 implementation candidate / SQLITE / external-runtime preflight availability report |
 | `GET /api/v1/runtimes` | Available runtime descriptors and implemented capabilities |
 | `GET /api/v1/runtimes/status` | `{id, available, version, message}` entries, including unavailable runtimes |
 | `GET /api/v1/projects` | Optional `limit`, `offset`; project array |
@@ -358,3 +358,20 @@ Run `python3 scripts/m7-smoke.py` after packaging, plus the workflow browser flo
 in `apps/web`. Existing M1–M6 lifecycle tests and packaged gates remain required because graph runs
 reuse the dispatcher, cancellation and workspace guard paths. Actual observed scope belongs in
 [verification/m7.md](verification/m7.md), including explicit unsupported native-profile results.
+
+## M8 remote Worker development
+
+The standard server JAR supports either the controller or `worker --config /absolute/worker.json`.
+Worker mode starts no Spring Web server. Default controller management remains local; set
+`execvori.remote.enabled=true` only with the reviewed separate TLS configuration described in
+[remote-workers.md](remote-workers.md). The bundled JDK includes `jdk.httpserver` for that listener.
+
+Run `python3 scripts/m8-smoke.py` after packaging. It uses real independent processes, TLS and
+private temporary credentials, with separate explicit protocol fixtures. Linux additionally runs
+the existing native loopback model/file/command profile on the Worker host. Browser acceptance
+enrolls and executes the actual Worker. No account-dependent provider gate is implied.
+
+The CLI adds `workers gateway/list/show/enroll/revoke/binding/bind/leases/lease/reconcile`. Worker
+host recovery uses `worker inspect` and `worker reconcile --lease UUID --confirm-stopped`; perform
+the controller's separate reconciliation only after the remote host has been inspected. No recovery
+command automatically kills an unknown process or replays an accepted task.

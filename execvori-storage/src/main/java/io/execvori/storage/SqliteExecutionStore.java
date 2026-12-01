@@ -1,5 +1,7 @@
 package io.execvori.storage;
 
+import static io.execvori.control.remote.RemoteProtocol.*;
+import io.execvori.control.remote.RemoteWorkerStore;
 import io.execvori.control.store.EventPage;
 import io.execvori.control.store.ExecutionStore;
 import io.execvori.control.store.IdempotencyRequest;
@@ -35,6 +37,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -48,7 +51,7 @@ import java.util.HexFormat;
  * Single-owner local SQLite store. One synchronized JDBC connection serializes transactions;
  * every state transition and its canonical event commit together before a method returns.
  */
-public final class SqliteExecutionStore implements ExecutionStore {
+public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerStore {
     private static final String CONTROL_SOURCE = "control";
     private static final java.time.format.DateTimeFormatter EVIDENCE_TIME = new java.time.format.DateTimeFormatterBuilder().appendInstant(9).toFormatter();
     private static final String WORKFLOW_RUN_ELIGIBLE = """
@@ -66,6 +69,7 @@ public final class SqliteExecutionStore implements ExecutionStore {
             """;
     private final DatabaseLease lease;
     private final Connection connection;
+    private final RemoteSqliteRepository remote;
     private final EventCodec codec = new EventCodec();
     private boolean closed;
 
@@ -84,6 +88,7 @@ public final class SqliteExecutionStore implements ExecutionStore {
             SchemaMigrator.migrate(opened);
             lease = acquired;
             connection = opened;
+            remote = new RemoteSqliteRepository(opened);
         } catch (SQLException | ClassNotFoundException | RuntimeException e) {
             if (opened != null) {
                 try { opened.close(); } catch (SQLException suppressed) { e.addSuppressed(suppressed); }
@@ -93,6 +98,32 @@ public final class SqliteExecutionStore implements ExecutionStore {
             throw new StoreException("Cannot open the local execution database", e);
         }
     }
+
+    @Override public synchronized void createRemoteEnrollment(UUID id,String name,String hash,Instant expires,Instant now) { ensureOpen(); remote.createEnrollment(id,name,hash,expires,now); }
+    @Override public synchronized Worker enrollRemote(String tokenHash,String credentialHash,Instant now) { ensureOpen(); return remote.enroll(tokenHash,credentialHash,now); }
+    @Override public synchronized Optional<Worker> authenticateRemote(String hash) { ensureOpen(); return remote.authenticate(hash); }
+    @Override public synchronized List<Worker> listRemoteWorkers(int limit,long offset) { ensureOpen(); return remote.workers(limit,offset); }
+    @Override public synchronized Optional<Worker> findRemoteWorker(UUID id) { ensureOpen(); return remote.worker(id); }
+    @Override public synchronized Worker helloRemote(UUID id,UUID boot,List<Workspace> workspaces,Instant now) { ensureOpen(); return remote.hello(id,boot,workspaces,now); }
+    @Override public synchronized Worker revokeRemote(UUID id,Instant now) { ensureOpen(); return remote.revoke(id,now); }
+    @Override public synchronized Optional<Binding> findRemoteBinding(UUID project) { ensureOpen(); return remote.binding(project); }
+    @Override public synchronized Binding bindRemote(UUID project,UUID worker,String workspace,String runtime,Instant now) { ensureOpen(); return remote.bind(project,worker,workspace,runtime,now); }
+    @Override public synchronized Optional<Lease> createRemoteLease(UUID run,UUID project,String prompt,Instant now,Duration duration) { ensureOpen(); return remote.offer(run,project,prompt,now,duration); }
+    @Override public synchronized Optional<Lease> pollRemote(UUID worker,UUID boot,Instant now,Duration duration) { ensureOpen(); return remote.poll(worker,boot,now,duration); }
+    @Override public synchronized Lease heartbeatRemote(UUID worker,UUID boot,UUID lease,long generation,Instant now,Duration duration) { ensureOpen(); return remote.heartbeat(worker,boot,lease,generation,now,duration); }
+    @Override public synchronized FrameAck appendRemoteFrame(UUID worker,UUID boot,UUID lease,long generation,Frame frame,Instant now) { ensureOpen(); return remote.append(worker,boot,lease,generation,frame,now); }
+    @Override public synchronized List<Lease> listRemoteLeases(UUID worker,int limit,long offset) { ensureOpen(); return remote.leases(worker,limit,offset); }
+    @Override public synchronized Optional<Lease> findRemoteLease(UUID id) { ensureOpen(); return remote.lease(id); }
+    @Override public synchronized Optional<Lease> findRemoteLeaseForRun(UUID run) { ensureOpen(); return remote.leaseForRun(run); }
+    @Override public synchronized List<StoredFrame> remoteFrames(UUID id,long after,int limit) { ensureOpen(); return remote.frames(id,after,limit); }
+    @Override public synchronized void processedRemoteFrame(UUID id,long sequence) { ensureOpen(); remote.processed(id,sequence); }
+    @Override public synchronized void saveRemoteDecision(UUID id,Decision decision) { ensureOpen(); remote.decision(id,decision); }
+    @Override public synchronized List<Decision> remoteDecisions(UUID id) { ensureOpen(); return remote.decisions(id); }
+    @Override public synchronized Lease cancelRemoteLease(UUID id,Instant now,Duration duration) { ensureOpen(); return remote.cancel(id,now,duration); }
+    @Override public synchronized Lease uncertainRemoteLease(UUID id,String reason,Instant now) { ensureOpen(); return remote.uncertainty(id,reason); }
+    @Override public synchronized Lease reconcileRemoteLease(UUID id,Instant now) { ensureOpen(); return remote.reconcile(id); }
+    @Override public synchronized void recoverRemoteLeases(Instant now) { ensureOpen(); remote.recover(); }
+    @Override public synchronized void expireRemoteLeases(Instant now) { ensureOpen(); remote.expireAll(now); }
 
     @Override
     public synchronized Project createProject(Project project) {
@@ -1151,6 +1182,7 @@ public final class SqliteExecutionStore implements ExecutionStore {
             }
         }
         if (next.isTerminal()) {
+            if (source.equals("remote")) remote.verifyTerminal(runId, next);
             expirePending(current, now);
             update("DELETE FROM workspace_execution_guards WHERE run_id=?", runId);
         }
@@ -1159,6 +1191,7 @@ public final class SqliteExecutionStore implements ExecutionStore {
         update("UPDATE runs SET state=?,updated_at=? WHERE id=?", next, now, runId);
         update("INSERT INTO events(event_id,run_id,sequence,timestamp,source,schema_version,type,payload,expected_state,next_state) VALUES(?,?,?,?,?,?,?,?,?,?)",
                 eventId, runId, sequence, now, source, 1, type, codec.encode(payload), expected, next);
+        if (next.isTerminal() && source.equals("remote")) remote.publishedTerminal(runId);
         return event;
     }
 

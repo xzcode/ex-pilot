@@ -109,6 +109,24 @@ exact recorded path and refuses dirty, untracked, ignored, locked-by-others or o
 The branch and persisted history are retained. A removed checkout can still open its session to
 read history; new attempts and new grants for it are refused.
 
+## Remote Worker supervision
+
+The **Workers** entry shows the separately configured listener, its certificate fingerprint,
+enrollment, Worker identity/catalogue, heartbeat, revocation and lease history. Enrollment tokens
+are shown once and kept only in page memory until closing or expiry. Follow
+[remote Workers](remote-workers.md) to configure and start the standalone Worker.
+
+A project's remote binding selects one enrolled Worker's advertised workspace alias and runtime.
+The local authorized project directory remains a controller scope anchor; its path and contents
+are not automatically sent to or synchronized with that remote directory. The existing run view
+continues to display approvals, streamed events and retained artifacts. Local multi-agent graph
+creation excludes the remote runtime.
+
+If a lease becomes uncertain, inspect and reconcile the Worker host first using the standalone
+Worker commands. The Web reconciliation action clears the controller guard only after explicit
+stopped-work confirmation; it cannot inspect or stop remote processes. Revoke prevents further
+authorized protocol work and does not itself prove that remote host actions have stopped.
+
 Interrupted operations show **Recovery required**. Confirm the recorded path and verify that the
 prior Git operation and its children have stopped before using **Check interrupted worktree**.
 The server checks ownership and repository state and never resets user files or recreates an

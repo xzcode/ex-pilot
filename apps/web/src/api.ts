@@ -44,6 +44,24 @@ export interface CheckpointStatus {
   pendingOperation: {operationId: string; kind: string; description: string; startedAt: string} | null;
   resumedRunId: string | null; recoverable: boolean; reason: string; pauseRequested: boolean
 }
+export interface WorkerWorkspace { id: string; path: string; runtimes: string[] }
+export interface RemoteWorker {
+  id: string; name: string; createdAt: string; lastSeenAt: string | null; revokedAt: string | null;
+  bootId: string | null; workspaces: WorkerWorkspace[]
+}
+export interface WorkerEnrollment { id: string; token: string; expiresAt: string }
+export interface RemoteBinding {
+  projectId: string; workerId: string; workspaceId: string; runtimeId: string; revision: number; createdAt: string
+}
+export interface WorkerGateway {
+  enabled: boolean; listening: boolean; address: string; port: number; tls: boolean;
+  certificateSha256: string | null; leaseSeconds: number
+}
+export interface WorkerLease {
+  id: string; runId: string; projectId: string; workerId: string; bootId: string; workspaceId: string; runtimeId: string;
+  bindingRevision: number; generation: number; prompt: string; state: 'OFFERED'|'ACTIVE'|'CANCELING'|'FINISHED'|'UNCERTAIN'|'RECONCILED';
+  createdAt: string; expiresAt: string; cancelRequested: boolean; lastSequence: number; processedSequence: number; problem: string | null
+}
 export interface SystemInfo { name: string; version: string; milestone: string; storageMode: string; externalRuntimesAvailable: boolean }
 export const EVENT_TYPES = ['STATE_CHANGED','TEXT_DELTA','RUN_FINISHED','APPROVAL_REQUESTED','APPROVAL_RESOLVED','RUNTIME_STARTED','TOOL_UPDATED','ARTIFACT','CANCELLATION_REQUESTED','MODEL_USAGE','CHECKPOINT_SAVED','OPERATION_STARTED','RUN_RESUMED','CHECKPOINT_PAUSE_REQUESTED'] as const
 export const terminal = (state: string) => ['SUCCEEDED','FAILED','CANCELED'].includes(state)

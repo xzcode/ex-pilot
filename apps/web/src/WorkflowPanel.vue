@@ -127,7 +127,7 @@ async function loadAssignments() {
           sessions.push(...page)
           if (page.length < 100) break
         }
-        return sessions.map(session => ({worktree, session, grant}))
+        return sessions.filter(session => session.runtimeId !== 'remote').map(session => ({worktree, session, grant}))
       }))
       if (!current(version) || sequence !== assignmentsEpoch || !props.authorized) return
       for (const group of groups) items.push(...group)
@@ -267,7 +267,7 @@ onUnmounted(() => {
       <div><h2>{{t('workflows')}}</h2><p class="muted">{{t('workflowNote')}}</p></div>
       <div class="actions"><button :disabled="disabled || loading" @click="refresh">{{t('refresh')}}</button><button :disabled="disabled || !!pending || !authorized" @click="openForm">{{t('newWorkflow')}}</button></div>
     </div>
-    <p v-if="!authorized" class="muted">{{t('workflowWorkspaceNote')}}</p>
+    <p v-if="!authorized" class="muted">{{t('workflowWorkspaceNote')}} {{t('remoteLocalDag')}}</p>
     <div v-if="error" class="workflow-error" role="alert"><span>{{error}}</span><button class="small" @click="error=''">{{t('close')}}</button></div>
     <div v-if="pending && !busy" class="notice workflow-pending" role="status">
       <div><b>{{t('workflowSubmissionUnconfirmed')}}</b><p>{{t('workflowSubmissionNote')}}</p><p v-if="!ownPending" class="muted">{{t('workflowPendingProject')}} · {{pending.body.projectId}}</p></div>
@@ -278,7 +278,7 @@ onUnmounted(() => {
         <label>{{t('workflowName')}}<input v-model="name" maxlength="256" required :disabled="disabled || !!pending"></label>
         <label>{{t('workflowConcurrency')}}<input v-model.number="concurrency" type="number" min="1" max="256" step="1" required :disabled="disabled || !!pending"></label>
       </div>
-      <div class="workflow-workspace-note"><p class="muted">{{t('workflowWorkspaceNote')}}</p><button class="small" type="button" :disabled="disabled || loadingAssignments || !!pending" @click="loadAssignments">{{loadingAssignments?t('busy'):t('workflowRefreshWorkspaces')}}</button></div>
+      <div class="workflow-workspace-note"><p class="muted">{{t('workflowWorkspaceNote')}} {{t('remoteLocalDag')}}</p><button class="small" type="button" :disabled="disabled || loadingAssignments || !!pending" @click="loadAssignments">{{loadingAssignments?t('busy'):t('workflowRefreshWorkspaces')}}</button></div>
       <p v-if="!loadingAssignments && !assignments.length" class="notice">{{t('workflowNoWorkspaces')}}</p>
       <fieldset v-for="(node, index) in drafts" :key="node.uid" class="workflow-draft-node" :disabled="disabled || !!pending" :data-node="node.key">
         <legend>{{t('workflowAgents')}} · {{index + 1}}</legend>

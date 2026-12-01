@@ -8,6 +8,14 @@ execvori:
     path: ${user.home}/.execvori/execvori.db
   execution:
     max-concurrency: 4
+  remote:
+    enabled: false
+    address: 127.0.0.1
+    port: 7830
+    allow-loopback-http: false
+    key-store: ""
+    key-store-password-file: ""
+    lease-seconds: 30
   codex:
     enabled: false
     executable: codex

@@ -197,3 +197,42 @@ footer { background:var(--panel); border-top:1px solid var(--line); color:var(--
 .workflow-history-item { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; text-align:left; margin-top:6px; font-size:11px }
 .workflow-history-item.active { background:var(--selected); border-color:var(--accent) }
 .workflow-history-item code { font-size:10px }
+
+.remote-panel { background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:18px; min-width:0; box-shadow:var(--shadow) }
+.remote-heading { align-items:flex-start; gap:18px }
+.remote-heading>div:first-child { min-width:0; flex:1 }
+.remote-heading h2 { font-size:18px; margin-bottom:5px }
+.remote-heading .actions { flex-shrink:0 }
+.remote-gateway { margin:16px 0; padding:12px; border:1px solid var(--line); border-radius:7px; background:var(--input) }
+.remote-gateway>.section-title { margin-bottom:5px }
+.remote-meta { display:flex; flex-wrap:wrap; gap:4px 12px; margin-top:6px; font-size:11px; color:var(--muted) }
+.remote-meta code { font-size:11px; color:var(--ink) }
+.remote-toolbar { display:flex; gap:8px; margin-bottom:12px }
+.remote-enrollment { border:1px solid var(--line); border-radius:7px; padding:12px; max-width:600px; background:var(--input) }
+.remote-token { margin:12px 0 }
+.remote-token input { font-family:"SFMono-Regular",Consolas,monospace; font-size:12px; width:100%; max-width:600px; user-select:all }
+.remote-token .actions { margin-top:10px }
+.remote-layout { display:grid; grid-template-columns:minmax(200px,.28fr) minmax(0,1fr); gap:18px; padding-top:8px; align-items:start }
+.remote-worker-list { min-width:0 }
+.remote-worker-item { display:flex; gap:10px; padding:10px; width:100%; text-align:left; margin-bottom:5px; border-color:transparent; background:var(--input); font-weight:400 }
+.remote-worker-item.active { background:var(--selected); border-color:var(--accent) }
+.remote-worker-detail { border-left:1px solid var(--line); padding-left:18px; min-width:0; display:flex; flex-direction:column; gap:12px }
+.remote-worker-detail>.section-title { margin:0 }
+.remote-worker-detail>.section-title h3 { font-size:17px }
+.remote-facts { display:grid; grid-template-columns:minmax(100px,auto) minmax(0,1fr); gap:5px 12px; margin:0; font-size:12px; align-items:baseline }
+.remote-facts dt { color:var(--muted); user-select:none }
+.remote-facts dd { margin:0; overflow-wrap:anywhere }
+.remote-facts code { font-size:11px }
+.remote-catalog,.remote-binding,.remote-leases { border-top:1px solid var(--line); padding-top:14px; display:flex; flex-direction:column; gap:10px; min-width:0 }
+.remote-workspace { display:flex; flex-direction:column; gap:4px; padding:10px; background:var(--input); border:1px solid var(--line); border-radius:6px }
+.remote-binding>.section-title,.remote-leases>.section-title { margin:0 }
+.remote-binding form { margin:0 }
+.remote-lease { display:flex; flex-direction:column; gap:9px; padding:12px; border:1px solid var(--line); background:var(--input); border-radius:7px; min-width:0 }
+.remote-lease>.section-title { margin:0 }
+.remote-review { padding-top:12px; border-top:1px solid var(--line); margin:0 }
+.remote-review .checkbox-label { align-items:flex-start; line-height:1.6; font-weight:500 }
+.remote-review .checkbox-label input { margin-top:4px; flex-shrink:0; width:auto }
+.remote-success,.pill.finished,.pill.reconciled { color:var(--accent) }
+.remote-warning,.pill.uncertain,.pill.offered,.pill.active { color:var(--warning) }
+@media (max-width:1100px) { .remote-layout { grid-template-columns:1fr } .remote-worker-detail { border-left:0; padding:14px 0 0; border-top:1px solid var(--line) } .remote-heading { flex-wrap:wrap } }
+@media (max-width:680px) { .remote-panel { padding:12px } .remote-facts { grid-template-columns:1fr; gap:2px } .remote-facts dd { margin-bottom:6px } .remote-heading .actions { flex-wrap:wrap } }

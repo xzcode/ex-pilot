@@ -65,7 +65,7 @@ class ControlApiTest {
                 .expectBody().jsonPath("$.status").isEqualTo("UP");
         client.get().uri("/api/v1/system").exchange().expectStatus().isOk()
                 .expectBody().jsonPath("$.name").isEqualTo("Execvori EX")
-                .jsonPath("$.milestone").isEqualTo("M7 implementation candidate")
+                .jsonPath("$.milestone").isEqualTo("M8 implementation candidate")
                 .jsonPath("$.storageMode").isEqualTo("SQLITE")
                 .jsonPath("$.externalRuntimesAvailable").isEqualTo(false);
         client.get().uri("/api/v1/runtimes").exchange().expectStatus().isOk()
@@ -213,8 +213,10 @@ class ControlApiTest {
 
     @Test
     void unknownApiAndUnexposedManagementEndpointsRemainUnavailable() {
-        client.get().uri("/api/v1/workers").exchange().expectStatus().isNotFound().expectBody(Void.class);
+        client.get().uri("/api/v1/unimplemented-features").exchange().expectStatus().isNotFound().expectBody(Void.class);
         client.get().uri("/actuator/env").exchange().expectStatus().isNotFound().expectBody(Void.class);
+        client.get().uri("/api/v1/workers/gateway").exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.enabled").isEqualTo(false).jsonPath("$.listening").isEqualTo(false);
     }
 
     @Test

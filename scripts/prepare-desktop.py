@@ -45,7 +45,7 @@ def main():
     ], capture_output=True).stdout)
     stage = Path(tempfile.mkdtemp(prefix=".desktop-resources-", dir=TAURI))
     try:
-        run([str(jlink), "--add-modules", "java.se,jdk.unsupported,jdk.crypto.ec,jdk.zipfs,jdk.charsets",
+        run([str(jlink), "--add-modules", "java.se,jdk.unsupported,jdk.crypto.ec,jdk.zipfs,jdk.charsets,jdk.httpserver",
              "--strip-debug", "--no-header-files", "--no-man-pages", "--compress=zip-6",
              "--output", str(stage / "runtime")])
         if os.name == "nt":

@@ -10,7 +10,7 @@
 
 Execvori EX is a local-first platform for running and coordinating AI agents across projects and execution environments. Its long-term direction combines adapters for existing agent runtimes with an independently developed harness.
 
-## Current scope: M7 local multi-agent candidate
+## Current scope: M8 secure remote Worker candidate
 
 Execvori has SQLite-backed projects, sessions, runs, ordered events and approvals, with a local
 WebFlux API, CLI, Vue console and Tauri desktop shell. Optional Codex, Claude Code and OpenCode
@@ -20,9 +20,12 @@ reviewed named host commands, bounded context compaction and explicit checkpoint
 M6 adds optional local MCP tools, version/SHA-256-pinned Skills and scoped repository instruction
 precedence, preserving the durable operation journal and idempotent HTTP/CLI submissions.
 **All model runtimes and local extensions are disabled by default.** The deterministic stub and
-local M4/M5/M6/M7 acceptance need no provider account.
+M4/M5/M6/M7/M8 fixture acceptance need no provider account. Remote execution is also disabled by default.
 M7 adds durable dependency graphs, bounded parallel tasks in independent managed worktrees,
 whole-group cancellation and checksummed Git-overlap/tool-evidence reports.
+M8 adds a separate authenticated TLS Worker channel, short-lived enrollment, explicit remote
+workspace bindings, durable leases, approval/event/artifact forwarding and conservative reconnect,
+revocation and crash recovery. The Worker runs as an independent process with its own local store.
 
 | Implemented | Later milestones |
 | --- | --- |
@@ -33,9 +36,12 @@ whole-group cancellation and checksummed Git-overlap/tool-evidence reports.
 | Optional Codex app-server, Claude Code stdio and OpenCode ACP adapters | Additional provider profiles |
 | Scoped file-change review, cancellation and linked retries | Broader tool execution and approval policies |
 | Managed Git worktrees, durable multi-agent DAGs, concurrency and actual conflict evidence | Automatic branch integration and replacement node attempts |
-| Local Web console and native desktop packages with bundled Java | Authenticated remote workers and mobile control |
+| Local Web console and native desktop packages with bundled Java | Authenticated multi-device/mobile user control |
+| Authenticated remote Workers, pinned TLS, explicit bindings, leases and retained uncertainty | Remote task graphs and broader Worker runtime profiles |
 | English/Chinese, system locale and four themes | Signed releases, updates and wider localization |
 
+The [remote Worker guide](docs/remote-workers.md) covers enrollment, TLS, local authority, run
+supervision and two-sided recovery; [M8 verification](docs/verification/m8.md) records actual gates.
 The [multi-agent guide](docs/multi-agent.md) covers task groups, worktree prerequisites, dependency
 semantics, crash handling and reviewable evidence; [M7 verification](docs/verification/m7.md) records
 its actual gates.
@@ -106,6 +112,38 @@ Capture evidence to inspect actual changed paths, conservative overlaps, file/ar
 committed command results. Reports retain their timestamp and history. Dependencies control execution
 order; code is integrated and independently verified through an explicit operator step. Graph nodes
 cannot use an ordinary detached retry/resume. See [multi-agent workflows](docs/multi-agent.md).
+
+## Secure remote Workers
+
+The controller's browser and management API remain loopback-only. An explicitly configured,
+separate TLS listener accepts only the Worker protocol. The Worker makes outbound requests,
+pins the reviewed controller certificate and persists its private credential before enrollment.
+The controller retains credential hashes. The Worker exposes no management HTTP listener.
+
+An operator configures canonical, non-overlapping directories and allowed `stub`/`native-api`
+profiles on the Worker host. In **Remote workers**, issue a short-lived enrollment token, review
+the connected Worker's workspace catalogue, and bind an authorized local project to one remote
+workspace/profile. Start an independent `remote` session and use the existing approvals, event
+history, artifacts and cancellation controls. The local project directory is an authorization
+anchor; files are not copied or synchronized. M7 local task graphs reject remote sessions.
+
+The same server JAR provides the separate Worker entry point:
+
+```bash
+java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar worker --config /absolute/private/worker.json
+```
+
+Each Worker handles one unresolved lease at a time. Heartbeats renew that lease; reconnect only
+retransmits identical retained evidence. Expiry, revocation or either process restarting retains
+uncertain work for inspection. Same-user host ownership prevents another Worker state directory
+from taking over an overlapping unresolved workspace. Recovery explicitly checks and reconciles
+the Worker host first, then the controller; it never replays the accepted attempt. See the
+[complete setup and recovery commands](docs/remote-workers.md).
+
+Remote `native-api` retains the current Linux secure-file profile and per-operation approvals;
+Windows/macOS use the portable `stub` profile. Host commands have host privileges, not an OS sandbox.
+Remote provider adapters, MCP/Skills configuration, checkpoint continuation and remote Git DAGs
+are outside this M8 profile. Provider credentials stay on the Worker host.
 
 ## Native model API and tools
 
@@ -262,9 +300,11 @@ Routine operations already allowed by the sandbox may execute without an approva
 - Native continuation restores only a committed checkpoint with no uncertain in-flight operation. Completed tool results and cumulative budgets are retained; the source can have only one continuation.
 - Submission/retry/resume keys deduplicate concurrent and repeated HTTP/CLI requests across server restarts.
 
-Recovered in-flight runs remain `PAUSED`; there is no automatic provider resume or replay of a previously started attempt. **An orderly server shutdown, including Ctrl+C, also pauses active external attempts and retains their workspace guards**, even when child-process cleanup finishes. Crash recovery and unconfirmed cleanup retain the same guard. After any such interrupted external attempt, inspect `projects guard PROJECT_ID`, confirm the previous provider **and child tools** have stopped, then use `projects reconcile PROJECT_ID --run RUN_ID --confirm-stopped` before further workspace execution or retrying/canceling that paused attempt. Reconciliation refuses a known live original provider process and performs no automatic kill.
+Recovered in-flight runs remain `PAUSED`; there is no automatic provider resume or replay of a previously started attempt. **An orderly server shutdown, including Ctrl+C, also pauses active external attempts and retains their workspace guards**, even when child-process cleanup finishes. Crash recovery and unconfirmed cleanup retain the same guard. After an interrupted local provider attempt, inspect `projects guard PROJECT_ID`, confirm the previous provider **and child tools** have stopped, then use `projects reconcile PROJECT_ID --run RUN_ID --confirm-stopped` before further workspace execution or retrying/canceling that paused attempt. This local process check refuses a known live original provider process and performs no automatic kill.
 
-Use a local filesystem for the database. The service enforces loopback binding, matching Host and same-origin browser capabilities; it provides no multi-user authentication, encrypted store or container boundary. Codex's sandbox is delegated to the installed runtime and operating system, with limits described in the [threat model](docs/security/threat-model.md).
+For a `remote` attempt, follow the [two-sided recovery procedure](docs/remote-workers.md#recovery-procedure-worker-first-then-controller): inspect and reconcile the Worker host first, then use `workers reconcile LEASE_ID --confirm-stopped` on the controller. Controller reconciliation does not inspect remote process IDs or release the Worker host's retained workspace ownership.
+
+Use a local filesystem for the database. The management listener enforces loopback binding, matching Host and same-origin browser capabilities; it provides no multi-user authentication, encrypted store or container boundary. Codex's sandbox is delegated to the installed runtime and operating system, with limits described in the [threat model](docs/security/threat-model.md).
 
 ## Modules and product direction
 
@@ -281,8 +321,9 @@ Use a local filesystem for the database. The service enforces loopback binding, 
 | `execvori-server` | Spring Boot 3.5.16 / WebFlux API and SSE |
 | `execvori-cli` | Local diagnostics plus HTTP control commands |
 
-The Web console and Tauri desktop share Vue 3 / TypeScript views, locales and themes. Remote
-workers, mobile controls, additional providers and a general verification service remain later work.
+The Web console and Tauri desktop share Vue 3 / TypeScript views, locales and themes. M8 delivers
+remote Workers; multi-device/mobile user controls, additional providers and a general verification
+service remain later work.
 
 There is no arbitrary product-level project, session or task-count cap. Active execution has a configurable concurrency bound (default `4`), and request, event-page and provider-output sizes are bounded. One attempt owns a session at a time; workspace execution is also serialized to avoid overlapping writes.
 

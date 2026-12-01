@@ -7,6 +7,7 @@ import io.execvori.control.store.RunCheckpoint;
 import io.execvori.control.store.RunOperation;
 import io.execvori.control.store.StoreConflictException;
 import io.execvori.control.store.StoreNotFoundException;
+import io.execvori.control.remote.RemoteRuntime;
 import io.execvori.domain.Approval;
 import io.execvori.domain.ApprovalStatus;
 import io.execvori.domain.ManagedRun;
@@ -318,7 +319,12 @@ public final class ExecutionService implements AutoCloseable {
             if (!guard.runId().equals(runId) || attempt.run().state() != RunState.PAUSED || active.containsKey(runId)) {
                 throw new StoreConflictException("Only the matching inactive paused execution can be reconciled");
             }
-            store.runtimeStartEvent(runId).ifPresent(event -> {
+            AgentRuntime runtime = requiredRuntime(session(attempt.run().sessionId()).runtimeId());
+            if (runtime instanceof RemoteRuntime remote) {
+                // Remote process identifiers belong to another host. Reconcile that lease's
+                // explicit stopped-process assertion before releasing the local scope anchor.
+                remote.reconcileRun(runId, confirmedStopped);
+            } else store.runtimeStartEvent(runId).ifPresent(event -> {
                 long pid = ((EventPayload.RuntimeStarted) event.payload()).processId();
                 ProcessHandle.of(pid).filter(ProcessHandle::isAlive).ifPresent(process -> {
                     var born = process.info().startInstant();
@@ -460,7 +466,13 @@ public final class ExecutionService implements AutoCloseable {
         var replay = store.findIdempotentWorkflow(projectId, idempotencyKey, fingerprint);
         if (replay.isPresent()) return replay.get();
         // Runtime installation probes can block and do not hold the dispatch/approval gate.
-        for (WorkflowNodeInput node : nodes) requireAvailable(requiredRuntime(session(node.sessionId()).runtimeId()));
+        for (WorkflowNodeInput node : nodes) {
+            AgentRuntime runtime = requiredRuntime(session(node.sessionId()).runtimeId());
+            if (runtime.descriptor().capabilities().contains(RuntimeCapability.REMOTE_EXECUTION)) {
+                throw new IllegalArgumentException("Local workflow DAGs cannot verify remote worktrees; use an independent remote session");
+            }
+            requireAvailable(runtime);
+        }
         synchronized (dispatchGate) {
             ensureOpen();
             replay = store.findIdempotentWorkflow(projectId, idempotencyKey, fingerprint);
@@ -607,6 +619,14 @@ public final class ExecutionService implements AutoCloseable {
     public ManagedRun run(UUID id) {
         ensureOpen();
         return requiredRun(id);
+    }
+
+    /** True until the owning runtime session has returned and its cleanup has completed.
+     * Remote bridges must not treat a persisted terminal event alone as stopped resources. */
+    public boolean executionActive(UUID id) {
+        ensureOpen();
+        requiredRun(id);
+        return active.containsKey(id);
     }
 
     public List<ManagedRun> runs(UUID sessionId, int limit, long offset) {

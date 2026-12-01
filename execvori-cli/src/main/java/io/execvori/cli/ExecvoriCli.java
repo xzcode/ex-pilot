@@ -54,7 +54,7 @@ public final class ExecvoriCli {
                 }
                 case "version", "--version", "-V" -> {
                     requireSingleArgument(args);
-                    out.println("Execvori EX " + VERSION + " (M7 candidate)");
+                    out.println("Execvori EX " + VERSION + " (M8 candidate)");
                 }
                 case "runtimes" -> {
                     if (args.length == 2 && "status".equals(args[1])) {
@@ -74,7 +74,7 @@ public final class ExecvoriCli {
                 }
                 case "doctor" -> {
                     requireSingleArgument(args);
-                    out.println("Execvori EX " + VERSION + " (M7 candidate)");
+                    out.println("Execvori EX " + VERSION + " (M8 candidate)");
                     out.println("Java: " + Runtime.version());
                     out.println("Local demo storage: IN_MEMORY (not persisted)");
                     out.println("Persistent commands: local HTTP control server backed by SQLite.");
@@ -83,7 +83,7 @@ public final class ExecvoriCli {
                     out.println("External runtime availability: use 'runtimes status' with the running server.");
                     out.println("Codex is optional and requires an authorized project workspace before execution.");
                 }
-                case "projects", "sessions", "runs", "approvals", "workflows" -> {
+                case "projects", "sessions", "runs", "approvals", "workflows", "workers" -> {
                     return new PersistentCommands(server).run(args, out, err);
                 }
                 default -> throw new IllegalArgumentException("Unknown command: " + args[0]);
@@ -134,7 +134,7 @@ public final class ExecvoriCli {
     }
 
     private static void printHelp(PrintWriter out) {
-        out.println("Execvori EX " + VERSION + " — local M7 candidate command line");
+        out.println("Execvori EX " + VERSION + " — local M8 candidate command line");
         out.println("Usage: java -jar execvori-cli-" + VERSION + ".jar [--server URL] <command>");
         out.println();
         out.println("Commands:");
@@ -155,7 +155,16 @@ public final class ExecvoriCli {
         out.println("  projects guard ID");
         out.println("  projects reconcile ID --run RUN_ID --confirm-stopped");
         out.println("  sessions list --project ID [--limit N] [--offset N]");
-        out.println("  sessions create --project ID [--runtime stub|codex|claude-code|opencode|native-api]");
+        out.println("  sessions create --project ID [--runtime stub|codex|claude-code|opencode|native-api|remote]");
+        out.println("  workers gateway");
+        out.println("  workers list [--limit N] [--offset N]");
+        out.println("  workers show|revoke ID");
+        out.println("  workers enroll --name NAME [--ttl-seconds 600]   Print a short-lived single-worker enrollment token");
+        out.println("  workers binding --project ID");
+        out.println("  workers bind --project ID --worker ID --workspace ALIAS --runtime stub|native-api");
+        out.println("  workers leases [--worker ID] [--limit N] [--offset N]");
+        out.println("  workers lease ID");
+        out.println("  workers reconcile LEASE_ID --confirm-stopped");
         out.println("  workflows list --project ID [--limit N] [--offset N]");
         out.println("  workflows create --file PLAN.json --idempotency-key KEY");
         out.println("  workflows show ID");
@@ -180,6 +189,11 @@ public final class ExecvoriCli {
         out.println("Place --server before the command. Persistent output is JSON; watch emits SSE.");
         out.println("Artifact content is written exactly as UTF-8 text. Cancel requests may remain pending until process cleanup.");
         out.println("Reconcile a retained workspace guard only after verifying the provider and its child tools have stopped.");
+        out.println("Worker enrollment tokens are secrets: only the enrollment response prints one; store and transfer it privately.");
+        out.println("Remote bindings select worker-authorized workspace aliases, never arbitrary host paths. Files are not synchronized.");
+        out.println("Worker revocation prevents new work but does not prove that disconnected remote processes have stopped.");
+        out.println("Review remote stopped processes with workers reconcile; expired or uncertain leases are not automatically replayed.");
+        out.println("The Worker host also retains local ownership: inspect and reconcile its lease there before restarting.");
         out.println("Pause stops native work at its next committed checkpoint; a pending approval still needs a decision.");
         out.println("Context inspection requires a workspace grant and reads local metadata; MCP discovery starts only during approved execution.");
         out.println("Resume creates a linked continuation with retained budgets; retry starts fresh and may repeat earlier effects.");

@@ -57,8 +57,68 @@ final class PersistentCommands {
             case "sessions" -> sessions(args);
             case "runs" -> runs(args);
             case "workflows" -> workflows(args);
+            case "workers" -> workers(args);
             case "approvals" -> approvals(args);
             default -> throw new IllegalArgumentException("Unknown command");
+        };
+    }
+
+    private static Request workers(String[] args) {
+        return switch (args[1]) {
+            case "list" -> {
+                Map<String, String> options = options(args, 2, Set.of("--limit", "--offset"));
+                yield get("/api/v1/workers?" + pagination(options));
+            }
+            case "gateway" -> {
+                requireLength(args, 2);
+                yield get("/api/v1/workers/gateway");
+            }
+            case "show", "revoke" -> {
+                requireLength(args, 3);
+                String path = "/api/v1/workers/" + uuid(args[2]);
+                yield "revoke".equals(args[1]) ? post(path + "/revoke", "{}") : get(path);
+            }
+            case "enroll" -> {
+                Map<String, String> options = options(args, 2, Set.of("--name", "--ttl-seconds"));
+                long ttl = nonnegative(options.getOrDefault("--ttl-seconds", "600"), "--ttl-seconds");
+                if (ttl < 30 || ttl > 3600) throw new IllegalArgumentException("--ttl-seconds must be 30..3600");
+                yield post("/api/v1/workers/enrollments", json(Map.of("name", required(options, "--name"), "ttlSeconds", ttl)));
+            }
+            case "binding" -> {
+                Map<String, String> options = options(args, 2, Set.of("--project"));
+                yield get("/api/v1/projects/" + uuid(required(options, "--project")) + "/remote-binding");
+            }
+            case "bind" -> {
+                Map<String, String> options = options(args, 2, Set.of("--project", "--worker", "--workspace", "--runtime"));
+                String workspace = required(options, "--workspace");
+                if (!workspace.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,63}")) {
+                    throw new IllegalArgumentException("--workspace must be an opaque worker workspace identifier, not a path");
+                }
+                String runtime = required(options, "--runtime");
+                if (!Set.of("stub", "native-api").contains(runtime)) {
+                    throw new IllegalArgumentException("--runtime must be stub or native-api for remote execution");
+                }
+                yield post("/api/v1/projects/" + uuid(required(options, "--project")) + "/remote-binding",
+                        json(Map.of("workerId", uuid(required(options, "--worker")), "workspaceId", workspace, "runtimeId", runtime)));
+            }
+            case "leases" -> {
+                Map<String, String> options = options(args, 2, Set.of("--worker", "--limit", "--offset"));
+                String worker = options.containsKey("--worker") ? "workerId=" + uuid(required(options, "--worker")) + "&" : "";
+                yield get("/api/v1/worker-leases?" + worker + pagination(options));
+            }
+            case "lease" -> {
+                requireLength(args, 3);
+                yield get("/api/v1/worker-leases/" + uuid(args[2]));
+            }
+            case "reconcile" -> {
+                if (args.length < 3) throw new IllegalArgumentException("A lease ID is required");
+                Map<String, String> options = options(args, 3, Set.of("--confirm-stopped"), Set.of("--confirm-stopped"));
+                if (!options.containsKey("--confirm-stopped")) {
+                    throw new IllegalArgumentException("--confirm-stopped is required after checking the worker and its owned processes");
+                }
+                yield post("/api/v1/worker-leases/" + uuid(args[2]) + "/reconcile", json(Map.of("confirmedStopped", true)));
+            }
+            default -> throw new IllegalArgumentException("Unknown workers subcommand");
         };
     }
 
@@ -355,6 +415,8 @@ final class PersistentCommands {
             output.append(':');
             if (field.getValue() instanceof Boolean value) {
                 output.append(value);
+            } else if (field.getValue() instanceof Integer || field.getValue() instanceof Long) {
+                output.append(field.getValue());
             } else if (field.getValue() instanceof String value) {
                 quote(output, value);
             } else {

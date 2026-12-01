@@ -26,6 +26,18 @@ Freeze a graph before canceling its children. Never release failed/paused depend
 workflow retry/resume or claim that all-successful runs establish verification. Keep append-only
 Git/tool evidence historical; path overlaps require review, and code integration is explicit.
 
+M8 adds a separate opt-in Worker TLS listener and an outbound-only standalone Worker process.
+Never expose the loopback management API or reuse browser capabilities as Worker credentials.
+Pin the controller identity, keep credentials/configuration outside authorized workspaces, and
+require explicit project-to-Worker workspace/profile bindings. RemoteRuntime retains the existing
+Run/session/controller guard, with one unresolved lease per Worker and no automatic reassignment.
+Heartbeat, ordered evidence ACKs and final cleanup proof use the durable lease identity; remote
+PIDs never enter local ProcessHandle checks. FINISHED evidence is not a published terminal Run
+until its final proof and processed cursor commit together. Preserve both local/host Worker guards
+and controller uncertainty across process loss; a new state directory must not bypass a retained
+host claim. Recovery first inspects/reconciles the Worker host, then the controller. M7 local DAGs
+reject remote sessions, and this profile offers neither remote checkpoint continuation nor MCP.
+
 ## Architecture
 
 - Use Java 21 and the checked-in Maven Wrapper. Keep dependency and plugin versions in the parent POM.
@@ -62,6 +74,13 @@ Its deterministic loopback model does not establish real-provider quality or bro
 M7 additionally runs `python3 scripts/m7-smoke.py`: actual isolated Git worktrees, concurrent approvals,
 dependency gating, durable cancellation/JVM-loss handling, evidence history and native fixture tools.
 Its loopback model does not complete any pending real-provider gate.
+
+M8 additionally runs `python3 scripts/m8-smoke.py` against actual separate controller/Worker
+processes and a real pinned TLS channel, plus explicit protocol fixtures and a Linux loopback
+model with real approved file/command work. Core tests cover authentication, lease/terminal races,
+framing and process-crash workspace claims; the browser flow enrolls and executes an actual
+Worker. Fixture and same-host transport checks do not establish live-provider quality or WAN
+availability. The bundled JDK must include `jdk.httpserver` for the independent listener.
 
 Update the English and Chinese READMEs together when user-facing behavior changes. Record
 actual commands, outcomes and remaining limitations in the milestone evidence and handoff.

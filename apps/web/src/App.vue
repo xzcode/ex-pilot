@@ -5,6 +5,7 @@ import type { Project, Session, Runtime, RuntimeDescriptor, ManagedRun, Approval
 import { loadSubmission, saveSubmission, clearSubmission, type RunSubmission } from './runSubmissions'
 import { usePreferences } from './preferences'
 import WorkflowPanel from './WorkflowPanel.vue'
+import RemoteWorkersPanel from './RemoteWorkersPanel.vue'
 import type { Workflow, WorkflowNode } from './api'
 import brandIcon from '../../../assets/ex-brand/icon.png'
 
@@ -13,6 +14,7 @@ const PAGE = 40
 const projects = ref<Project[]>([]), sessions = ref<Session[]>([]), runs = ref<ManagedRun[]>([])
 const runtimes = ref<Runtime[]>([]), system = ref<SystemInfo>()
 const runtimeDescriptors = ref<RuntimeDescriptor[]>([])
+const showWorkers = ref(false)
 const project = ref<Project>(), session = ref<Session>(), selected = ref<ManagedRun>()
 const grant = ref<Grant>(), guard = ref<Guard | null>(null)
 const workflowContext = ref<Workflow>(), workflowReturnProject = ref<Project>()
@@ -38,6 +40,7 @@ const busy = ref(false), error = ref(''), loading = ref(false)
 const connection = ref<'connecting'|'connected'|'reconnecting'|'closed'>('connecting')
 const visibleEvents = computed(() => history.value ?? events.value)
 const available = computed(() => runtimes.value.filter(r => r.available))
+const availableLocal = computed(() => available.value.filter(r => r.id !== 'remote'))
 let projectEpoch = 0, sessionEpoch = 0, runEpoch = 0, artifactEpoch = 0, historyEpoch = 0
 let projectListEpoch = 0, sessionListEpoch = 0, runListEpoch = 0
 let source: EventSource | undefined
@@ -79,6 +82,7 @@ function capabilityLabel(value: string) {
     case 'APPROVALS': return t('capApprovals')
     case 'TOOL_EVENTS': return t('capTools')
     case 'WORKSPACE_EXECUTION': return t('capWorkspace')
+    case 'REMOTE_EXECUTION': return t('capRemote')
     case 'MCP_TOOLS': return t('capMcp')
     case 'SKILLS': return t('capSkills')
     case 'REPOSITORY_INSTRUCTIONS': return t('capRepository')
@@ -264,6 +268,23 @@ async function createSession() {
   if (!s || project.value?.id !== p) return
   showSession.value = false; await chooseSession(s)
   try { await loadSessions(0) } catch(e) { report(e) }
+  return s
+}
+async function createRemoteSession() {
+  runtime.value = 'remote'
+  const created = await createSession()
+  if (created) showWorkers.value = false
+}
+async function openRemoteRun(id: string) {
+  const location = await action(async () => {
+    const run = await get<ManagedRun>('/runs/' + encodeURIComponent(id))
+    const metadata = await get<Session>('/sessions/' + run.run.sessionId)
+    const owner = await get<Project>('/projects/' + metadata.projectId)
+    return {run, metadata, owner}
+  })
+  if (!location) return
+  await chooseProject(location.owner); await chooseSession(location.metadata); await chooseRun(location.run)
+  showWorkers.value = false
 }
 async function submitRun() {
   const s = session.value?.id
@@ -472,6 +493,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
       <div class="brand"><img class="brand-icon" :src="brandIcon" width="40" height="40" alt=""><div><h1>Execvori EX</h1><p>{{ t('subtitle') }}</p></div></div>
       <div class="top-tools">
         <span class="local-tag">{{ t('localOnly') }}</span>
+        <button class="quiet" :aria-expanded="showWorkers" :disabled="busy" @click="showWorkers=!showWorkers">{{t('remoteWorkers')}}</button>
         <label><span>{{ t('language') }}</span><select v-model="locale" aria-label="Language"><option value="system">{{t('system')}}</option><option value="en">English</option><option value="zh">简体中文</option></select></label>
         <label><span>{{ t('theme') }}</span><select v-model="theme" aria-label="Theme"><option value="system">{{t('system')}}</option><option value="black">{{t('black')}}</option><option value="gray">{{t('gray')}}</option><option value="soft">{{t('soft')}}</option><option value="white">{{t('white')}}</option></select></label>
         <button class="quiet" :disabled="loading || busy" @click="refresh">{{ t('refresh') }}</button>
@@ -515,12 +537,14 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
         </section>
       </aside>
       <main class="workspace">
+        <RemoteWorkersPanel v-if="showWorkers" :project="project" :authorized="!!grant?.authorized" :parent-busy="busy" :t="t" @close="showWorkers=false" @changed="refresh" @open-run="openRemoteRun" @create-session="createRemoteSession" />
+        <template v-else>
         <div v-if="!project" class="placeholder"><span class="placeholder-icon">▣</span><h2>{{t('selectProject')}}</h2><button class="primary" @click="showProject=true">{{t('newProject')}}</button></div>
         <template v-else>
           <div v-if="workflowReturnProject && workflowReturnProject.id!==project.id" class="workflow-return notice"><span>{{workflowContext?.projectId===workflowReturnProject.id?workflowContext.name:workflowReturnProject.name}}</span><button :disabled="busy" @click="returnToWorkflow">{{t('workflowReturn')}}</button></div>
           <section class="project-head">
             <div><h2>{{project.name}}</h2><code>{{project.workspace}}</code></div>
-            <div class="actions"><span :class="['pill',grant?.authorized?'success':'neutral']">{{grant?.authorized?t('authorized'):grant?t('notAuthorized'):t('unknown')}}</span>
+            <div class="actions"><button :disabled="busy" @click="showWorkers=true">{{t('remoteManageBinding')}}</button><span :class="['pill',grant?.authorized?'success':'neutral']">{{grant?.authorized?t('authorized'):grant?t('notAuthorized'):t('unknown')}}</span>
               <button v-if="grant && !grant.authorized" :disabled="busy" @click="showGrant=!showGrant">{{t('authorize')}}</button>
               <button v-if="grant?.authorized" :disabled="busy" @click="revoke">{{t('revoke')}}</button>
             </div>
@@ -538,10 +562,10 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
                 <label>{{t('worktreeBranch')}}<input v-model="worktreeBranch" required maxlength="256" placeholder="feature/my-task" autocapitalize="off" spellcheck="false"></label>
                 <label>{{t('newWorkspace')}}<input v-model="worktreePath" required maxlength="4096" autocomplete="off" spellcheck="false"></label>
                 <label>{{t('baseRef')}}<input v-model="worktreeBase" maxlength="256" placeholder="HEAD" spellcheck="false"></label>
-                <label>{{t('runtime')}}<select v-model="worktreeRuntime"><option v-for="r in available" :key="r.id" :value="r.id">{{r.id}}</option></select></label>
+                <label>{{t('runtime')}}<select v-model="worktreeRuntime"><option v-for="r in availableLocal" :key="r.id" :value="r.id">{{r.id}}</option></select></label>
               </div>
               <p class="muted">{{t('newWorktreeNote')}}</p>
-              <div class="actions"><button class="primary" :disabled="busy || !worktreeName.trim() || !worktreePath.trim() || !worktreeBranch.trim() || !available.some(r=>r.id===worktreeRuntime)">{{t('createWorktree')}}</button><button type="button" :disabled="busy" @click="showWorktree=false">{{t('cancel')}}</button></div>
+              <div class="actions"><button class="primary" :disabled="busy || !worktreeName.trim() || !worktreePath.trim() || !worktreeBranch.trim() || !availableLocal.some(r=>r.id===worktreeRuntime)">{{t('createWorktree')}}</button><button type="button" :disabled="busy" @click="showWorktree=false">{{t('cancel')}}</button></div>
             </form>
             <div v-for="w in worktrees ?? []" :key="w.path" class="worktree-row">
               <div><b>{{w.branch?.replace(/^refs\/heads\//,'') || (w.detached?t('detached'):w.bare?'bare':'—')}}</b> <span v-if="w.current" class="pill success">{{t('currentWorktree')}}</span> <span v-if="w.locked" class="pill neutral">{{t('lockedWorktree')}}</span> <span v-if="w.prunable" class="pill neutral">{{t('prunableWorktree')}}</span></div>
@@ -565,7 +589,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
               <div class="pager"><button :disabled="busy || worktreeLoading || managedOffset===0" @click="inspectWorktrees(Math.max(0,managedOffset-PAGE))">{{t('prev')}}</button><button :disabled="busy || worktreeLoading || managedWorktrees.length<PAGE" @click="inspectWorktrees(managedOffset+PAGE)">{{t('next')}}</button></div>
             </section>
           </section>
-          <div v-if="guard" class="notice"><b>{{t('guard')}} · {{short(guard.runId)}}</b><p>{{guard.workspace}}</p><p>{{t('guardNote')}}</p></div>
+          <div v-if="guard" class="notice"><b>{{t('guard')}} · {{short(guard.runId)}}</b><p>{{guard.workspace}}</p><p>{{session?.runtimeId==='remote'?t('remoteReconcileNote'):t('guardNote')}}</p><button v-if="session?.runtimeId==='remote'" :disabled="busy" @click="showWorkers=true">{{t('remoteManageBinding')}}</button></div>
           <section v-if="grant?.authorized" class="context-panel" :aria-label="t('contextTitle')">
             <div class="section-title"><h2>{{t('contextTitle')}}</h2><button :disabled="contextLoading || busy" @click="inspectContext">{{contextLoading?t('busy'):t('inspectContext')}}</button></div>
             <p class="muted">{{t('contextNote')}}</p>
@@ -606,7 +630,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
           <template v-else>
             <section class="composer">
               <div class="section-title"><h2>{{t('input')}}</h2><span class="pill neutral">{{session.runtimeId}} · {{short(session.id)}}</span></div>
-              <p class="muted">{{session.runtimeId==='stub'?t('stubNote'):session.runtimeId==='codex'?t('codexNote'):session.runtimeId==='native-api'?t('nativeNote'):t('externalNote')}}</p>
+              <p class="muted">{{session.runtimeId==='stub'?t('stubNote'):session.runtimeId==='codex'?t('codexNote'):session.runtimeId==='native-api'?t('nativeNote'):session.runtimeId==='remote'?t('remoteNote'):t('externalNote')}}</p>
               <div class="capabilities" :aria-label="t('capabilities')"><span v-for="c in capabilities(session.runtimeId)" :key="c" class="pill">{{capabilityLabel(c)}}</span></div>
               <form @submit.prevent="submitRun">
                 <textarea v-model="prompt" :placeholder="t('prompt')" rows="3" maxlength="16384" required :disabled="busy || !!pendingSubmission"></textarea>
@@ -685,6 +709,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
               <div v-else class="placeholder"><span class="placeholder-icon">⌁</span><h2>{{t('selectRun')}}</h2></div>
             </div>
           </template>
+        </template>
         </template>
       </main>
     </div>

@@ -12,7 +12,7 @@ Milestones are acceptance gates, not delivery-date promises. Status: **M1 comple
 | M5 — implementation/account-independent gates passed | Native context and durable recovery | Context compaction, interrupted-run recovery, idempotency policy and regression scenarios |
 | M6 — implementation/account-independent gates passed | MCP, Skills and repository instructions | Explicit trust boundaries, dynamic tool discovery, versioned skills and instruction precedence |
 | M7 — implementation/account-independent gates passed | Local multi-agent scheduling | Atomic dependency graph, bounded concurrency, separate workspaces, conflict evidence and verification history |
-| M8 | Secure remote worker | Authenticated enrollment, leases, heartbeat, reconnect, revocation and isolation checks |
+| M8 — implementation candidate; final gates in progress | Secure remote worker | Authenticated enrollment, pinned TLS, durable leases/evidence, heartbeat, revocation and retained workspace claims |
 | M9 | Remote/Web/mobile control | Authenticated multi-device run supervision, approvals, logs, artifacts and cancellation |
 | M10 | Engineering automation | Build/test/review pipeline, milestone tracking, scoped Git/CI/deployment integrations |
 | M11 | Quality and productization | Cross-platform packaging, localization, themes, upgrades, adapter contract tests, task-level evaluations |
@@ -157,5 +157,22 @@ scheduling is delivered below.
 
 See [multi-agent workflows](multi-agent.md) and [M7 verification](verification/m7.md). All-successful
 graphs remain REVIEW_REQUIRED. Dependencies order execution; code integration and integration tests
-remain explicit. Earlier live-provider gates are unchanged. The next feature milestone is M8 secure
-remote workers.
+remain explicit. Earlier live-provider gates are unchanged. M8 extends the execution boundary below.
+
+## M8 implementation and acceptance checklist
+
+- [x] Add a separate opt-in TLS Worker listener, private server identity, short-lived one-use enrollment and hashed Worker credentials; keep the management API loopback-only.
+- [x] Provide an outbound standalone Worker with pinned server identity, explicit canonical workspace aliases and fixed runtime profiles; keep credentials and state outside execution roots.
+- [x] Bind local projects explicitly to a Worker workspace/profile and retain existing controller run/session/workspace ownership with one unresolved lease per Worker.
+- [x] Persist generation/boot identity, ordered evidence ACKs, approval decisions and final cleanup proofs; deduplicate retained frames without replaying execution.
+- [x] Bound complete HTTP responses, heartbeat deadlines and cancellation; preserve uncertainty after disconnect, revoke, expiry or restart, including final-proof publication races.
+- [x] Retain Worker-local guards and host workspace claims across process loss, and refuse a second state directory that overlaps unresolved work; require host inspection before controller reconciliation.
+- [x] Provide HTTP/CLI and English/Chinese Web enrollment, binding, Worker/lease inspection, existing run navigation, revocation and explicit recovery.
+- [x] Complete local Linux gates: 294 Java tests, 57 packaged groups, five Node checks, Vue build and seven browser flows, including real TLS/separate-process native fixture actions and two-sided crash recovery.
+- [ ] Complete exact-source Linux/Windows/macOS core CI and existing native package lifecycle gates; record source equality, artifacts and limits.
+
+See [remote Workers](remote-workers.md) and [M8 verification](verification/m8.md). The profile trusts
+the Worker and its host user and does not attest software or create an OS sandbox. Workspaces are
+bound explicitly without automatic copying or reassignment. M7 DAGs remain local; remote MCP and
+checkpoint continuation are not enabled. Earlier live-provider gates remain deferred. The next
+feature milestone is M9 authenticated remote/Web/mobile supervision.

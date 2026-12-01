@@ -1,10 +1,10 @@
-# Local execution threat model: M6 candidate
+# Local and remote execution threat model: M8 candidate
 
 ## Supported deployment and stored assets
 
 Execvori is a single-user local service with one owning server process for each SQLite database. CLI persistent commands connect over loopback HTTP. The default stub exercises orchestration without a model or project-file access. Optional Codex, Claude Code and OpenCode adapters are disabled by default; enabling one permits its supported provider execution mode in explicitly authorized local Git workspaces.
 
-Persistent assets include project names, workspace paths/grants, prompts, sessions, run state, approval decisions, tool output and retained artifacts. **SQLite contents are plaintext.** The application provides no credential store or database encryption. Local OS account and filesystem permissions remain the boundary for stored data. Codex may send project context and prompts to its configured provider using the existing supported login; Execvori does not read or copy that login's authentication files.
+Persistent assets include project names, workspace paths/grants, prompts, sessions, run state, approval decisions, tool output and retained artifacts. **SQLite contents are plaintext.** The application provides no provider credential store or database encryption. M8 controller records additionally contain Worker credential/token hashes, workspace bindings, leases and ordered evidence. A Worker's private identity file contains its own channel credential. Local OS account and filesystem permissions remain the boundary for stored data. Codex may send project context and prompts to its configured provider using the existing supported login; Execvori does not read or copy that login's authentication files.
 
 ## Controls and their limits
 
@@ -60,7 +60,7 @@ The ownership lock and WAL solve different problems: the lock prevents multiple 
 
 Loopback binding is not authentication. Local software able to reach the listener can read/create runs, change workspace grants and decide exposed approvals. Execvori does not distinguish separate OS users through an application login or provide team isolation. The authorization API prevents accidental execution of a merely registered path; it does not authenticate local callers. Do not expose the service through a reverse proxy, tunnel or public container port.
 
-The default stub never edits project files. Opting into Codex changes that boundary: the external runtime may execute sandboxed commands, modify the granted workspace and contact its configured model provider. Execvori does not sell tokens, bundle subscriptions, or expose remote workers. Tool networking being disabled does not disable the provider's own model connection.
+The default stub never edits project files. Opting into Codex changes that boundary: the external runtime may execute sandboxed commands, modify the granted workspace and contact its configured model provider. Execvori does not sell tokens or bundle subscriptions. M8 exposes only an explicitly enabled, authenticated Worker protocol on its separate TLS listener. Tool networking being disabled does not disable the provider's own model connection.
 
 The stub's `approval` and `wait` scenarios are control-plane fixtures and do not authorize tools. The Python app-server peer deliberately simulates protocol replies and file changes; its success cannot be presented as a real model result or OS sandbox validation. The real gate must retain an actual code diff and independently executed verifier results, and must remain unpassed if its environment blocks real execution.
 
@@ -72,7 +72,7 @@ Repository content, model output, tool responses and adapter logs are untrusted 
 
 External actions with uncertain effects require reconciliation before replay. Explicit retry records a new attempt; it does not make deployments, pushes or destructive commands safe to repeat.
 
-Remote or browser clients need authentication, transport protection, origin/CSRF policy and credential revocation. Remote workers also need enrollment, leases and reconnect semantics. Revisit this threat model when those boundaries are introduced and retain clear distinctions between implemented protections and future work.
+Remote user supervision remains M9 and requires its own authentication, origin/CSRF policy and revocation. M8 implements the separate Worker enrollment, TLS, leases, reconnect and revocation boundary described below; that credential cannot authorize remote user management.
 
 ## M3 local browser capability
 
@@ -214,3 +214,50 @@ dependencies, external services or files used by a trusted MCP program. Source s
 filesystem transaction against hostile concurrent host mutation; it checks identities while reading
 and revalidates at model/tool boundaries. Old native v1 checkpoints are refused rather than granted
 implicit M6 authority. See [extensions.md](../extensions.md) and [M6 evidence](../verification/m6.md).
+
+## M8 remote Worker boundary
+
+The independent Worker listener is disabled by default. Enabling it requires a valid private
+PKCS12 identity and private password file, TLS 1.2/1.3 and a numeric bind address. The explicit
+HTTP fixture option accepts numeric loopback only. Worker clients pin the reviewed leaf certificate,
+verify its validity and hostname, follow no redirects and use complete-response time/size bounds.
+Their persisted controller origin/pin cannot silently change while retaining the old credential.
+
+A short-lived, single-enrollment token authorizes one independently generated Worker credential.
+Both are hashed in the controller store. The Worker writes its credential privately before enrollment;
+identical enrollment retransmission can recover a lost response. Its credential grants only hello,
+poll, heartbeat and evidence submission for that same identity and owned lease, not management,
+approval decisions or arbitrary history. The listener rejects browser context, unknown routes,
+duplicate JSON keys, unknown fields, coerced payload types and oversized or slow exchanges.
+
+Remote work requires an explicit local scope-anchor grant and a reviewed Worker workspace/profile
+binding. The remote path is Worker-owned metadata, never a controller executable path. The Worker
+accepts only configured canonical non-overlapping roots, verifies their identities and keeps its
+configuration, enrollment file, identity, SQLite and host-ownership registry outside those roots.
+Host commands retain host privileges and individual approvals. No OS sandbox or automatic source
+transfer is supplied. M7 local DAG evidence cannot establish remote Git state and rejects that profile.
+
+Where Java does not expose a file key, only an exactly stub-only workspace can use the explicit
+canonical-path/creation-time fallback. That check does not establish stable filesystem identity.
+Stub cannot run model, file tools or child processes; native/mixed profiles still require a real
+file key and the existing supported secure-directory implementation.
+
+Each lease binds Worker, boot, run, project, workspace/profile, reviewed catalogue, generation and
+binding revision. Exactly ordered frames are durably acknowledged; retransmission must preserve
+the same canonical content. A cleanup-confirmed completion is checked again with current authority
+in the terminal-event transaction. A received completion alone cannot free the Worker slot. The
+Worker uses an independent monotonic watchdog, persistent local submission identity and one retained
+unacknowledged frame. Restart never replays started work, including the journal-pointer crash window.
+
+Revocation, lease expiry, controller/Worker restart or contradictory evidence freezes unfinished
+leases and preserves uncertainty. Same-user OS locks plus a persistent active-lease record prevent
+another Worker state directory from bypassing an unresolved overlapping workspace after process
+loss. Actual stopped-process confirmation is performed on the Worker host first, then recorded on
+the controller. Remote PIDs are never looked up in the controller's local process namespace.
+
+These controls assume an operator-enrolled, trusted Worker and local OS user. They cannot prove a
+compromised Worker's output, prevent effects on a disconnected host, contain malicious detached
+processes, or fence unrelated local applications/different OS users. A host operator who can edit
+private state or launch trusted commands retains that authority. Per-process concurrency and input
+bounds are not a hostile public multi-tenant DoS defense. Live provider quality, WAN availability,
+multi-device user login, checkpoint continuation and remote MCP/Skills profiles remain separate.

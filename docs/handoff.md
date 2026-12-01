@@ -1,77 +1,81 @@
-# M7 local multi-agent scheduling handoff
+# M8 secure remote Worker handoff
 
-Development application/package version: `0.3.0-SNAPSHOT` / `0.3.0`; native runtime profile: `0.6.0`.
-Implementation source: `efb7deaa6571831af9e34abfa7250e9fc6343dc9`, in
-[draft PR #6](https://github.com/xzcode/execvori-ex/pull/6). Branch: `milestone/m7-multi-agent`, based on M6 final source
-`160af12b9389c4d29e8fd6de7bd9f3df0e4bb578` and draft
-[PR #5](https://github.com/xzcode/execvori-ex/pull/5). Earlier M3/M4/M5/M6 candidates remain unmerged.
+Development application/package version: `0.3.0-SNAPSHOT` / `0.3.0`; remote Worker profile: `0.8.0`.
+Branch: `milestone/m8-remote-worker`, based on M7 final documentation source
+`1067b2a69897434da967de32262ab32df9d1cfd8` and draft
+[PR #6](https://github.com/xzcode/execvori-ex/pull/6). Earlier candidates remain unmerged.
 This stage does not publish a release or alter the existing account/destination deferral.
 
 ## Delivered
 
-- Durable local task graphs with atomic node/run/dependency/idempotency creation, strict DAG validation,
-  shared-base READY worktrees and separate explicit canonical execution grants.
-- Per-graph and global concurrency, dependency success and actual cleanup gates, approval-slot
-  ownership and queue filtering before LIMIT. A slow cleanup cannot hide another ready graph.
-- Whole-graph cancellation freezes queued work before active cleanup. Crashes retain uncertain
-  attempts and guards; ordinary retry/resume refuses graph nodes instead of detaching them.
-- Active graph workspace reservations survive a node finishing and cannot be bypassed by revoking
-  its grant and registering another project for the same canonical directory.
-- Actual Git change/path hashes, conservative overlap review, run/tool/artifact provenance and
-  checksummed append-only captures. Historical reads require no Git process or accessible checkout.
-- HTTP/CLI and English/Chinese Web creation, graph/node progress, existing approval/SSE/artifact
-  views, cancellation, retained submission identity and evidence/history review.
-- Shared verified process ancestry for Git and every runtime owner, with retained uncertainty and
-  explicit handling of fast process exit. Evidence capture clients allow its bounded server budget.
+- A separate, opt-in TLS Worker listener with one-use, expiring enrollment, hashed credentials,
+  certificate pinning, revocation and strict bounded protocol messages. The existing management
+  and browser service remains loopback-only.
+- An outbound-only standalone Worker using the packaged server JAR, explicitly configured
+  canonical workspace aliases and the existing `stub` or Linux `native-api` execution core.
+  Private identity, configuration, state and journals remain outside execution workspaces.
+- Explicit project-to-Worker workspace/runtime bindings. Durable leases preserve the existing
+  controller run/session/workspace claim, with one unresolved lease per Worker and no automatic
+  reassignment, source copying or Git integration.
+- Ordered, acknowledged evidence and artifact forwarding; exact pending-frame replay; existing
+  per-operation approvals; monotonic heartbeat deadlines and bounded cancellation. Terminal
+  state publication requires the final cleanup proof and processed cursor to commit together.
+- Conservative restart and disconnect handling. Worker-local run guards and persistent host
+  workspace claims survive process loss; changing state directories cannot bypass an unresolved
+  host claim. Recovery inspects/reconciles the Worker host before the controller guard.
+- HTTP/CLI and English/Chinese Web enrollment, Worker/catalogue/binding/lease views, run
+  navigation, revocation and explicit controller reconciliation. Existing approval, SSE,
+  artifact, language and theme behavior is retained.
+- Deterministic tests for authentication, lease/terminal races, strict framing, full-response
+  deadlines, wrong TLS identities, and actual cross-process workspace ownership. The package
+  runtime now includes `jdk.httpserver` for the separate listener.
 
-The complete contract and configuration are in [multi-agent workflows](multi-agent.md). Migration
-V005 adds graph/evidence tables without changing earlier migration checksums or native v2 checkpoints.
-All-successful graphs enter REVIEW_REQUIRED. Dependencies transfer neither code nor conversation.
-Branches require explicit integration and independent integration testing. Replacement node attempts
-and graph continuation are outside this profile; new graphs are explicit new work, not replay.
+The complete configuration and operator recovery sequence are in
+[remote Workers](remote-workers.md). Migration V006 adds remote identity, binding, lease and
+frame tables without changing earlier migration checksums. The design is recorded in
+[ADR 0007](adr/0007-authenticated-remote-worker.md). M7 DAGs continue to be local; remote
+checkpoint continuation and MCP are outside this remote profile.
 
 ## Acceptance
 
-**All account-independent gates passed at the implementation source above.**
-[Core CI 46609128271](https://github.com/xzcode/execvori-ex/actions/runs/46609128271) passed on attempt 1:
-Linux 257 Java cases, 49 packaged groups and 6 browser flows; Windows/macOS each 217 Java cases plus
-40 explicit platform skips and 27 packaged groups. All platforms passed Vue build and 5 Node checks.
-The Windows report capture completed in 8.88 seconds over HTTP, within the corrected operation deadline.
-
-[Native packages 46609128277](https://github.com/xzcode/execvori-ex/actions/runs/46609128277) also passed
-on attempt 1: real Windows NSIS installation and installed-program lifetime; macOS ARM64 `.app`
-lifetime; Linux extracted Debian-package lifetime and actual native WebView. The evidence document
-records exact job IDs, artifact ZIP hashes, source-tree equality, local gates, earlier failures and
-their corrections. See [M7 verification](verification/m7.md). Windows/macOS interactive GUI and
-real-provider quality are separate from these passed gates.
+The M8 local account-independent gates passed: 294 Java tests, 57 packaged groups, five Node
+checks, Vue build and all seven browser flows (the new flow passed its focused corrected rerun).
+Exact-source three-platform acceptance is in progress. [M8 verification](verification/m8.md)
+records each observed result, correction and exact
+accepted source when available; pending gates must not be described as passed.
 
 Use `./mvnw -B -ntp clean verify`, then all packaged smoke scripts through
-`python3 scripts/m7-smoke.py`, and `npm test` under `apps/web`. The workflow CI also performs
-Linux/Windows/macOS checks and native package lifecycle gates. The local host requires its available
-full JDK 21 rather than the runtime-only default Java compiler environment.
+`python3 scripts/m8-smoke.py`, and `npm test` under `apps/web`. CI also performs the existing
+Linux/Windows/macOS native package lifecycle gates. A full JDK 21 supplies `javac` and `keytool`.
+The Worker TLS fixtures and browser test use disposable private identities and separate actual
+processes on one host; these do not establish WAN availability or real-provider quality.
 
 ## Preserved prior work and limits
 
-[M6 verification](verification/m6.md) preserves all prior three-platform core and actual native
-package evidence at `28e1890b8944c9b59078af456ea2ecea17dddd88`. Its final documentation is the M7
-base above. Earlier [M5](verification/m5.md), [M4](verification/m4.md), [M3](verification/m3.md)
-and [M2](verification/m2.md) records retain their precise coverage.
+[M7 verification](verification/m7.md) preserves all prior three-platform core and actual native
+package evidence at `efb7deaa6571831af9e34abfa7250e9fc6343dc9`. Earlier
+[M6](verification/m6.md), [M5](verification/m5.md), [M4](verification/m4.md),
+[M3](verification/m3.md) and [M2](verification/m2.md) records retain their precise coverage.
 
 Real-provider/account-dependent gates remain deferred because the user cannot provide the related
 accounts. Codex's inspected managed home was read-only; do not change credentials or mandatory
 policies. The earlier OpenCode transmission to `models.opencode.ai` was rejected by automatic
 approval review; do not retry it through another route. Its reviewable scope remains in
-[m3-live-scope.md](verification/m3-live-scope.md). No M7 local fixture called that destination.
+[m3-live-scope.md](verification/m3-live-scope.md). No M8 fixture calls that destination.
 
-Existing native/MCP host authority, per-operation approvals, cumulative budgets, source/catalog
-pins, v2 recovery checks and no-replay semantics remain intact. Full native file execution retains
-its Linux secure-directory profile; Windows/macOS run portable DAG/Git checks and keep their explicit
-native refusal. Claude's current file profile rejects linked worktrees and is not silently enabled
-for this graph profile. Captures are bounded historical observations, not a filesystem transaction
-or an OS sandbox. Packages remain unsigned development candidates.
+Workers and their host users are trusted execution principals. Credentials identify a Worker;
+they do not attest its software or prove an honest cleanup report. Private files, alias checks,
+database guards and host registry ownership are not an OS sandbox, protection from the host
+administrator or coordination with arbitrary tools outside this product. The Worker profile
+retains full native file execution only on the Linux secure-directory implementation;
+Windows/macOS exercise portable TLS/stub behavior and explicitly refuse unsupported native file
+execution. Cancellation does not establish a remote provider billing-stop acknowledgement.
+There is no automatic lease retry, recovery replay, certificate rotation, shared remote DAG,
+remote MCP or remote checkpoint continuation. Desktop packages remain unsigned candidates.
 
 ## Next feature milestone
 
-**M8 secure remote worker**: authenticated enrollment, worker identity, leases, heartbeat, reconnect,
-revocation and isolation checks. Keep local execution/graph ownership and durable uncertainty
-semantics when adding remote transport. Remote/mobile supervision remains M9.
+**M9 remote/Web/mobile control**: authenticated multi-device supervision, approvals, logs,
+artifacts and cancellation. Keep the local management boundary and distinguish a human control
+identity from Worker execution credentials. Reuse durable run/approval/lease evidence and retain
+conservative uncertainty semantics when introducing remote human access.
