@@ -100,7 +100,7 @@ See the [managed worktree guide](docs/managed-worktrees.md).
 In the parent project, select separately authorized managed worktree sessions, add task prompts and
 dependencies, and choose a concurrency limit. Nodes use the existing run approvals, durable events
 and artifacts. A failed or paused node blocks new dispatch; canceling the group freezes its queued
-work before cleaning up active tasks. All successful nodes lead to **Review required**.
+work before cleaning up active tasks. All successful nodes lead to **Ready for review**.
 
 Capture evidence to inspect actual changed paths, conservative overlaps, file/artifact digests and
 committed command results. Reports retain their timestamp and history. Dependencies control execution
@@ -281,9 +281,8 @@ Use a local filesystem for the database. The service enforces loopback binding, 
 | `execvori-server` | Spring Boot 3.5.16 / WebFlux API and SSE |
 | `execvori-cli` | Local diagnostics plus HTTP control commands |
 
-The Web console and Tauri desktop share Vue 3 / TypeScript views, locales and themes. Multi-agent
-scheduling (M7), remote workers, mobile controls, additional providers and a general verification
-service remain later work.
+The Web console and Tauri desktop share Vue 3 / TypeScript views, locales and themes. Remote
+workers, mobile controls, additional providers and a general verification service remain later work.
 
 There is no arbitrary product-level project, session or task-count cap. Active execution has a configurable concurrency bound (default `4`), and request, event-page and provider-output sizes are bounded. One attempt owns a session at a time; workspace execution is also serialized to avoid overlapping writes.
 

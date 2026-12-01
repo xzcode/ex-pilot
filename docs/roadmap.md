@@ -1,6 +1,6 @@
 # Development roadmap
 
-Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages; M7 local multi-agent implementation delivered, final account-independent acceptance in progress**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
+Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages; M7 local multi-agent implementation and all account-independent gates passed, including final-source three-platform core CI and native packages**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M7 verification](verification/m7.md), [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
 
 | Stage | Scope | Acceptance gate |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ Milestones are acceptance gates, not delivery-date promises. Status: **M1 comple
 | M4 — implementation/local gates passed; live gate deferred | Native harness foundation | Direct model API, typed tool loop, scoped file and named host-command tools, streaming, budget and cancellation |
 | M5 — implementation/account-independent gates passed | Native context and durable recovery | Context compaction, interrupted-run recovery, idempotency policy and regression scenarios |
 | M6 — implementation/account-independent gates passed | MCP, Skills and repository instructions | Explicit trust boundaries, dynamic tool discovery, versioned skills and instruction precedence |
-| M7 — implementation candidate | Local multi-agent scheduling | Atomic dependency graph, bounded concurrency, separate workspaces, conflict evidence and verification history |
+| M7 — implementation/account-independent gates passed | Local multi-agent scheduling | Atomic dependency graph, bounded concurrency, separate workspaces, conflict evidence and verification history |
 | M8 | Secure remote worker | Authenticated enrollment, leases, heartbeat, reconnect, revocation and isolation checks |
 | M9 | Remote/Web/mobile control | Authenticated multi-device run supervision, approvals, logs, artifacts and cancellation |
 | M10 | Engineering automation | Build/test/review pipeline, milestone tracking, scoped Git/CI/deployment integrations |
@@ -140,7 +140,7 @@ See [extensions](extensions.md) and [M6 verification](verification/m6.md). The i
 pinned local stdio subset and a bounded local source profile; it does not claim full MCP/Skills
 interoperability or change earlier live-provider acceptance. Source guidance and tool metadata
 never authorize execution. Native v2 images deliberately refuse M5 v1 continuation. M7 multi-agent
-scheduling is the next feature milestone.
+scheduling is delivered below.
 
 
 ## M7 implementation and acceptance checklist
@@ -151,7 +151,9 @@ scheduling is the next feature milestone.
 - [x] Prevent detached node retry/resume and project aliases from bypassing graph scheduling or reserved workspaces.
 - [x] Capture real Git file changes and conservative overlaps with checksummed append-only tool/artifact evidence; retain explicit integration review.
 - [x] Provide HTTP/CLI and English/Chinese Web graph creation, supervision, node navigation, cancellation, lost-response retrieval and report history.
-- [ ] Finish final-source local packaged/browser and Linux/Windows/macOS acceptance; exact observations are recorded in M7 evidence.
+- [x] Repair exited-PID process ownership and fast-exit races across Git/runtime cleanup; preserve refusal of unknown ownership and match capture client deadlines to the server budget.
+- [x] Complete final-source Linux/Windows/macOS core CI: Linux 257 Java/49 packaged/6 browser; Windows/macOS 217 Java plus 40 explicit skips and 27 packaged groups; all platforms pass Vue build and 5 Node checks.
+- [x] Pass final-source Windows NSIS installation, macOS ARM64 application lifetime, and Linux extracted Debian-package lifetime plus native WebView acceptance; exact source, artifacts and prior corrections are recorded in M7 evidence.
 
 See [multi-agent workflows](multi-agent.md) and [M7 verification](verification/m7.md). All-successful
 graphs remain REVIEW_REQUIRED. Dependencies order execution; code integration and integration tests

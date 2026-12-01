@@ -1,7 +1,8 @@
 # M7 local multi-agent scheduling handoff
 
 Development application/package version: `0.3.0-SNAPSHOT` / `0.3.0`; native runtime profile: `0.6.0`.
-Branch: `milestone/m7-multi-agent`, based on M6 final source
+Implementation source: `efb7deaa6571831af9e34abfa7250e9fc6343dc9`, in
+[draft PR #6](https://github.com/xzcode/execvori-ex/pull/6). Branch: `milestone/m7-multi-agent`, based on M6 final source
 `160af12b9389c4d29e8fd6de7bd9f3df0e4bb578` and draft
 [PR #5](https://github.com/xzcode/execvori-ex/pull/5). Earlier M3/M4/M5/M6 candidates remain unmerged.
 This stage does not publish a release or alter the existing account/destination deferral.
@@ -20,6 +21,8 @@ This stage does not publish a release or alter the existing account/destination 
   checksummed append-only captures. Historical reads require no Git process or accessible checkout.
 - HTTP/CLI and English/Chinese Web creation, graph/node progress, existing approval/SSE/artifact
   views, cancellation, retained submission identity and evidence/history review.
+- Shared verified process ancestry for Git and every runtime owner, with retained uncertainty and
+  explicit handling of fast process exit. Evidence capture clients allow its bounded server budget.
 
 The complete contract and configuration are in [multi-agent workflows](multi-agent.md). Migration
 V005 adds graph/evidence tables without changing earlier migration checksums or native v2 checkpoints.
@@ -29,11 +32,18 @@ and graph continuation are outside this profile; new graphs are explicit new wor
 
 ## Acceptance
 
-The clean local Maven build passed 238 tests with no failures/errors/skips. A final focused
-11-case lifecycle verification, including one added queue-fairness case, passed; current retained
-Java reports total 239 distinct passing cases. Vue type checking/production build and 5 Node
-guard checks passed. Final-source packaged/browser and cross-platform status is being recorded in
-[M7 verification](verification/m7.md); do not infer a platform or provider pass before its evidence.
+**All account-independent gates passed at the implementation source above.**
+[Core CI 46609128271](https://github.com/xzcode/execvori-ex/actions/runs/46609128271) passed on attempt 1:
+Linux 257 Java cases, 49 packaged groups and 6 browser flows; Windows/macOS each 217 Java cases plus
+40 explicit platform skips and 27 packaged groups. All platforms passed Vue build and 5 Node checks.
+The Windows report capture completed in 8.88 seconds over HTTP, within the corrected operation deadline.
+
+[Native packages 46609128277](https://github.com/xzcode/execvori-ex/actions/runs/46609128277) also passed
+on attempt 1: real Windows NSIS installation and installed-program lifetime; macOS ARM64 `.app`
+lifetime; Linux extracted Debian-package lifetime and actual native WebView. The evidence document
+records exact job IDs, artifact ZIP hashes, source-tree equality, local gates, earlier failures and
+their corrections. See [M7 verification](verification/m7.md). Windows/macOS interactive GUI and
+real-provider quality are separate from these passed gates.
 
 Use `./mvnw -B -ntp clean verify`, then all packaged smoke scripts through
 `python3 scripts/m7-smoke.py`, and `npm test` under `apps/web`. The workflow CI also performs

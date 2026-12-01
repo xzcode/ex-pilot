@@ -13,7 +13,7 @@ Execvori EX 是本地优先的 AI Agent 管理与执行平台，长期采用第�
 ## 当前范围：M7 本地多 Agent 候选版本
 
 M7 新增持久化依赖图、独立 Git worktree 内的有限并发、整组取消和带 SHA-256 的真实文件重叠与工具执行证据。
-任务组全部运行成功后进入“需要审查”，保留人工整合与独立验收步骤。详见[多 Agent 指南](docs/multi-agent.md)和[M7 验收记录](docs/verification/m7.md)。
+任务组全部运行成功后进入“等待验收”，保留人工整合与独立验收步骤。详见[多 Agent 指南](docs/multi-agent.md)和[M7 验收记录](docs/verification/m7.md)。
 
 Execvori 已具备 SQLite 项目、会话、任务、有序事件、审批与产物存储，以及本地 WebFlux API、
 CLI、Vue 控制台和 Tauri 桌面端。可选 Codex、Claude Code、OpenCode 适配器与新增 `native-api`
@@ -254,8 +254,8 @@ Codex 会话仅支持 `normal` 场景。每次尝试使用新的 app-server 进�
 | `execvori-server` | Spring Boot 3.5.16 / WebFlux API 与 SSE |
 | `execvori-cli` | 本地诊断与 HTTP 控制命令 |
 
-Web 控制台与 Tauri 桌面共享 Vue 3 / TypeScript 界面、语言和主题。多 Agent 调度（M7）、远程
-Worker、移动控制、更多供应商和通用成果验证服务仍属于后续阶段。
+Web 控制台与 Tauri 桌面共享 Vue 3 / TypeScript 界面、语言和主题。远程 Worker、移动控制、
+更多供应商和通用成果验证服务仍属于后续阶段。
 
 产品不设置任意的项目、会话或任务总数上限；后台并发可配置，默认 `4`，请求、事件分页和供应商输出有明确大小边界。一个会话同时仅执行一个任务，工作区执行也会串行安排以避免重叠写入。
 

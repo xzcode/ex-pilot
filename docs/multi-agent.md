@@ -72,8 +72,11 @@ approval of a conflict winner.
 
 Whole-graph cancellation first freezes dispatch and cancels all still-queued nodes in one durable
 transaction. It then requests cleanup of active attempts. Completed run states are immutable.
-Unconfirmed cleanup preserves the workspace guard, so the graph can remain `CANCELING` until the
-operator verifies that the old process and its tools have stopped and reconciles the matching guard.
+Unconfirmed cleanup preserves the workspace guard, so the graph can remain `CANCELING`. After
+verifying that the old process and its tools have stopped, reconcile the matching guard, then run
+`workflows cancel WORKFLOW_UUID` again or select **Cancel workflow / 取消工作流** in the console.
+Reconciliation alone does not finalize the graph; the repeated cancellation resolves its retained
+paused nodes without replaying their work.
 
 After process loss, started attempts become `PAUSED`, their guards are retained, and their dependencies
 are not released. Completed attempts, event IDs, report versions and submission keys survive restart.
@@ -179,6 +182,9 @@ response is lost, repeat the exact body with the same key. The same key/body ret
 graph even after restart; the same key with different content conflicts. Keys are scoped to the
 parent project. The Web panel retains uncertain submissions and offers explicit recovery with the
 original key; it does not automatically replay provider work.
+
+The CLI waits up to 150 seconds for evidence capture, allowing the server's bounded 120-second
+double-observation budget to finish. Other ordinary CLI requests retain their 30-second deadline.
 
 ## Verification and compatibility
 

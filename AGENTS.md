@@ -37,6 +37,7 @@ Git/tool evidence historical; path overlaps require review, and code integration
 - One process owns a database, and one worker owns a session at a time. External execution also has an exclusive canonical workspace guard. Restart pauses interrupted work and preserves that guard until explicit reconciliation; retries are linked attempts.
 - The server binds loopback only and stores no provider credentials. Optional execution uses direct process argv, a separately authorized workspace and Codex's verified workspace-write policy. Never turn a timeout, unknown protocol result or unconfirmed cleanup into success.
 - A cancellation request is durable before cleanup; the final canceled result requires observed owned processes to have stopped. Unconfirmed cleanup pauses execution and retains the workspace guard.
+- Use the shared `ProcessAncestry` identity checks for owned subprocesses. Never discover new descendants from an exited PID or kill a candidate without verified creation time and parent identity. Keep unknown ownership explicit, and distinguish the OS process state from a delayed Java reaper callback.
 - Keep provider auth and mandatory local policies intact. Never copy credentials or weaken inherited policies to make acceptance pass.
 
 ## Verification and documentation
