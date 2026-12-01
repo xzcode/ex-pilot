@@ -36,9 +36,18 @@ These checks use trusted Workers and same-host TLS/loopback-model fixtures; they
 WAN availability or real-provider quality. Packages remain unsigned development candidates.
 M9 adds a separate human HTTPS console, local one-use device pairing, explicit project/role grants,
 revocable sessions and responsive mobile supervision of approvals, cancellation, events and text
-artifacts. It preserves the local management and Worker credential boundaries. M9 acceptance is
-tracked in its [verification record](docs/verification/m9.md); the next feature milestone is M10
-engineering automation.
+artifacts. It preserves the local management and Worker credential boundaries.
+
+**M9 implementation and all scoped account-independent acceptance gates are complete.** Accepted
+source [3bbf2cfa](https://github.com/xzcode/execvori-ex/commit/3bbf2cfa2559f54f82c3e7286dd717941e93ea4e)
+passes Linux/Windows/macOS core CI and actual native package lifecycles. Linux passes 317 Java
+tests, 67 packaged groups and all eight browser flows plus three client-state checks; Windows
+passes 276 Java tests with 41 explicit skips, macOS 277 with 40, and both pass 43 packaged groups.
+All three platforms execute the ten M9 HTTPS groups. The [M9 verification record](docs/verification/m9.md)
+retains exact source/tree equality, actual jobs, artifacts, fixture corrections and the macOS
+runner retries. [Draft PR #8](https://github.com/xzcode/execvori-ex/pull/8) remains stacked on M8.
+The next feature milestone is M10 engineering automation. Mobile support is responsive Web;
+public WAN deployment and live-provider acceptance remain separate.
 
 | Implemented | Later milestones |
 | --- | --- |

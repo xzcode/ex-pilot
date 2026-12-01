@@ -14,7 +14,16 @@ Execvori EX 是本地优先的 AI Agent 管理与执行平台，长期采用第�
 
 M9 新增独立的人类用户 HTTPS 入口、本机一次性设备配对、明确的项目与角色权限、可撤销会话，
 以及适配手机的任务审批、取消、事件与文本产物界面。完整配置见[远程访问指南](docs/remote-access.md)，
-实际验收进度见[M9 记录](docs/verification/m9.md)。本机管理与 Worker 执行凭证继续保持独立。
+完整验收见[M9 记录](docs/verification/m9.md)。本机管理与 Worker 执行凭证继续保持独立。
+
+**M9 实现与本阶段无需账号的验收项已全部完成。** 已验收源码
+[3bbf2cfa](https://github.com/xzcode/execvori-ex/commit/3bbf2cfa2559f54f82c3e7286dd717941e93ea4e)
+通过三平台核心 CI 与实际原生包生命周期验证：Linux 为 317 项 Java、67 组打包检查，以及
+8 条浏览器流程和 3 项客户端状态检查；Windows 为 276 项 Java 通过、41 项显式跳过，macOS 为
+277 项通过、40 项显式跳过，两者均通过 43 组打包检查。三个平台都执行并通过全部 10 组 M9 HTTPS 场景。
+[M9 记录](docs/verification/m9.md)保留准确源码树、实际任务、产物、测试夹具修正与 macOS 执行器重试说明。
+[草稿 PR #8](https://github.com/xzcode/execvori-ex/pull/8)叠加在 M8 分支上；手机支持为响应式 Web，
+公网部署和真实供应商验收继续单独跟踪。
 
 M8 新增独立的认证 TLS Worker 通道、短期注册、明确的远端工作区绑定、持久化租约、审批/事件/产物回传，
 以及保留不确定状态的重连、撤销和崩溃恢复。Worker 使用独立进程及自己的本地数据库。
@@ -26,7 +35,7 @@ M8 新增独立的认证 TLS Worker 通道、短期注册、明确的远端工�
 流程、Windows NSIS 安装后的程序，以及 macOS ARM64 应用。
 [M8 记录](docs/verification/m8.md)列出准确源码、成功任务及覆盖范围。
 这些检查使用受信 Worker、同一主机上的 TLS 和回环模型模拟，并不证明 WAN 可用性或真实供应商质量。
-软件包仍是未签名的开发候选版本；M9 正在完成独立验收，下一功能阶段为 M10 工程自动化。
+软件包仍是未签名的开发候选版本；下一功能阶段为 M10 工程自动化。
 
 M7 新增持久化依赖图、独立 Git worktree 内的有限并发、整组取消和带 SHA-256 的真实文件重叠与工具执行证据。
 任务组全部运行成功后进入“等待验收”，保留人工整合与独立验收步骤。详见[多 Agent 指南](docs/multi-agent.md)和[M7 验收记录](docs/verification/m7.md)。

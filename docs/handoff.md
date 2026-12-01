@@ -4,8 +4,9 @@ Development application/package version: `0.3.0-SNAPSHOT` / `0.3.0`; remote Work
 `0.8.0`. Branch: `milestone/m9-remote-supervision`, based on M8 final documentation source
 `8f1eff81511f1fc2dbe7b0c808ebbda775171e3c` / draft
 [PR #7](https://github.com/xzcode/execvori-ex/pull/7). M9 is published in stacked draft
-[PR #8](https://github.com/xzcode/execvori-ex/pull/8). M9 implementation and local core/packaged
-and browser acceptance are complete; exact-source three-platform CI is being finalized.
+[PR #8](https://github.com/xzcode/execvori-ex/pull/8). M9 implementation and all scoped
+account-independent gates are complete, including exact-source three-platform core CI and
+actual native desktop package lifecycles. The next feature milestone is M10.
 These development candidates remain unmerged. No release or public network deployment is performed.
 
 ## Delivered
@@ -41,34 +42,53 @@ model. A dedicated trusted hostname and browser-trusted certificate are required
 browser cookies are host-scoped rather than port-isolated. Project grants cover retained and future
 data in those projects. Revocation cannot recall data already transmitted.
 
-## Acceptance checkpoint
+## Acceptance — complete
 
-The full local clean Java gate passes **317 tests, zero failures/errors/skips**. All **67 Linux
-packaged groups** pass: 57 prior regressions and ten new M9 groups. The Vue build and five Node
-boundary checks pass. The complete browser run passed the seven existing flows and three focused
-client-state checks; the new M9 flow passes its corrected focused rerun, with English/Chinese
-390-pixel overflow assertions and visual inspection. An accessible-label correction and a test
-interception repair are recorded in the verification document. CI will run all eleven cases
-together at the published source. The initial Linux CI does pass all eleven together. Its Windows
-job exposes a wait-before-output-drain deadlock in the existing CLI UTF-8 help test; a temporary-file
-capture repair passes all six focused CLI tests locally, retaining the original assertions and
-deadline. The next Linux CI exposes a scope-test preparation race between startup text and direct
-fixture-artifact injection; waiting for both committed startup events repairs it, and all ten
-focused access lifecycle tests pass. Both follow-ups preserve production code and its invariants.
-Final-source CI remains required; no pending result is counted as a pass.
+Accepted implementation source: `3bbf2cfa2559f54f82c3e7286dd717941e93ea4e`, tree
+`8e3be324a51fd5c49870446ee502f028e780f1c9`. The PR test merge
+`005191623c8c8f40b1b978ff623583877554db1c` has the identical tree, confirmed independently
+and recorded in all six actual successful job logs.
+
+[Core run 46695753730](https://github.com/xzcode/execvori-ex/actions/runs/46695753730/attempts/2)
+and [native package run 46695753665](https://github.com/xzcode/execvori-ex/actions/runs/46695753665/attempts/2)
+both succeed at attempt 2. Linux/Windows are actual attempt-1 successes; only the two macOS jobs
+are retried, on unchanged source, after ending without a runner or any execution steps. The
+verification record identifies actual executions rather than carried-forward job rows.
+
+| Core platform | Java passed / explicit skips | Packaged groups | Node checks |
+| --- | --- | ---: | ---: |
+| Linux | 317 / 0 | 67 | 5 |
+| Windows | 276 / 41 | 43 | 5 |
+| macOS | 277 / 40 | 43 | 5 |
+
+All three platforms pass the Vue build and the ten new M9 HTTPS groups. Linux passes all eight
+rendered-browser flows plus three asynchronous client-state checks together. English/Chinese
+390-pixel layouts pass overflow assertions and visual inspection. Native acceptance passes the
+actual extracted Debian application and four WebView checks, Windows NSIS installation and the
+installed lifecycle, and the macOS ARM64 `.app` lifecycle with stable-origin restart. Rust checks
+are 3/5/3 respectively; each platform also passes three bundled JVM lifecycle groups. Windows/macOS
+interactive WebView behavior is not inferred from application-lifetime checks.
+
+The local full clean Java gate also passes 317 tests with zero failures/errors/skips, all 67 Linux
+packaged groups pass, and Vue/Node/browser checks pass. Two CI follow-ups repair test fixtures:
+capture CLI help output without waiting on a full pipe, and wait for committed startup events
+before direct scope-test artifact injection. They preserve production code, original deadlines
+and permission/state assertions. [M9 verification](verification/m9.md) retains the initial failures,
+the final successful jobs, source equality, candidate artifact ZIP digests and platform limits.
+The final documentation-only follow-up preserves executable and acceptance inputs byte-for-byte.
 
 M9 packaged evidence uses actual HTTPS, hostname/certificate verification, separate device
-identities, a controlled file-edit subprocess and its observed cancellation, a real separate M8
-Worker with both TLS listeners active, bounded streams after revocation, forced controller JVM loss/restart and
-server-side logout. It proves credential/route isolation and durable history under those fixtures;
-it does not establish WAN availability or live-provider quality. Browser fixture certificate trust
-and actual deployment trust are tracked separately in [M9 verification](verification/m9.md).
+identities, a controlled file-edit subprocess and observed cancellation, a separate M8 Worker
+with both TLS listeners active, bounded streams after revocation, forced controller JVM
+loss/restart and server-side logout. The direct Java transport test separately asserts active
+revocation/expiry control events. Browser fixture certificate exceptions and deployment trust
+remain distinguished; these same-host fixtures do not establish WAN availability or live-provider
+quality.
 
-Use `./mvnw -B -ntp clean verify`, all packaged smoke scripts through
+Use `./mvnw -B -ntp clean verify`, the documented account-independent packaged commands through
 `python3 scripts/m9-smoke.py`, and `npm test` under `apps/web`. A full JDK 21 supplies `javac` and
-`keytool`. Existing Linux/Windows/macOS core CI and actual native desktop package lifecycle gates
-remain mandatory. Exact implementation source/tree, actual CI checkout, successful jobs and
-artifacts will be recorded in the M9 verification record when those gates complete.
+`keytool`. The Linux/Windows/macOS core and actual native desktop package lifecycle gates remain
+the regression baseline for M10.
 
 ## Preserved prior work and limits
 
