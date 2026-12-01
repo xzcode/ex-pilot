@@ -1,6 +1,6 @@
 # Development roadmap
 
-Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 extensions implemented with local gates passed and final CI/package gates pending**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
+Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
 
 | Stage | Scope | Acceptance gate |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ Milestones are acceptance gates, not delivery-date promises. Status: **M1 comple
 | M3 — implementation candidate; acceptance gates open | Claude Code / OpenCode adapters, desktop/Web UI | Multiple projects and sessions, runtime capability discovery, Git worktree workflow, approvals, reconnect and consistent UI |
 | M4 — implementation/local gates passed; live gate deferred | Native harness foundation | Direct model API, typed tool loop, scoped file and named host-command tools, streaming, budget and cancellation |
 | M5 — implementation/account-independent gates passed | Native context and durable recovery | Context compaction, interrupted-run recovery, idempotency policy and regression scenarios |
-| M6 — local gates passed; final CI pending | MCP, Skills and repository instructions | Explicit trust boundaries, dynamic tool discovery, versioned skills and instruction precedence |
+| M6 — implementation/account-independent gates passed | MCP, Skills and repository instructions | Explicit trust boundaries, dynamic tool discovery, versioned skills and instruction precedence |
 | M7 | Multi-agent scheduling | Dependency graph, bounded concurrency, separate workspaces, conflict handling and verification evidence |
 | M8 | Secure remote worker | Authenticated enrollment, leases, heartbeat, reconnect, revocation and isolation checks |
 | M9 | Remote/Web/mobile control | Authenticated multi-device run supervision, approvals, logs, artifacts and cancellation |
@@ -132,10 +132,12 @@ account/destination-dependent gates remain deferred. M6 extends this foundation 
 - [x] Preserve activated Skill bodies through compaction/continuation, bind source/configuration changes, and verify live catalog compatibility before further model/tool work.
 - [x] Expose authorized metadata-only HTTP/CLI/Web inspection with English/Chinese UI and no process/model side effects.
 - [x] Pass 216 Java tests, 43 packaged groups, 5 Node guard checks and all 4 browser flows locally; focused MCP verification also passes after final validation changes.
-- [ ] Complete exact-source Linux/Windows/macOS CI and actual installed native package regression.
+- [x] Complete exact-source Linux/Windows/macOS core CI: Linux 216 Java/43 packaged/4 browser, Windows/macOS 176 Java plus 40 explicit skips and 22 packaged groups; all platforms pass 5 Node checks and actual standalone MCP protocol tests.
+- [x] Pass actual Windows NSIS installation and macOS ARM64 application lifetime regressions at the same implementation source.
+- [x] Pass the single unchanged-source Linux package retry after independently verifying the pinned GStreamer dependency, including actual installed lifetime and native WebView checks.
 
 See [extensions](extensions.md) and [M6 verification](verification/m6.md). The implementation is a
 pinned local stdio subset and a bounded local source profile; it does not claim full MCP/Skills
 interoperability or change earlier live-provider acceptance. Source guidance and tool metadata
 never authorize execution. Native v2 images deliberately refuse M5 v1 continuation. M7 multi-agent
-scheduling is the next feature milestone after M6 acceptance.
+scheduling is the next feature milestone.

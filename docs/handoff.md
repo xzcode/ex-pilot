@@ -1,9 +1,10 @@
 # M6 explicit local extensions handoff
 
 Development application/package version: `0.3.0-SNAPSHOT` / `0.3.0`; native runtime profile: `0.6.0`.
-**M6 implementation and local account-independent gates passed; exact-source CI and native package
-acceptance remain pending on the candidate branch.** Work is on `milestone/m6-extensions`, based on
-M5 final source `a7a657d9927aa745bf64948368eecad8748f5024` and draft
+**M6 implementation and all account-independent gates passed, including three-platform core CI
+and actual native packages.** Work is in draft
+[PR #5](https://github.com/xzcode/execvori-ex/pull/5) on `milestone/m6-extensions`, based on
+M5 final source `a7a657d9927aa745bf64948368eecad8748f5024` and unmerged
 [PR #4](https://github.com/xzcode/execvori-ex/pull/4). The prior stack remains unmerged: M5 on M4
 PR #3, M4 on M3 PR #2. M6 does not merge or release those candidates.
 
@@ -54,13 +55,36 @@ inspected. The full browser regression also preserves approvals, worktree contro
 submission keys, checkpoint continuation and SSE replay. Exact corrections and scope are recorded
 in [verification/m6.md](verification/m6.md). Raw logs/build output remain ignored.
 
-## Pending final gates
+## Accepted CI and packages
 
-Publish the candidate draft PR on the M5 branch, then record actual three-platform core CI and
-installed desktop package results at that source. CI must retain Linux's full execution gate and
-Windows/macOS's explicit native refusal, with standalone stdio protocol tests running on all three.
-Do not count skips as execution passes. Preserve actual job IDs and source-linked artifacts; update
-this handoff, roadmap and M6 evidence after final acceptance.
+Implementation `28e1890b8944c9b59078af456ea2ecea17dddd88` passed
+[Build and smoke 46596120539](https://github.com/xzcode/execvori-ex/actions/runs/46596120539):
+Linux 216 Java tests, 43 packaged groups, 5 Node checks and all 4 browser flows; Windows/macOS
+each 176 applicable Java tests, 40 explicit native-profile skips, 22 packaged groups and 5 Node
+checks. All failures/errors were zero. Their full native source/file harness remains unavailable;
+the real standalone stdio MCP protocol tests pass independently on all three platforms. The exact
+40 skipped cases and actual job IDs are in [M6 evidence](verification/m6.md).
+
+[Native package run 46596120541](https://github.com/xzcode/execvori-ex/actions/runs/46596120541)
+passed at that same source. Windows and macOS passed their original actual installed/application
+lifecycle jobs, including a Windows installation under a Chinese/spaces path and a macOS
+permission-preserving app archive. Their GUI interaction is not claimed. Linux compiled its
+release binary but Debian bundling failed a pinned GStreamer dependency hash check. Official
+source/release metadata and freshly downloaded bytes agreed, so only the failed Linux job was
+retried once with unchanged code and verification. Actual retry job `142470031994` passed Debian
+packaging, installed startup/restart/cleanup and the actual native WebView token, same-origin
+mutation, stub-run and terminal SSE checks. Windows/macOS jobs were not rerun.
+
+Available source-linked candidates: [executable JARs](https://github.com/xzcode/execvori-ex/actions/runs/46596120539/artifacts/15461990940),
+[Linux Debian](https://github.com/xzcode/execvori-ex/actions/runs/46596120541/artifacts/15462541827),
+[Windows NSIS](https://github.com/xzcode/execvori-ex/actions/runs/46596120541/artifacts/15461408691),
+and [macOS ARM64](https://github.com/xzcode/execvori-ex/actions/runs/46596120541/artifacts/15462456187).
+They remain unsigned development packages. [M6 evidence](verification/m6.md) records ZIP sizes,
+hashes, exact coverage, the failed dependency observation and retry provenance. The final
+documentation-only follow-up leaves executable sources and workflow inputs byte-for-byte unchanged.
+
+M6's account-independent acceptance is complete. Earlier provider-account/destination gates remain
+separate; the next feature milestone is M7.
 
 ## Important boundaries
 
@@ -130,7 +154,7 @@ is unsigned development packaging; signing, upgrades and broader productization 
 
 ## Next feature milestone
 
-After M6's final platform gates: **M7 multi-agent scheduling**. Implement dependency graphs,
+**M7 multi-agent scheduling.** Implement dependency graphs,
 bounded concurrency, separate workspaces, conflict handling and durable verification evidence.
 Preserve source/capability trust, per-operation approvals, checkpoint identity and no-replay
 semantics. Secure remote workers remain M8 and authenticated remote/mobile supervision M9.
