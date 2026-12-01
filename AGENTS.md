@@ -31,10 +31,10 @@ Run `./mvnw -B -ntp clean verify` (Windows: `mvnw.cmd`) for the Maven acceptance
 `python3 scripts/smoke.py`, `python3 scripts/m1-smoke.py` and `python3 scripts/m2-smoke.py`
 against the packaged applications. M3 also has browser, desktop and explicitly opted-in
 `scripts/m3-provider-smoke.py` gates; retain the distinction between fixture/CLI handshake and real
-model execution. These use temporary databases and ephemeral local ports;
+model execution. These use temporary databases and ephemeral local ports.
 M4 additionally runs `python3 scripts/m4-smoke.py` against a loopback model fixture with real
 synthetic file/command operations, plus its browser flow. This is not a real-model acceptance pass.
-recovery smoke deliberately terminates and restarts its own child server. M2's protocol fixture
+Recovery smoke deliberately terminates and restarts its own child server. M2's protocol fixture
 launches a controlled subprocess but makes no model call. The separately opted-in
 `scripts/m2-codex-smoke.py` is the real-provider gate. Add tests for concrete lifecycle, integration
 or permission risks; avoid repeating checks with no remaining risk to resolve.

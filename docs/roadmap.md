@@ -102,7 +102,7 @@ distribution, upgrades and broad platform productization remain M11.
 
 The [native guide](native-harness.md) states the exact boundaries: POSIX scoped file profile,
 trusted foreground commands with host permissions, no OS sandbox, no exact pre-request spending
-guarantee and no remote billing-stop acknowledgment. Windows explicitly refuses the file profile.
+guarantee and no remote billing-stop acknowledgment. The Java 21 macOS/Windows profiles explicitly refuse unsupported file execution.
 The existing desktop packaging goal remains separate. No previously blocked provider destination
 was contacted. Context compaction and native checkpoint/idempotency work remain M5; multi-agent
 scheduling remains M7.

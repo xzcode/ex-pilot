@@ -28,9 +28,9 @@ class NativeToolsTest {
         return new NativeModel.ToolCall("call_1", name, JSON.writeValueAsString(arguments));
     }
     private boolean supported(Path path) {
-        if (NativeTools.supportsWorkspace(path)) return true;
-        assertThrows(NativeTools.ToolException.class, () -> tools(path));
-        return false;
+        org.junit.jupiter.api.Assumptions.assumeTrue(NativeTools.supportsWorkspace(path),
+                "Native file execution requires POSIX link counts and SecureDirectoryStream");
+        return true;
     }
     private List<String> command(String scenario) throws Exception {
         Path java = Path.of(System.getProperty("java.home"), "bin", System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java").toRealPath();

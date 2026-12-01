@@ -8,7 +8,6 @@ import io.execvori.runtime.spi.RuntimeDescriptor;
 import io.execvori.runtime.spi.RuntimeSession;
 import io.execvori.runtime.spi.SessionRequest;
 import java.io.IOException;
-import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -45,8 +44,15 @@ public final class NativeRuntime implements AgentRuntime {
     @Override public RuntimeAvailability availability() {
         if (!options.enabled()) return status(false, "Native API execution is disabled by the operator.");
         if (closed.get()) return status(false, "Native runtime is closed.");
-        if (!FileSystems.getDefault().supportedFileAttributeViews().contains("unix")) {
-            return status(false, "The M4 scoped file profile requires POSIX link-count checks; this host is unsupported.");
+        // A Unix attribute view alone is insufficient (for example the current macOS JDK
+        // does not provide SecureDirectoryStream). Probe capabilities, without reading files
+        // or contacting the model, and still verify the actual workspace when it is opened.
+        try {
+            if (!NativeTools.supportsWorkspace(Path.of("").toAbsolutePath().toRealPath())) {
+                return status(false, "The M4 file profile requires POSIX link counts and SecureDirectoryStream; this host/filesystem is unsupported.");
+            }
+        } catch (IOException unavailable) {
+            return status(false, "The M4 POSIX secure-directory file profile could not be verified on this host.");
         }
         if (!options.apiKeyEnvironment().isEmpty()) {
             String key = System.getenv(options.apiKeyEnvironment());

@@ -1,6 +1,6 @@
 # Runtime and durable control contracts, M4 candidate
 
-Status: Java runtime SPI, deterministic stub, durable local control and optional Codex, Claude Code and OpenCode adapters. This remains an early interface version. Protocol fixtures and real-provider gates have separate evidence; see [M2 verification](verification/m2.md) and [M3 verification](verification/m3.md) for what has actually run.
+Status: Java runtime SPI, deterministic stub, durable local control, optional Codex/Claude Code/OpenCode adapters and the native model/tool harness. This remains an early interface version. Protocol fixtures and real-provider gates have separate evidence; see [M2 verification](verification/m2.md), [M3 verification](verification/m3.md) and [M4 verification](verification/m4.md) for what has actually run.
 
 ## Module and execution boundaries
 
@@ -11,6 +11,7 @@ Status: Java runtime SPI, deterministic stub, durable local control and optional
 | `execvori-runtime-stub` | Deterministic fixture without model, tool, process or project-file execution |
 | `execvori-runtime-codex` | Opt-in app-server transport, scoped approvals, tool events and owned child processes |
 | `execvori-runtime-external` | Opt-in Claude stdio/OpenCode ACP file tools, policy preflight, scoped approvals and owned processes |
+| `execvori-runtime-native` | Opt-in direct HTTP model/tool loop, approved files/named commands, budgets and durable usage |
 | `execvori-control` | Ephemeral `DemoService`, durable `ExecutionService` and `ExecutionStore` interface |
 | `execvori-storage` | SQLite implementation, migrations, ownership and payload serialization |
 | `execvori-server` | HTTP/SSE transport and service composition |
@@ -30,6 +31,7 @@ There are two deliberate execution paths. `DemoService.run(prompt)` creates and 
 | `codex`, adapter version `0.3.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Explicitly enabled, executable/version and supported login probes pass |
 | `claude-code`, adapter version `0.3.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Explicitly enabled; supported executable and local authentication probe; protocol and model access remain run-time gates |
 | `opencode`, adapter version `0.3.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Explicitly enabled; reviewed CLI version and supported account/state mode; workspace/policy checks also run per attempt |
+| `native-api`, profile version `0.4.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Operator-enabled destination/model and local key/host checks; no network probe; workspace filesystem and actual model access remain run-time gates |
 
 An external availability version identifies the installed executable, while its descriptor version identifies the adapter. Status does not certify model access, quota or every run-specific policy check. Disabled/unavailable runtimes appear in `/api/v1/runtimes/status`; `/api/v1/runtimes` includes only currently available descriptors. No current adapter advertises `RESUME`.
 

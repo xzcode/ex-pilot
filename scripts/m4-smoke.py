@@ -10,7 +10,6 @@ from collections import defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import importlib.util
 import json
-import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -179,9 +178,10 @@ def exercise(args, jars, evidence, checks):
         try:
             base = server.start()
             native = next(item for item in successful(base, "/api/v1/runtimes/status") if item["id"] == "native-api")
-            if os.name == "nt":
-                require(native["available"] is False and "POSIX" in native["message"], "Windows must explicitly refuse the M4 file profile")
-                passed("Windows native file profile is explicitly unavailable; no model request sent")
+            if not native["available"]:
+                require(not sys.platform.startswith("linux"), "The Linux fixture requires actual secure-directory file execution: " + native["message"])
+                require("POSIX" in native["message"], "Unexpected native configuration failure")
+                passed("unsupported secure-directory file profile is explicitly unavailable; no model request sent")
                 require(not model.requests, "Unavailable profile contacted the model fixture")
                 return
             require(native["available"] is True and model.endpoint in native["message"], "Native destination readiness missing")

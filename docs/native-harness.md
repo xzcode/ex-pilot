@@ -50,9 +50,15 @@ tool results. Directory/file contents are obtained only through the declared too
 automatic repository upload or instruction-file discovery in M4.
 
 The file profile requires POSIX file identities, Unix link-count checks and
-`SecureDirectoryStream`. Supported local Linux/macOS filesystems can provide these; the
-workspace is checked before execution. Windows reports this M4 profile unavailable. This does
-not change the M3 three-platform desktop package results. A Java build on Windows still tests
+`SecureDirectoryStream`. The Java 21 Linux provider supplies these on supported local filesystems. The Java 21 macOS
+provider lacks secure directory streams, while Windows lacks this POSIX profile; both report
+unavailable. Discovery probes the actual local directory API, and execution rechecks the selected
+workspace. A newer JDK is not assumed compatible without those actual capability checks. The Java 21
+[secure-directory contract](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/SecureDirectoryStream.html)
+explicitly depends on provider/operating-system support; the later OpenJDK
+[macOS support change](https://github.com/openjdk/jdk/commit/9f6d5b46ce2cfcdb39f94b8ac8621ee21f4e8740)
+does not imply that the project's Java 21 runtime has it. This does
+not change the M3 three-platform desktop package results. Java builds on macOS/Windows still test
 the HTTP transport and the explicit unsupported-profile behavior.
 
 ## Tools and review
@@ -167,7 +173,7 @@ The packaged script owns a numeric-loopback model fixture, temporary database an
 It explicitly sets `allow-loopback-http=true` and an empty key-variable name. This exception is
 limited to `127.0.0.1` / `::1`; it does not disable HTTPS for external destinations. The script
 performs actual writes, command verification, cancellation and forced restart while the model
-responses and token counts remain deterministic simulations. Windows exercises the explicit
+responses and token counts remain deterministic simulations. Java 21 macOS/Windows exercise the explicit
 unavailable-profile gate. See [M4 verification](verification/m4.md) for actual results.
 
 No live-provider acceptance is claimed. Account-dependent testing can be added later with an

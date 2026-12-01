@@ -29,6 +29,7 @@ flowchart TD
 | `execvori-runtime-stub` | Deterministic runtime without model or workspace side effects |
 | `execvori-runtime-codex` | Bounded JSON-RPC transport, policy validation, scoped file approvals and process cleanup |
 | `execvori-runtime-external` | Claude stdio/OpenCode ACP, file-tool scope, account/policy preflight and owned processes |
+| `execvori-runtime-native` | Direct model HTTP, typed tool loop, reviewed files/named commands, budgets and usage |
 | `execvori-control` | Background orchestration, approval/cancel/retry behavior and storage interface |
 | `execvori-storage` | SQLite migrations, transactions, durable queries and database ownership |
 | `execvori-server` | HTTP validation, composition, bounded offloading and SSE transport |
@@ -121,7 +122,7 @@ Default HTTP access is `127.0.0.1:7820`; non-loopback bind addresses and separat
 
 Prompts, workspace paths and retained tool/artifact content are plaintext. There is no remote authentication, credential store or encryption. Codex owns its supported authentication and host sandbox; Execvori validates the requested protocol boundary without providing an independent OS isolation layer. Local software with appropriate filesystem or network access can inspect the data/API. See the [threat model](security/threat-model.md).
 
-## Future components
+## Platform additions and later work
 
 The M3 candidate adds the [Claude Code/OpenCode module](external-runtimes.md), [managed Git
 worktrees](managed-worktrees.md), Vue control views and [native Tauri packaging](desktop.md). They
@@ -130,7 +131,7 @@ child project/session before Git runs; restart requires reconciliation of incomp
 The desktop owns its bundled Java process over a parent lifetime pipe and accepts only that
 process's exact loopback origin.
 
-The native model/tool loop remains M4; multi-agent scheduling, authenticated remote workers and
+The native model/tool loop is implemented in M4; multi-agent scheduling, authenticated remote workers and
 mobile controls retain their own later milestones. Runtime resume, model selection and approvals
 are not interchangeable across vendors.
 

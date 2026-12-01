@@ -75,7 +75,8 @@ shell 或文件系统 IPC。
 才向该地址发送提示词及选定工具结果。文件写入展示完整修改前后内容。固定命令由操作者预先配置 argv，
 每次执行单独审批，使用宿主账号权限，没有操作系统沙箱；默认不配置任何命令。
 
-M4 文件工具要求 POSIX 身份检查及安全相对目录访问，Windows 明确显示此模式不可用。模型响应完整结束、
+M4 文件工具要求 POSIX 身份检查及安全相对目录访问。采用 Java 21 基线时，Linux 提供所需能力，
+macOS 和 Windows 明确显示此模式不可用；实际能力检查会在发现和打开工作区时进行。模型响应完整结束、
 用量记录校验通过后才执行工具；轮数、工具次数、字节数和时间均有边界，用量事件支持重连和重启读取。
 供应商报告的 token 阈值在响应后检查，不是精确的调用前费用上限。
 完整配置及支持范围见[原生 Harness 指南](docs/native-harness.md)。
@@ -203,12 +204,13 @@ Codex 会话仅支持 `normal` 场景。每次尝试使用新的 app-server 进�
 | `execvori-runtime-stub` | 不调用模型、不操作工作区的演示运行时 |
 | `execvori-runtime-codex` | 可选 app-server 协议、限定范围审批和所属进程生命周期 |
 | `execvori-runtime-external` | Claude Code stdio、OpenCode ACP、受限文件工具和所属进程管理 |
+| `execvori-runtime-native` | 直连模型 API、类型化工具循环、文件/固定命令审批、预算和用量 |
 | `execvori-control` | 执行编排与存储接口 |
 | `execvori-storage` | SQLite 迁移、持久化记录/事件和进程所有权 |
 | `execvori-server` | Spring Boot 3.5.16 / WebFlux API 与 SSE |
 | `execvori-cli` | 本地诊断与 HTTP 控制命令 |
 
-Web 控制台与 Tauri 桌面共享 Vue 3 / TypeScript 界面、语言和主题。自研 Harness、远程 Worker、移动控制、更多供应商和通用成果验证服务仍属于后续阶段。
+Web 控制台与 Tauri 桌面共享 Vue 3 / TypeScript 界面、语言和主题。原生上下文管理与恢复、远程 Worker、移动控制、更多供应商和通用成果验证服务仍属于后续阶段。
 
 产品不设置任意的项目、会话或任务总数上限；后台并发可配置，默认 `4`，请求、事件分页和供应商输出有明确大小边界。一个会话同时仅执行一个任务，工作区执行也会串行安排以避免重叠写入。
 

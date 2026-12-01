@@ -25,14 +25,18 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledOnOs;
-import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.io.TempDir;
 
-@EnabledOnOs({OS.LINUX, OS.MAC})
 class NativeRuntimeTest {
     private static final ObjectMapper JSON = new ObjectMapper();
     @TempDir Path workspace;
+
+    @BeforeEach void requireSupportedFileProfile() throws Exception {
+        Assumptions.assumeTrue(NativeTools.supportsWorkspace(workspace.toRealPath()),
+                "Native file execution requires POSIX link counts and SecureDirectoryStream");
+    }
 
     @Test void reviewedFileLoopFeedsTypedResultsAndAccountsUsageWithoutInventingProviderPid() throws Exception {
         Files.writeString(workspace.resolve("sample.txt"), "before\n");

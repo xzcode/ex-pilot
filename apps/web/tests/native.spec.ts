@@ -100,12 +100,12 @@ test.afterAll(async () => {
 })
 
 test('native browser approves a real synthetic file and replays model usage and completion', async ({page}) => {
-  if (process.platform === 'win32') {
-    const statuses = await (await fetch(base + '/api/v1/runtimes/status')).json()
-    const native = statuses.find((runtime: {id: string}) => runtime.id === 'native-api')
+  const statuses = await (await fetch(base + '/api/v1/runtimes/status')).json()
+  const native = statuses.find((runtime: {id: string}) => runtime.id === 'native-api')
+  if (!native?.available) {
     expect(native?.available).toBe(false)
     expect(native?.message).toContain('POSIX')
-    test.skip(true, 'Observed unsupported native POSIX file profile on Windows.')
+    test.skip(true, 'Observed unavailable POSIX SecureDirectoryStream file profile; no native execution claimed.')
   }
   const pageErrors: string[] = []
   page.on('pageerror', error => pageErrors.push(error.message))

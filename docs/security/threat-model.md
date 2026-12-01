@@ -1,4 +1,4 @@
-# Local execution threat model: M3 candidate
+# Local execution threat model: M4 candidate
 
 ## Supported deployment and stored assets
 

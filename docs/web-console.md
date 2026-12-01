@@ -2,7 +2,8 @@
 
 The Vue 3 / TypeScript console controls the durable local execution service from a browser or
 the Tauri desktop shell. Runtime implementation, desktop packages and live-provider acceptance
-are tracked separately in the [M3 verification record](verification/m3.md).
+are tracked separately in the [M3 verification record](verification/m3.md). The new native API
+workflow and its account-independent gate are documented in [M4 verification](verification/m4.md).
 
 ## Build and launch
 
@@ -35,6 +36,12 @@ can omit the frontend and continue to use the API/CLI. Do not commit the generat
   remains available for complete retained evidence. Terminal history is replayed on reopening.
 - Review pending approvals individually. Approving a displayed request requires confirmation.
   Cancel requests and retries are explicit and retain the backend's lifecycle semantics.
+- For `native-api`, runtime status discloses the operator-configured endpoint/model. Prompts and
+  selected tool results are sent there. Native writes show complete before/after content; named
+  commands show exact argv, workspace, executable hash and host authority for each approval.
+  `MODEL_USAGE` events retain per-turn/cumulative accounting through reconnect and reload.
+  [Native configuration](native-harness.md) remains operator-owned; the browser never accepts keys,
+  endpoint overrides or model-supplied executable arguments.
 - Artifact inspection renders stored text without HTML interpretation, with provenance, byte
   count, truncation and SHA-256 metadata. It does not assert independent code verification.
 - Interrupted workspace guards are visible; reconciliation remains a CLI operation requiring

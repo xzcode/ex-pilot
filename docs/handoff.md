@@ -15,19 +15,19 @@ single-use before/after write approvals, fixed named host commands, budgets and 
 All models remain disabled by default; credentials are environment lookups, never stored settings.
 
 Read [native-harness.md](native-harness.md) for operator settings and exact authority. The current
-file profile needs POSIX identities/link-count checks and secure directory streams; Windows reports
-unavailable. Commands are trusted foreground host programs, individually reviewed, not an OS
+file profile needs POSIX identities/link-count checks and secure directory streams. With the
+Java 21 baseline Linux supports it; macOS/Windows report unavailable after an actual capability probe. Commands are trusted foreground host programs, individually reviewed, not an OS
 sandbox. Only observed descendants can be tracked. Cancellation confirms local cleanup, not remote
 generation/billing termination. Token usage thresholds are checked after responses and are not a
 precise pre-request cost cap. Context remains bounded in memory for each fresh attempt; no M5
 compaction/checkpoint resume or M7 multi-agent scheduling is implied.
 
-Local validation: **160 Java tests, zero failures/errors/skips; 8 new packaged M4 groups;
+Local validation: **161 Java tests, zero failures/errors/skips; 8 new packaged M4 groups;
 18 prior packaged groups; 3 browser flows**. The M4 model is a loopback fixture, while file writes,
 command execution, independent verification, approvals, durable events, HTTP cancellation,
 owned-command cleanup and forced JVM restart are real. The [M4 evidence](verification/m4.md)
 records commands, corrections and platform coverage. Run `python3 scripts/m4-smoke.py` after
-packaging; CI runs the full file/command gate on supported POSIX hosts and explicit refusal on Windows.
+packaging; CI runs the full file/command gate on supported POSIX hosts and explicit refusal on Java 21 macOS/Windows.
 
 ## Preserved M3 baseline and open real gates
 

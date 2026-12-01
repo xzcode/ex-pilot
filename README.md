@@ -86,8 +86,8 @@ runtime and authorizing a workspace. File writes show complete before/after cont
 Named commands use fixed operator-configured argv and require their own approval; they run with
 host permissions and do not have an OS sandbox. No commands are configured by default.
 
-The M4 file profile requires POSIX identities and secure relative directory access; Windows
-explicitly reports it unavailable. Complete streams and reported usage are required before tool
+The M4 file profile requires POSIX identities and secure relative directory access. With the Java 21 baseline, Windows and macOS
+report this profile unavailable; Linux supplies the required secure-directory support. Complete streams and reported usage are required before tool
 execution. Turn/tool/byte/time budgets are enforced, and usage survives replay/restart. The
 reported-token threshold is checked after responses, so it is not an exact pre-request spending
 cap. See the [native harness guide](docs/native-harness.md) for configuration and supported scope.
@@ -221,12 +221,13 @@ Use a local filesystem for the database. The service enforces loopback binding, 
 | `execvori-runtime-stub` | Deterministic runtime without model or workspace tools |
 | `execvori-runtime-codex` | Optional app-server protocol, scoped approvals and owned process lifecycle |
 | `execvori-runtime-external` | Claude Code stdio and OpenCode ACP, scoped file tools and process ownership |
+| `execvori-runtime-native` | Direct model API, typed tool loop, reviewed files/named commands, budgets and usage |
 | `execvori-control` | Execution orchestration and storage contracts |
 | `execvori-storage` | SQLite migrations, durable records/events and ownership |
 | `execvori-server` | Spring Boot 3.5.16 / WebFlux API and SSE |
 | `execvori-cli` | Local diagnostics plus HTTP control commands |
 
-The Web console and Tauri desktop share Vue 3 / TypeScript views, locales and themes. The native harness, remote workers, mobile controls, additional providers and a general verification service remain later work.
+The Web console and Tauri desktop share Vue 3 / TypeScript views, locales and themes. Native context/recovery, remote workers, mobile controls, additional providers and a general verification service remain later work.
 
 There is no arbitrary product-level project, session or task-count cap. Active execution has a configurable concurrency bound (default `4`), and request, event-page and provider-output sizes are bounded. One attempt owns a session at a time; workspace execution is also serialized to avoid overlapping writes.
 
