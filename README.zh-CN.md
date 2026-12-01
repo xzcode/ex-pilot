@@ -10,21 +10,25 @@
 
 Execvori EX 是本地优先的 AI Agent 管理与执行平台，长期采用第三方运行时适配与自研 Harness 并行发展的路线。
 
-## 当前范围：M3 桌面与本地执行候选版本
+## 当前范围：M4 原生 Harness 候选版本
 
 Execvori 已具备 SQLite 项目、会话、任务、有序事件、审批与产物存储，以及本地 WebFlux API、
-CLI、Vue 控制台和 Tauri 桌面端。可选 Codex、Claude Code 和 OpenCode 适配器共用工作区授权、
-持久化事件、取消和恢复流程。**外部运行时默认关闭。** 无需供应商账号即可使用确定性的 stub。
+CLI、Vue 控制台和 Tauri 桌面端。可选 Codex、Claude Code、OpenCode 适配器与新增 `native-api`
+共用工作区授权、持久化事件、取消和恢复流程。原生 Harness 提供直连流式模型 HTTP、类型化文件工具、
+逐次审批的固定命令和执行预算。**所有模型运行时默认关闭。** 确定性 stub 和 M4 本地模拟验收无需供应商账号。
 
 | 已实现 | 后续阶段 |
 | --- | --- |
-| 持久化项目、会话、任务、审批和产物 | 原生模型 API 与工具循环 Harness（M4） |
+| 持久化项目、会话、任务、审批和产物 | 上下文压缩与原生检查点恢复（M5） |
+| 原生模型 API、类型化工具循环、文件/命令审批和预算 | MCP、Skills 与仓库指令优先级（M6） |
 | 可选 Codex app-server、Claude Code stdio、OpenCode ACP 接入 | 上下文压缩与供应商检查点恢复 |
 | 限定范围的文件变更审批、取消和关联重试 | 更广的工具执行与审批策略 |
 | Git 工作树创建、会话关联、安全清理与恢复 | 多 Agent 调度与自动合并 |
 | 本地 Web 控制台与自带 Java 的原生桌面包 | 有认证的远程 Worker 和移动控制 |
 | 中英文、系统语言与四种主题 | 签名发布、升级和更多语言 |
 
+[M4 使用指南](docs/native-harness.md)说明配置、工具范围和预算语义；
+[M4 验收记录](docs/verification/m4.md)记录无需账号的实际测试结果。已按用户要求暂缓依赖账号的验收并继续开发。
 实现与真实验收分开记录。[M3 验收记录](docs/verification/m3.md)列出实际结果与剩余账号、外发授权条件。
 Linux、Windows、macOS 的原生包安装后验收已经通过。
 版本预检、协议模拟或 CLI 握手成功均不等于真实模型任务成功。
@@ -64,6 +68,21 @@ shell 或文件系统 IPC。
 并保留分支和执行历史。中断操作需要先核实原操作进程已停止，再显式恢复检查。
 详见[工作树指南](docs/managed-worktrees.md)。
 
+## 原生模型 API 与工具
+
+选择 `native-api` 可使用 Execvori 自身的模型/工具循环。操作者配置 HTTPS Chat Completions
+接口、模型和保存 API 密钥的环境变量名称。可用性信息展示目标地址；只有启用运行时并授权工作区后，
+才向该地址发送提示词及选定工具结果。文件写入展示完整修改前后内容。固定命令由操作者预先配置 argv，
+每次执行单独审批，使用宿主账号权限，没有操作系统沙箱；默认不配置任何命令。
+
+M4 文件工具要求 POSIX 身份检查及安全相对目录访问，Windows 明确显示此模式不可用。模型响应完整结束、
+用量记录校验通过后才执行工具；轮数、工具次数、字节数和时间均有边界，用量事件支持重连和重启读取。
+供应商报告的 token 阈值在响应后检查，不是精确的调用前费用上限。
+完整配置及支持范围见[原生 Harness 指南](docs/native-harness.md)。
+
+构建后运行 `python3 scripts/m4-smoke.py`，可通过本地模型模拟服务检验实际文件修改、命令验证、
+审批、取消及重启。该验收无需供应商凭据，与真实模型验收分别记录。
+
 ## 启用 Claude Code 或 OpenCode
 
 Claude Code 先通过自己的受支持 CLI 安装和登录，再显式启用适配器：
@@ -96,6 +115,7 @@ Claude 还要求直接 Git 检出目录，拒绝 linked worktree，以及此模�
 python3 scripts/smoke.py
 python3 scripts/m1-smoke.py
 python3 scripts/m2-smoke.py
+python3 scripts/m4-smoke.py
 ```
 
 Windows 将 `./mvnw` 换为 `mvnw.cmd`，Python 使用 `python` 或 `py -3`。打包后的冒烟测试使用临时数据库和工作区。普通 CI 使用模拟协议进程，无需供应商登录；真实供应商结果必须独立记录，并注明平台和供应商版本。Node 工具边界测试与浏览器验收见[开发指南](docs/development.md)。

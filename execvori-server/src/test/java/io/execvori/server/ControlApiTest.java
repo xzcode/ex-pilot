@@ -65,7 +65,7 @@ class ControlApiTest {
                 .expectBody().jsonPath("$.status").isEqualTo("UP");
         client.get().uri("/api/v1/system").exchange().expectStatus().isOk()
                 .expectBody().jsonPath("$.name").isEqualTo("Execvori EX")
-                .jsonPath("$.milestone").isEqualTo("M3 candidate")
+                .jsonPath("$.milestone").isEqualTo("M4 implementation candidate")
                 .jsonPath("$.storageMode").isEqualTo("SQLITE")
                 .jsonPath("$.externalRuntimesAvailable").isEqualTo(false);
         client.get().uri("/api/v1/runtimes").exchange().expectStatus().isOk()
@@ -74,7 +74,8 @@ class ControlApiTest {
         client.get().uri("/api/v1/runtimes/status").exchange().expectStatus().isOk()
                 .expectBody().jsonPath("$[?(@.id == 'codex')].available").isEqualTo(List.of(false))
                 .jsonPath("$[?(@.id == 'claude-code')].available").isEqualTo(List.of(false))
-                .jsonPath("$[?(@.id == 'opencode')].available").isEqualTo(List.of(false));
+                .jsonPath("$[?(@.id == 'opencode')].available").isEqualTo(List.of(false))
+                .jsonPath("$[?(@.id == 'native-api')].available").isEqualTo(List.of(false));
     }
 
     @Test
@@ -91,7 +92,7 @@ class ControlApiTest {
         client.get().uri(base + "/worktrees").exchange().expectStatus().isOk()
                 .expectBody().jsonPath("$.length()").isEqualTo(1)
                 .jsonPath("$[0].current").isEqualTo(true);
-        for (String runtime : List.of("claude-code", "opencode")) {
+        for (String runtime : List.of("claude-code", "opencode", "native-api")) {
             client.post().uri("/api/v1/sessions").contentType(MediaType.APPLICATION_JSON)
                     .bodyValue(Map.of("projectId", projectId, "runtimeId", runtime))
                     .exchange().expectStatus().isEqualTo(503).expectBody(Void.class);

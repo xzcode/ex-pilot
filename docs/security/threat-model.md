@@ -127,3 +127,25 @@ disabled and new-window/download requests are rejected. Closing the application 
 server shutdown through the parent pipe and waits for cleanup; uncertain shutdown is not
 reported as stopped. The separate WebView smoke path is trusted test code, not a production
 capability. Packages remain unsigned development candidates.
+
+## M4 native model and host-command boundary
+
+The native profile is disabled by default and has an operator-selected endpoint/model/key-variable
+name. Normal endpoints require HTTPS and cannot contain URI credentials, query strings or fragments;
+redirects and automatic retries/fallbacks are disabled. Numeric-loopback HTTP is an explicit local
+fixture setting, not a general TLS opt-out. Discovery makes no network request. Prompts and selected
+tool results are sent only as part of an explicitly enabled, workspace-authorized run.
+
+Native file tools require secure directory-relative operations, verifiable POSIX file identities,
+single links and reviewed snapshots. They refuse protected metadata, links and traversing paths.
+These filesystem checks do not isolate the program from hostile processes running as the same user.
+Named commands are fixed by the operator and each exact invocation requires its own approval. They
+run with host account permissions and may access the network or paths outside the workspace. Only
+trusted foreground commands fit this profile. Minimal child environment avoids forwarding server
+API keys but does not remove the host account's other filesystem authority.
+
+Direct command PIDs and observed descendants are tracked; unconfirmed cleanup retains the guard.
+Portable process tracking cannot guarantee capture of unobserved hostile detached daemons. Local
+HTTP cancellation does not acknowledge provider-side generation/billing termination. Per-response
+reported usage can exceed an allowance before it is known; token thresholds are not exact spending
+limits. All these limits are visible in the [native guide](../native-harness.md).

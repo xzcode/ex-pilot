@@ -38,6 +38,7 @@
     <module>execvori-runtime-stub</module>
     <module>execvori-runtime-codex</module>
     <module>execvori-runtime-external</module>
+    <module>execvori-runtime-native</module>
     <module>execvori-control</module>
     <module>execvori-storage</module>
     <module>execvori-server</module>
@@ -45,6 +46,11 @@
   </modules>
   <dependencyManagement>
     <dependencies>
+      <dependency>
+        <groupId>io.execvori</groupId>
+        <artifactId>execvori-runtime-native</artifactId>
+        <version>${project.version}</version>
+      </dependency>
       <dependency>
         <groupId>io.execvori</groupId>
         <artifactId>execvori-runtime-codex</artifactId>

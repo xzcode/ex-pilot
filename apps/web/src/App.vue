@@ -442,7 +442,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
           <template v-else>
             <section class="composer">
               <div class="section-title"><h2>{{t('input')}}</h2><span class="pill neutral">{{session.runtimeId}} · {{short(session.id)}}</span></div>
-              <p class="muted">{{session.runtimeId==='stub'?t('stubNote'):session.runtimeId==='codex'?t('codexNote'):t('externalNote')}}</p>
+              <p class="muted">{{session.runtimeId==='stub'?t('stubNote'):session.runtimeId==='codex'?t('codexNote'):session.runtimeId==='native-api'?t('nativeNote'):t('externalNote')}}</p>
               <div class="capabilities" :aria-label="t('capabilities')"><span v-for="c in capabilities(session.runtimeId)" :key="c" class="pill">{{capabilityLabel(c)}}</span></div>
               <form @submit.prevent="submitRun">
                 <textarea v-model="prompt" :placeholder="t('prompt')" rows="3" maxlength="16384" required :disabled="busy"></textarea>

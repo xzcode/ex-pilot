@@ -1,6 +1,6 @@
 # Development roadmap
 
-Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2 live acceptance pending; M3 implementation/native package gates passed, live-provider gates remain open**. See the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
+Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
 
 | Stage | Scope | Acceptance gate |
 | --- | --- | --- |
@@ -8,7 +8,7 @@ Milestones are acceptance gates, not delivery-date promises. Status: **M1 comple
 | M1 — complete | Domain, local persistence, control API, fake runtime, CLI | Create project/session/run; stream typed events; approve, cancel, restart and retain/replay committed history |
 | M2 — real gate pending | Optional Codex adapter, local execution, durable evidence and workspace ownership | Execute a real coding task in an authorized test repo, show diff and actual test output, handle cancellation and provider failure |
 | M3 — implementation candidate; acceptance gates open | Claude Code / OpenCode adapters, desktop/Web UI | Multiple projects and sessions, runtime capability discovery, Git worktree workflow, approvals, reconnect and consistent UI |
-| M4 | Native harness foundation | Direct model API, typed tool loop, scoped file and shell tools, streaming, budget and cancellation |
+| M4 — implementation/local gates passed; live gate deferred | Native harness foundation | Direct model API, typed tool loop, scoped file and named host-command tools, streaming, budget and cancellation |
 | M5 | Native context and durable recovery | Context compaction, interrupted-run recovery, idempotency policy and regression scenarios |
 | M6 | MCP, Skills and repository instructions | Explicit trust boundaries, dynamic tool discovery, versioned skills and instruction precedence |
 | M7 | Multi-agent scheduling | Dependency graph, bounded concurrency, separate workspaces, conflict handling and verification evidence |
@@ -88,3 +88,21 @@ model task. The current OpenCode live gate additionally requires the explicit ex
 authorization described in [its reviewable input scope](verification/m3-live-scope.md); an automatic
 approval rejection must not be bypassed through another execution route. Signed/notarized
 distribution, upgrades and broad platform productization remain M11.
+
+## M4 implementation and acceptance checklist
+
+- [x] Add an independent `native-api` runtime using direct streaming Chat Completions HTTP and typed model/tool messages.
+- [x] Require complete normal finish, valid usage and DONE before returning tools; reject malformed/ambiguous/truncated responses without retries or endpoint fallback.
+- [x] Add bounded directory/file tools and complete single-use write approvals with snapshot/identity checks and change artifacts.
+- [x] Add individually approved operator-configured named commands with exact fixed argv, bounded output/time and observed owned-process cleanup.
+- [x] Enforce model-turn/tool/request/response/output/time budgets and persist typed per-turn/cumulative provider usage.
+- [x] Integrate runtime discovery, destination disclosure, server configuration, CLI and English/Chinese Web views.
+- [x] Pass Java tests, actual loopback-model file/command/approval/cancel/restart checks and a real browser native workflow.
+- [ ] Pass a separately scoped real-model coding/verification/cancellation gate when accounts and destination authorization are available.
+
+The [native guide](native-harness.md) states the exact boundaries: POSIX scoped file profile,
+trusted foreground commands with host permissions, no OS sandbox, no exact pre-request spending
+guarantee and no remote billing-stop acknowledgment. Windows explicitly refuses the file profile.
+The existing desktop packaging goal remains separate. No previously blocked provider destination
+was contacted. Context compaction and native checkpoint/idempotency work remain M5; multi-agent
+scheduling remains M7.

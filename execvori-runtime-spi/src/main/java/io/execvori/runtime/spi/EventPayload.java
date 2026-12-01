@@ -7,6 +7,18 @@ import java.util.UUID;
 
 /** Version 1 payloads are typed and contain no provider credentials. */
 public sealed interface EventPayload {
+    /** Provider-reported accounting, not a price or a pre-request input-token estimate. */
+    record ModelUsage(int turn, long promptTokens, long completionTokens, long totalTokens,
+                      long cumulativeTokens) implements EventPayload {
+        public ModelUsage {
+            if (turn < 1 || promptTokens < 0 || completionTokens < 0 || totalTokens < 0
+                    || promptTokens > Long.MAX_VALUE - completionTokens
+                    || promptTokens + completionTokens != totalTokens || cumulativeTokens < totalTokens) {
+                throw new IllegalArgumentException("Invalid model usage accounting");
+            }
+        }
+    }
+
     record RuntimeStarted(String version, long processId, String threadId, String model) implements EventPayload {
         public RuntimeStarted {
             Objects.requireNonNull(version, "version");

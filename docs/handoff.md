@@ -1,6 +1,37 @@
-# M3 implementation and acceptance handoff
+# M4 native harness handoff
 
-Current version: `0.3.0-SNAPSHOT`. **M1 is complete; M2's real Codex gate remains pending.**
+Current development package version: `0.3.0-SNAPSHOT`; native runtime profile version: `0.4.0`.
+**M4 implementation and account-independent gates passed; live-model gates are deferred.**
+On 2026-12-01 the user could not provide provider accounts and authorized the next stage. Continue
+development without treating that deferral as destination consent or a completed real-provider gate.
+The M4 work is based on the unmerged M3 branch; keep its review and historical acceptance separate.
+
+## M4 delivered slice
+
+`execvori-runtime-native` provides the `native-api` runtime: direct streaming Chat Completions HTTP,
+strict typed function calls, complete response/usage validation before tools, scoped files,
+single-use before/after write approvals, fixed named host commands, budgets and cancellation.
+`MODEL_USAGE` is durable and replayable. CLI and Web use the same service and retain EX Brand V1.0.
+All models remain disabled by default; credentials are environment lookups, never stored settings.
+
+Read [native-harness.md](native-harness.md) for operator settings and exact authority. The current
+file profile needs POSIX identities/link-count checks and secure directory streams; Windows reports
+unavailable. Commands are trusted foreground host programs, individually reviewed, not an OS
+sandbox. Only observed descendants can be tracked. Cancellation confirms local cleanup, not remote
+generation/billing termination. Token usage thresholds are checked after responses and are not a
+precise pre-request cost cap. Context remains bounded in memory for each fresh attempt; no M5
+compaction/checkpoint resume or M7 multi-agent scheduling is implied.
+
+Local validation: **160 Java tests, zero failures/errors/skips; 8 new packaged M4 groups;
+18 prior packaged groups; 3 browser flows**. The M4 model is a loopback fixture, while file writes,
+command execution, independent verification, approvals, durable events, HTTP cancellation,
+owned-command cleanup and forced JVM restart are real. The [M4 evidence](verification/m4.md)
+records commands, corrections and platform coverage. Run `python3 scripts/m4-smoke.py` after
+packaging; CI runs the full file/command gate on supported POSIX hosts and explicit refusal on Windows.
+
+## Preserved M3 baseline and open real gates
+
+**M1 is complete; M2's real Codex gate remains pending.**
 The M3 implementation now includes executable Claude Code/OpenCode adapters, managed worktrees,
 Web views and native desktop packaging. The final Linux, Windows and macOS installed-package
 gates passed at `3944c7c`, including Linux's actual WebView workflow. M3 remains an acceptance
@@ -9,8 +40,8 @@ Do not turn a CLI handshake, simulated protocol or package build into a complete
 
 ## Implemented baseline
 
-Nine Java 21 modules cover domain, runtime SPI, offline stub, optional Codex adapter, external
-Claude Code/OpenCode adapters, control, SQLite storage, HTTP server and CLI. Vue 3 / TypeScript
+Ten Java 21 modules cover domain, runtime SPI, offline stub, optional Codex adapter, external
+Claude Code/OpenCode adapters, native harness, control, SQLite storage, HTTP server and CLI. Vue 3 / TypeScript
 views are embedded in the server JAR. Tauri 2 desktop packages include that server and a target
 platform Java 21 runtime. The Web and desktop views share the same local API and EX Brand V1.0
 asset, English/Chinese locale handling, themes, approval controls and durable SSE history.
@@ -80,6 +111,7 @@ cd ../..
 python3 scripts/smoke.py
 python3 scripts/m1-smoke.py
 python3 scripts/m2-smoke.py
+python3 scripts/m4-smoke.py
 cd apps/web
 npx playwright install chromium
 npm test
@@ -124,6 +156,7 @@ On a suitable supported host with its own authorized account, the separate gate 
 python3 scripts/m2-codex-smoke.py --codex /absolute/path/to/codex --run-real-provider
 ```
 
-Completing M3 implementation does not complete M2 retrospectively. After the remaining acceptance
-gates, the next planned foundation is **M4: native model API and typed tool loop**. Multi-agent
-scheduling remains M7, secure remote workers M8 and remote/mobile supervision M9.
+Completing M4 implementation does not complete earlier real-provider gates retrospectively.
+The next planned native work is **M5: context compaction, checkpoint recovery and idempotency**.
+The deferred provider gates can be performed independently when their original prerequisites are
+met. Multi-agent scheduling remains M7, secure remote workers M8 and remote/mobile supervision M9.

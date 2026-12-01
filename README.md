@@ -10,23 +10,29 @@
 
 Execvori EX is a local-first platform for running and coordinating AI agents across projects and execution environments. Its long-term direction combines adapters for existing agent runtimes with an independently developed harness.
 
-## Current scope: M3 desktop and local execution candidate
+## Current scope: M4 native harness candidate
 
 Execvori has SQLite-backed projects, sessions, runs, ordered events and approvals, with a local
 WebFlux API, CLI, Vue console and Tauri desktop shell. Optional Codex, Claude Code and OpenCode
-adapters share the same workspace grants, durable events, cancellation and recovery workflow.
-**External runtimes are disabled by default.** The deterministic stub works without a provider account.
+adapters and the new `native-api` harness share workspace grants, durable events, cancellation and
+recovery. The native harness adds direct streaming model HTTP, typed file tools, individually
+reviewed named host commands and bounded execution. **All model runtimes are disabled by default.**
+The deterministic stub and M4 loopback acceptance need no provider account.
 
 | Implemented | Later milestones |
 | --- | --- |
-| Durable projects, sessions, runs, approvals and artifacts | Native model API and tool-loop harness (M4) |
+| Durable projects, sessions, runs, approvals and artifacts | Context compaction and native checkpoint recovery (M5) |
+| Native model API, typed tool loop, reviewed file/command tools and budgets | MCP, Skills and repository instruction precedence (M6) |
 | Optional Codex app-server, Claude Code stdio and OpenCode ACP adapters | Context compaction and provider checkpoint resume |
 | Scoped file-change review, cancellation and linked retries | Broader tool execution and approval policies |
 | Managed Git worktree creation, session association, safe removal and recovery | Multi-agent scheduling and merge automation |
 | Local Web console and native desktop packages with bundled Java | Authenticated remote workers and mobile control |
 | English/Chinese, system locale and four themes | Signed releases, updates and wider localization |
 
-Implementation and live acceptance are tracked separately. The [M3 verification record](docs/verification/m3.md)
+The [M4 guide](docs/native-harness.md) covers operator configuration, tool scope and budget semantics;
+[M4 verification](docs/verification/m4.md) records account-independent results. Account-dependent
+gates were explicitly deferred while implementation proceeds. Implementation and live acceptance
+remain separate. The [M3 verification record](docs/verification/m3.md)
 records exact results and remaining provider-account/destination-authorization gates. Native
 installed-package checks have passed on Linux, Windows and macOS. A version probe, protocol fixture or
 CLI handshake alone does not prove a successful model task. The earlier
@@ -71,6 +77,25 @@ refuses changed, untracked, ignored or occupied checkouts, and retains the branc
 history. Interrupted operations require explicit stopped-process verification and reconciliation.
 See the [managed worktree guide](docs/managed-worktrees.md).
 
+## Native model API and tools
+
+Choose `native-api` for Execvori's own model/tool loop. The operator configures an HTTPS Chat
+Completions endpoint, a model and an API-key environment variable name. Discovery shows the
+destination; prompts and selected tool results are sent there only after explicitly enabling the
+runtime and authorizing a workspace. File writes show complete before/after content for review.
+Named commands use fixed operator-configured argv and require their own approval; they run with
+host permissions and do not have an OS sandbox. No commands are configured by default.
+
+The M4 file profile requires POSIX identities and secure relative directory access; Windows
+explicitly reports it unavailable. Complete streams and reported usage are required before tool
+execution. Turn/tool/byte/time budgets are enforced, and usage survives replay/restart. The
+reported-token threshold is checked after responses, so it is not an exact pre-request spending
+cap. See the [native harness guide](docs/native-harness.md) for configuration and supported scope.
+
+Run `python3 scripts/m4-smoke.py` against a packaged build to exercise actual file changes,
+command verification, approvals, cancellation and restart with a local model simulator. This
+requires no provider credentials and is recorded separately from real-model acceptance.
+
 ## Enable Claude Code or OpenCode
 
 For Claude Code, install and authenticate with its supported CLI, then explicitly enable the adapter:
@@ -108,6 +133,7 @@ Requirements: **JDK 21** and network access for the first dependency download. T
 python3 scripts/smoke.py
 python3 scripts/m1-smoke.py
 python3 scripts/m2-smoke.py
+python3 scripts/m4-smoke.py
 ```
 
 On Windows, use `mvnw.cmd` instead of `./mvnw`, and `python` or `py -3` for Python scripts. Packaged smoke scripts use temporary databases and workspaces. Ordinary CI uses simulated peers and needs no provider login. Real-provider results must be recorded separately, including their platform and provider version. The Node guard and browser gates are documented in [development.md](docs/development.md).

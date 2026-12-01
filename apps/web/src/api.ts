@@ -18,7 +18,7 @@ export interface ManagedWorktree {
 export interface Grant { authorized: boolean; workspace: string }
 export interface Guard { runId: string; workspace: string; acquiredAt: string }
 export interface SystemInfo { name: string; version: string; milestone: string; storageMode: string; externalRuntimesAvailable: boolean }
-export const EVENT_TYPES = ['STATE_CHANGED','TEXT_DELTA','RUN_FINISHED','APPROVAL_REQUESTED','APPROVAL_RESOLVED','RUNTIME_STARTED','TOOL_UPDATED','ARTIFACT','CANCELLATION_REQUESTED'] as const
+export const EVENT_TYPES = ['STATE_CHANGED','TEXT_DELTA','RUN_FINISHED','APPROVAL_REQUESTED','APPROVAL_RESOLVED','RUNTIME_STARTED','TOOL_UPDATED','ARTIFACT','CANCELLATION_REQUESTED','MODEL_USAGE'] as const
 export const terminal = (state: string) => ['SUCCEEDED','FAILED','CANCELED'].includes(state)
 const BASE = '/api/v1'
 const BROWSER = 'X-Execvori-Browser'

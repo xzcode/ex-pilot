@@ -1,4 +1,4 @@
-# Runtime and durable control contracts, M3 candidate
+# Runtime and durable control contracts, M4 candidate
 
 Status: Java runtime SPI, deterministic stub, durable local control and optional Codex, Claude Code and OpenCode adapters. This remains an early interface version. Protocol fixtures and real-provider gates have separate evidence; see [M2 verification](verification/m2.md) and [M3 verification](verification/m3.md) for what has actually run.
 
@@ -138,6 +138,7 @@ The enum permits more transitions than the current HTTP service exposes. There i
 | `APPROVAL_RESOLVED` | `ApprovalResolved(approvalId, status)` with a resolved status |
 | `CANCELLATION_REQUESTED` | `CancellationRequested(reason)` |
 | `RUNTIME_STARTED` | `RuntimeStarted(version, processId, threadId, model)` |
+| `MODEL_USAGE` | `ModelUsage(turn, promptTokens, completionTokens, totalTokens, cumulativeTokens)` |
 | `TOOL_UPDATED` | `ToolUpdated(itemId, tool, status, detail, output, exitCode, truncated)` |
 | `ARTIFACT` | `Artifact(name, mediaType, content, truncated, provenance)` |
 
@@ -180,3 +181,23 @@ On startup, `RUNNING`, `WAITING_APPROVAL` and `RECOVERING` attempts become `PAUS
 During orderly shutdown the closing controller stops accepting provider events, then stops owned execution resources before closing the store. Any active external attempt is conservatively paused with its workspace guard retained, even if child-process cleanup finishes. This retains the existing durable shutdown semantics and requires explicit reconciliation after every interrupted external attempt. External hard-kill recovery does not discover/adopt orphaned processes or roll back workspace effects. Reconciliation releases stored uncertainty after operator confirmation, not after proving every host process and side effect safe.
 
 A stub `SUCCEEDED` proves only its fixture contract. A simulated protocol success proves its tested control path. A real provider `SUCCEEDED` means the matched provider turn completed and owned-process cleanup succeeded; correctness still needs independent checks. The real M2 and M3 provider gates require a disposable actual code diff, a failing baseline followed by an unchanged passing verifier, and actual cancellation/failure evidence. Record observed results or blockers in [verification/m2.md](verification/m2.md) and [verification/m3.md](verification/m3.md). Historical [M1](verification/m1.md) and [M0](verification/m0.md) evidence remains available.
+
+## M4 native execution additions
+
+`native-api` advertises streaming, cancellation, approval, tool-event and workspace-execution
+capabilities; it does not advertise resume. It uses the same canonical grant, exclusive guard,
+durable cancellation and approval handler. Its direct model boundary has typed messages, tool
+definitions/calls, turn results and validated usage. Tool results retain content, error status,
+exit code and truncation in model history. Full response validation and whole-batch admission
+precede any tool action.
+
+`MODEL_USAGE` carries `turn`, `promptTokens`, `completionTokens`, `totalTokens` and
+`cumulativeTokens`. Counts are nonnegative, input plus completion equals total, and cumulative
+usage is at least that turn total. Storage allows it only while RUNNING and commits it through
+the same ordered event path; replay/restart preserves identity and values. This is additive
+version-1 event vocabulary, so readers must support it before consuming native run history.
+
+A native `SUCCEEDED` means a complete accounted final model response followed observed local
+cleanup; it does not independently establish coding correctness. The loopback fixture gates
+exercise the actual harness/file/command/control path, not provider quality or account access.
+See [native-harness.md](native-harness.md) and [M4 verification](verification/m4.md).

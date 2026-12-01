@@ -11,7 +11,7 @@ javac -version
 ./mvnw -B -ntp clean verify
 ```
 
-On Windows use `mvnw.cmd`. First use downloads Maven, plugins and dependencies. Import the root `pom.xml` in an IDE and select JDK 21. The nine-module reactor produces these entry points (the optional Web console is built separately before Maven packaging; see [web-console.md](web-console.md)):
+On Windows use `mvnw.cmd`. First use downloads Maven, plugins and dependencies. Import the root `pom.xml` in an IDE and select JDK 21. The ten-module reactor produces these entry points (the optional Web console is built separately before Maven packaging; see [web-console.md](web-console.md)):
 
 | Artifact | Use |
 | --- | --- |
@@ -141,7 +141,7 @@ The base URL is `http://127.0.0.1:7820`. Identifiers are UUID strings. Creation 
 | Method and path | Body/query and result |
 | --- | --- |
 | `GET /actuator/health` | Basic application health |
-| `GET /api/v1/system` | M3 candidate / SQLITE / external-runtime preflight availability report |
+| `GET /api/v1/system` | M4 implementation candidate / SQLITE / external-runtime preflight availability report |
 | `GET /api/v1/runtimes` | Available runtime descriptors and implemented capabilities |
 | `GET /api/v1/runtimes/status` | `{id, available, version, message}` entries, including unavailable runtimes |
 | `GET /api/v1/projects` | Optional `limit`, `offset`; project array |
@@ -256,6 +256,7 @@ After building, run:
 python3 scripts/smoke.py
 python3 scripts/m1-smoke.py
 python3 scripts/m2-smoke.py
+python3 scripts/m4-smoke.py
 ```
 
 Python 3 is required; the M2 script also requires Git. These use temporary workspace/database directories, ephemeral loopback ports and packaged JARs. M1 covers persistent CLI reads, SSE reconnect, approval, cancellation and true kill/restart recovery. M2 launches a deterministic Python protocol peer and covers runtime availability, authorization refusal/grant/revocation, correlated file approval, command denial, API/CLI artifact retention, process cancellation, unexpected exit and hard-kill/restart with an unreleased guard. It confirms its controlled peer stopped before explicitly reconciling that guard and permitting a new attempt. The peer's file change is simulated. Evidence goes under ignored `target/m1-smoke/` and `target/m2-smoke/`.
@@ -291,3 +292,10 @@ A real startup/authentication/policy blocker must be reported separately from fi
 | Cancel request still says `RUNNING` | Observe `cancellationRequestedAt` and wait for process cleanup/terminal events |
 | Managed Codex home cannot initialize | Record the real gate as blocked and use a supported writable environment without changing managed restrictions |
 | Local `demo` missing from run history | Expected: it remains an ephemeral contract demonstration |
+
+## Native harness development
+
+The `execvori-runtime-native` module owns direct model HTTP, typed tool messages and the sequential
+execution loop. Domain/SPI/control remain JDK-only. [Native configuration and boundaries](native-harness.md)
+and [M4 evidence](verification/m4.md) distinguish local model fixtures from real-model acceptance.
+The fixture script performs real file/command work using synthetic inputs and never needs an account.

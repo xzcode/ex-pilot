@@ -16,6 +16,24 @@ execvori:
     startup-timeout-seconds: 20
     run-timeout-seconds: 300
     max-output-chars: 65536
+  native-api:
+    enabled: false
+    endpoint: https://api.openai.com/v1/chat/completions
+    model: ""
+    api-key-environment: EX_NATIVE_API_KEY
+    allow-loopback-http: false
+    request-timeout-seconds: 30
+    run-timeout-seconds: 300
+    max-turns: 8
+    max-tool-calls: 24
+    max-reported-tokens: 100000
+    max-completion-tokens: 4096
+    max-request-bytes: 1048576
+    max-response-bytes: 2097152
+    max-output-chars: 65536
+    max-file-bytes: 16384
+    command-timeout-seconds: 60
+    commands: {}
 server:
   address: 127.0.0.1
   port: 7820

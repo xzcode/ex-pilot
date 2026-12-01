@@ -1,6 +1,6 @@
 # Execvori EX architecture
 
-This document describes the local execution implementation through the M3 candidate and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) defines the adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records durable control and [ADR 0006](adr/0006-optional-codex-app-server.md) records the optional Codex process boundary. Implementation status and observed real-provider acceptance are tracked separately in [M2 verification](verification/m2.md) and [M3 verification](verification/m3.md).
+This document describes the local execution implementation through the M4 candidate and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) defines the adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records durable control and [ADR 0006](adr/0006-optional-codex-app-server.md) records the optional Codex process boundary. Implementation status and observed real-provider acceptance are tracked separately in [M2 verification](verification/m2.md) and [M3 verification](verification/m3.md).
 
 ## Module boundaries
 
@@ -144,3 +144,18 @@ The M2 fixture gate validates packaged protocol/control behavior without a provi
 - [ADR 0004: Local server boundary](adr/0004-local-server-boundary.md)
 - [ADR 0005: Durable local runs](adr/0005-durable-local-runs.md)
 - [ADR 0006: Optional Codex app-server](adr/0006-optional-codex-app-server.md)
+
+## Native harness foundation
+
+`execvori-runtime-native` implements the direct HTTP model boundary and sequential typed tool loop.
+It depends on runtime SPI and Jackson; domain/SPI/control remain JDK-only. The server composes it
+with the existing adapters, and the CLI remains an HTTP client. The loop validates complete model
+responses and accounts usage before dispatching scoped file or approved fixed-argv command tools.
+Every tool result preserves failure/exit metadata into the next model request. Provider-specific
+SSE/JSON fields remain inside the module. There is no implicit model retry or tool replay.
+
+`MODEL_USAGE` extends the version-1 event vocabulary without a database schema migration. Updated
+server readers recognize it; older server binaries are not a supported downgrade path for stores
+containing the new event. HTTP-only work has no invented provider PID; actual named commands
+record their own PID for the existing workspace-guard reconciliation. Detailed limits and authority
+are documented in [native-harness.md](native-harness.md); actual gates are in [M4 verification](verification/m4.md).

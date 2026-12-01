@@ -13,6 +13,10 @@
   <dependencies>
     <dependency>
       <groupId>io.execvori</groupId>
+      <artifactId>execvori-runtime-native</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.execvori</groupId>
       <artifactId>execvori-control</artifactId>
       <version>${project.version}</version>
     </dependency>

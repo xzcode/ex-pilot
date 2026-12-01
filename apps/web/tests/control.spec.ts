@@ -75,6 +75,7 @@ test('local browser creates project and session, approves, cancels and replays p
   await expect(page.locator('.project-head h2')).toHaveText('Browser acceptance')
   await expect(page.locator('.runtimes')).toContainText('claude-code')
   await expect(page.locator('.runtimes')).toContainText('opencode')
+  await expect(page.locator('.runtimes')).toContainText('native-api')
   await expect(page.getByRole('heading',{name:'Git worktrees'})).toHaveCount(0)
   await page.getByRole('button',{name:'Authorize workspace',exact:true}).click()
   await page.locator('form.notice input').fill(workspace)

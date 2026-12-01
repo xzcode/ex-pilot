@@ -643,6 +643,7 @@ public final class SqliteExecutionStore implements ExecutionStore {
             case EventPayload.ToolUpdated ignored -> expected == next && !expected.isTerminal();
             case EventPayload.Artifact ignored -> expected == next && !expected.isTerminal();
             case EventPayload.CancellationRequested ignored -> expected == next && !expected.isTerminal();
+            case EventPayload.ModelUsage ignored -> expected == RunState.RUNNING && next == expected;
         };
         if (!valid) throw new StoreConflictException("Event payload does not describe the requested state transition");
     }
