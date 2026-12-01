@@ -1,8 +1,9 @@
 # M5 context and recovery handoff
 
 Development application/package version: `0.3.0-SNAPSHOT` / `0.3.0`; native runtime profile: `0.5.0`.
-**M5 implementation and local Java, packaged and browser gates passed. New-source platform/native
-package runs are pending publication/completion.** This work is on `milestone/m5-context-recovery`,
+**M5 implementation and all account-independent gates passed, including three-platform core CI
+and native packages.** This work is in draft [PR #4](https://github.com/xzcode/execvori-ex/pull/4)
+on `milestone/m5-context-recovery`,
 based on M4 source `08004dc7cd4fcfdc5d7368b05914391d2085c0b7` and unmerged M4
 [PR #3](https://github.com/xzcode/execvori-ex/pull/3). M4 is stacked on M3 PR #2.
 
@@ -49,6 +50,30 @@ owns/reaps its controlled orphaned command; production process policies are unch
 verification was repeated after strict Unicode idempotency correction; only the corrected native
 browser test was repeated after its failure-injection plumbing changed. Other passing browser and
 packaged flows were not redundantly rerun.
+
+## Accepted CI and packages
+
+Implementation `f0052c4941e8d8e1777e3a96cc8159f06e0ae5f8` passed
+[Build and smoke 46588819295](https://github.com/xzcode/execvori-ex/actions/runs/46588819295):
+Linux 184 Java tests, 5 Node checks, 34 packaged groups and 3 browser flows; Windows/macOS each
+157 applicable Java tests plus 27 explicit native-profile skips, 5 Node checks and 21 packaged
+idempotency/refusal groups. All failures/errors were zero. Skipped execution is not a passed gate.
+
+The [native package regression 46588819315](https://github.com/xzcode/execvori-ex/actions/runs/46588819315)
+also passed at that same implementation source. Windows and macOS passed their original actual
+installer/application lifetime checks. Linux release compilation succeeded but its first Tauri
+GStreamer dependency download failed the pinned hash gate. Official metadata/source and directly
+downloaded bytes agreed; one Linux-only retry with unchanged source and verification passed Debian
+packaging, installed lifetime checks and the actual native WebView workflow. Full jobs, artifacts,
+hashes and coverage limits are in [M5 evidence](verification/m5.md).
+
+Final candidates: [Linux Debian](https://github.com/xzcode/execvori-ex/actions/runs/46588819315/artifacts/15458584146),
+[Windows NSIS](https://github.com/xzcode/execvori-ex/actions/runs/46588819315/artifacts/15459510170),
+[macOS ARM64](https://github.com/xzcode/execvori-ex/actions/runs/46588819315/artifacts/15458987062),
+and [executable JARs](https://github.com/xzcode/execvori-ex/actions/runs/46588819295/artifacts/15458223662).
+They are unsigned development packages, with actual artifact provenance tied to the accepted source.
+The final documentation-only follow-up updates this handoff, the roadmap and the M5 evidence;
+executable and workflow inputs remain byte-for-byte unchanged.
 
 ## Important recovery boundaries
 
