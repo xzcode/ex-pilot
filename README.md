@@ -10,27 +10,31 @@
 
 Execvori EX is a local-first platform for running and coordinating AI agents across projects and execution environments. Its long-term direction combines adapters for existing agent runtimes with an independently developed harness.
 
-## Current scope: M4 native harness candidate
+## Current scope: M5 context and recovery candidate
 
 Execvori has SQLite-backed projects, sessions, runs, ordered events and approvals, with a local
 WebFlux API, CLI, Vue console and Tauri desktop shell. Optional Codex, Claude Code and OpenCode
 adapters and the new `native-api` harness share workspace grants, durable events, cancellation and
 recovery. The native harness adds direct streaming model HTTP, typed file tools, individually
-reviewed named host commands and bounded execution. **All model runtimes are disabled by default.**
-The deterministic stub and M4 loopback acceptance need no provider account.
+reviewed named host commands, bounded context compaction and explicit checkpoint continuation.
+M5 adds a durable operation journal and idempotent HTTP/CLI submissions. **All model runtimes are
+disabled by default.** The deterministic stub and local M4/M5 acceptance need no provider account.
 
 | Implemented | Later milestones |
 | --- | --- |
-| Durable projects, sessions, runs, approvals and artifacts | Context compaction and native checkpoint recovery (M5) |
+| Durable projects, sessions, runs, approvals, artifacts and idempotent submissions | Broader verification and engineering automation |
 | Native model API, typed tool loop, reviewed file/command tools and budgets | MCP, Skills and repository instruction precedence (M6) |
-| Optional Codex app-server, Claude Code stdio and OpenCode ACP adapters | Context compaction and provider checkpoint resume |
+| Local context compaction, checkpoint pause and explicit native continuation | Provider-native session/checkpoint resume |
+| Optional Codex app-server, Claude Code stdio and OpenCode ACP adapters | Additional provider profiles |
 | Scoped file-change review, cancellation and linked retries | Broader tool execution and approval policies |
 | Managed Git worktree creation, session association, safe removal and recovery | Multi-agent scheduling and merge automation |
 | Local Web console and native desktop packages with bundled Java | Authenticated remote workers and mobile control |
 | English/Chinese, system locale and four themes | Signed releases, updates and wider localization |
 
-The [M4 guide](docs/native-harness.md) covers operator configuration, tool scope and budget semantics;
-[M4 verification](docs/verification/m4.md) records account-independent results. Account-dependent
+The [native guide](docs/native-harness.md) covers operator configuration, tool scope and budgets.
+[M5 context and recovery](docs/context-recovery.md) explains safe continuation, compaction and request
+deduplication; [M5 verification](docs/verification/m5.md) records the current acceptance results.
+The [M4 record](docs/verification/m4.md) retains the earlier account-independent baseline. Account-dependent
 gates were explicitly deferred while implementation proceeds. Implementation and live acceptance
 remain separate. The [M3 verification record](docs/verification/m3.md)
 records exact results and remaining provider-account/destination-authorization gates. Native
@@ -47,7 +51,7 @@ provider authentication files, provide subscriptions or store provider credentia
 
 The Vue 3 / TypeScript console manages projects, sessions and runs, shows actual runtime
 availability and capabilities, follows durable SSE events, reviews approvals and artifacts, and
-requests cancellation or linked retries. English and Simplified Chinese follow the system locale
+requests cancellation, checkpoint pause/continuation or linked fresh retries. English and Simplified Chinese follow the system locale
 by default. Black, gray, soft white, white and system themes are retained locally. The console uses
 the pinned EX Brand V1.0 icon.
 
@@ -134,6 +138,7 @@ python3 scripts/smoke.py
 python3 scripts/m1-smoke.py
 python3 scripts/m2-smoke.py
 python3 scripts/m4-smoke.py
+python3 scripts/m5-smoke.py
 ```
 
 On Windows, use `mvnw.cmd` instead of `./mvnw`, and `python` or `py -3` for Python scripts. Packaged smoke scripts use temporary databases and workspaces. Ordinary CI uses simulated peers and needs no provider login. Real-provider results must be recorded separately, including their platform and provider version. The Node guard and browser gates are documented in [development.md](docs/development.md).
@@ -207,6 +212,8 @@ Routine operations already allowed by the sandbox may execute without an approva
 - SSE reconnect uses the last received sequence. Events remain queryable after the server restarts.
 - Interrupted running or approval-waiting work is paused, and stale pending approvals expire. Already queued work can start after restart when no retained workspace guard blocks its project.
 - Completed runs retain their terminal state. Explicit retries create linked new attempts instead of rewriting previous results.
+- Native continuation restores only a committed checkpoint with no uncertain in-flight operation. Completed tool results and cumulative budgets are retained; the source can have only one continuation.
+- Submission/retry/resume keys deduplicate concurrent and repeated HTTP/CLI requests across server restarts.
 
 Recovered in-flight runs remain `PAUSED`; there is no automatic provider resume or replay of a previously started attempt. **An orderly server shutdown, including Ctrl+C, also pauses active external attempts and retains their workspace guards**, even when child-process cleanup finishes. Crash recovery and unconfirmed cleanup retain the same guard. After any such interrupted external attempt, inspect `projects guard PROJECT_ID`, confirm the previous provider **and child tools** have stopped, then use `projects reconcile PROJECT_ID --run RUN_ID --confirm-stopped` before further workspace execution or retrying/canceling that paused attempt. Reconciliation refuses a known live original provider process and performs no automatic kill.
 
@@ -221,13 +228,13 @@ Use a local filesystem for the database. The service enforces loopback binding, 
 | `execvori-runtime-stub` | Deterministic runtime without model or workspace tools |
 | `execvori-runtime-codex` | Optional app-server protocol, scoped approvals and owned process lifecycle |
 | `execvori-runtime-external` | Claude Code stdio and OpenCode ACP, scoped file tools and process ownership |
-| `execvori-runtime-native` | Direct model API, typed tool loop, reviewed files/named commands, budgets and usage |
+| `execvori-runtime-native` | Direct model API, reviewed tools, context compaction, checkpoints and cumulative budgets |
 | `execvori-control` | Execution orchestration and storage contracts |
 | `execvori-storage` | SQLite migrations, durable records/events and ownership |
 | `execvori-server` | Spring Boot 3.5.16 / WebFlux API and SSE |
 | `execvori-cli` | Local diagnostics plus HTTP control commands |
 
-The Web console and Tauri desktop share Vue 3 / TypeScript views, locales and themes. Native context/recovery, remote workers, mobile controls, additional providers and a general verification service remain later work.
+The Web console and Tauri desktop share Vue 3 / TypeScript views, locales and themes. MCP/Skills/repository instructions (M6), multi-agent scheduling (M7), remote workers, mobile controls, additional providers and a general verification service remain later work.
 
 There is no arbitrary product-level project, session or task-count cap. Active execution has a configurable concurrency bound (default `4`), and request, event-page and provider-output sizes are bounded. One attempt owns a session at a time; workspace execution is also serialized to avoid overlapping writes.
 

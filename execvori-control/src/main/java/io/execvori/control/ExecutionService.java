@@ -2,6 +2,9 @@ package io.execvori.control;
 
 import io.execvori.control.store.EventPage;
 import io.execvori.control.store.ExecutionStore;
+import io.execvori.control.store.IdempotencyRequest;
+import io.execvori.control.store.RunCheckpoint;
+import io.execvori.control.store.RunOperation;
 import io.execvori.control.store.StoreConflictException;
 import io.execvori.control.store.StoreNotFoundException;
 import io.execvori.domain.Approval;
@@ -20,6 +23,9 @@ import io.execvori.runtime.spi.RuntimeAvailability;
 import io.execvori.runtime.spi.RuntimeApproval;
 import io.execvori.runtime.spi.RuntimeCapability;
 import io.execvori.runtime.spi.RuntimeCleanupException;
+import io.execvori.runtime.spi.RuntimeCheckpoint;
+import io.execvori.runtime.spi.RuntimeJournal;
+import io.execvori.runtime.spi.RuntimePauseException;
 import io.execvori.runtime.spi.CancellationToken;
 import io.execvori.runtime.spi.CancellationSource;
 import io.execvori.runtime.spi.EventPayload;
@@ -395,11 +401,19 @@ public final class ExecutionService implements AutoCloseable {
     }
 
     public ManagedRun startRun(UUID sessionId, String prompt, String scenario) {
+        return startRun(sessionId, prompt, scenario, null);
+    }
+
+    public ManagedRun startRun(UUID sessionId, String prompt, String scenario, String idempotencyKey) {
         ensureOpen();
-        Session session = session(sessionId);
         String selected = scenario == null ? "normal" : scenario;
+        validateInput(prompt, selected);
+        IdempotencyRequest request = IdempotencyRequest.of("start", sessionId, idempotencyKey, prompt, selected);
+        var existing = store.findIdempotentRun(request);
+        if (existing.isPresent()) return existing.get();
+        Session session = session(sessionId);
         validateExecution(session, selected);
-        return newAttempt(sessionId, prompt, selected, null);
+        return newAttempt(sessionId, prompt, selected, null, request);
     }
 
     public ManagedRun run(UUID id) {
@@ -439,13 +453,112 @@ public final class ExecutionService implements AutoCloseable {
     }
 
     public ManagedRun retry(UUID id) {
+        return retry(id, null);
+    }
+
+    public ManagedRun retry(UUID id, String idempotencyKey) {
+        ensureOpen();
+        IdempotencyRequest request = IdempotencyRequest.of("retry", id, idempotencyKey);
+        var existing = store.findIdempotentRun(request);
+        if (existing.isPresent()) return existing.get();
         ManagedRun previous = run(id);
         if (!previous.run().state().isTerminal() && previous.run().state() != RunState.PAUSED) {
             throw new StoreConflictException("Only a terminal or paused attempt can be retried");
         }
         validateExecution(session(previous.run().sessionId()), previous.scenario());
-        return newAttempt(previous.run().sessionId(), previous.prompt(), previous.scenario(), id);
+        return newAttempt(previous.run().sessionId(), previous.prompt(), previous.scenario(), id, request);
     }
+
+    /** Requests a cooperative stop only after the runtime has committed its next safe checkpoint. */
+    public ManagedRun pause(UUID id) {
+        ensureOpen();
+        synchronized (dispatchGate) {
+            ManagedRun current = requiredRun(id);
+            AgentRuntime runtime = requiredRuntime(session(current.run().sessionId()).runtimeId());
+            if (!runtime.descriptor().capabilities().contains(RuntimeCapability.RESUME)) {
+                throw new RecoveryConflictException("This runtime does not support checkpoint pause or recovery.");
+            }
+            return store.requestCheckpointPause(id, eventTime(current, Instant.now()));
+        }
+    }
+
+    /** Returns recovery metadata only; stored prompts, tool results and checkpoint bodies stay private. */
+    public CheckpointStatus checkpoint(UUID id) {
+        ensureOpen();
+        synchronized (dispatchGate) {
+            ManagedRun current = requiredRun(id);
+            Session session = session(current.run().sessionId());
+            AgentRuntime runtime = requiredRuntime(session.runtimeId());
+            RunCheckpoint saved = store.findCheckpoint(id).orElse(null);
+            RunOperation pending = store.pendingOperation(id).orElse(null);
+            UUID continuation = store.resumedRunId(id).orElse(null);
+            String reason = null;
+            if (!runtime.descriptor().capabilities().contains(RuntimeCapability.RESUME)) {
+                reason = "This runtime does not support checkpoint recovery.";
+            } else if (continuation != null) {
+                reason = "This checkpoint already has a continuation; open that attempt.";
+            } else if (current.run().state() != RunState.PAUSED) {
+                reason = "Checkpoint recovery requires a paused attempt.";
+            } else if (active.containsKey(id)) {
+                reason = "The original worker is still stopping; wait for cleanup.";
+            } else if (current.cancellationRequestedAt() != null) {
+                reason = "A cancellation was requested; this attempt cannot be resumed.";
+            } else if (pending != null) {
+                reason = "An interrupted operation has an unconfirmed outcome. Inspect its effects; it cannot be replayed from this checkpoint.";
+            } else if (saved == null) {
+                reason = "No committed checkpoint is available for this attempt.";
+            } else if (!saved.runtimeId().equals(session.runtimeId())) {
+                reason = "The checkpoint runtime does not match this session.";
+            } else if (store.findWorkspaceGuard(session.projectId()).isPresent()) {
+                reason = "Reconcile the interrupted workspace after confirming that its owned processes have stopped.";
+            } else {
+                try { validateExecution(session, current.scenario()); }
+                catch (RuntimeUnavailableException unavailable) {
+                    reason = "The runtime is unavailable; inspect runtime status before recovery.";
+                } catch (WorkspaceAuthorizationException | WorktreeConflictException refused) {
+                    reason = "The workspace must have a matching active authorization and be ready for execution.";
+                }
+            }
+            CheckpointInfo info = saved == null ? null : new CheckpointInfo(saved.revision(), saved.checkpoint().format(),
+                    saved.sha256(), saved.checkpoint().summary(), saved.createdAt());
+            return new CheckpointStatus(id, info, pending, continuation, reason == null,
+                    reason == null ? "The committed checkpoint can continue after you review the current workspace. Runtime configuration is checked again before submission." : reason,
+                    store.isCheckpointPauseRequested(id));
+        }
+    }
+
+    /** Explicit continuation creates a new linked attempt and atomically consumes the source checkpoint. */
+    public ManagedRun resume(UUID id, boolean confirmWorkspaceReviewed, String idempotencyKey) {
+        ensureOpen();
+        if (!confirmWorkspaceReviewed) {
+            throw new IllegalArgumentException("confirmWorkspaceReviewed must be true after reviewing the current workspace and interrupted work");
+        }
+        IdempotencyRequest request = IdempotencyRequest.of("resume", id, idempotencyKey, "true");
+        synchronized (dispatchGate) {
+            var existing = store.findIdempotentRun(request);
+            if (existing.isPresent()) return existing.get();
+            CheckpointStatus status = checkpoint(id);
+            if (!status.recoverable()) throw new RecoveryConflictException(status.reason());
+            ManagedRun previous = requiredRun(id);
+            Session session = session(previous.run().sessionId());
+            AgentRuntime runtime = requiredRuntime(session.runtimeId());
+            RunCheckpoint saved = store.findCheckpoint(id).orElseThrow();
+            Project project = project(session.projectId());
+            // Native preflight validates version, policy, workspace identity and budget state without a model request.
+            try (RuntimeSession ignored = runtime.resumeSession(new SessionRequest(project), saved.checkpoint().content())) {
+                // The executing worker revalidates the immutable seed again at dispatch.
+            } catch (RuntimeException rejected) {
+                throw new RecoveryConflictException("The saved checkpoint is invalid or no longer matches this workspace and runtime configuration. No continuation was created.");
+            }
+            Run child = Run.queued(UUID.randomUUID(), session.id(), Instant.now());
+            return store.createResumedRun(new ManagedRun(child, previous.prompt(), previous.scenario(), id),
+                    id, saved.revision(), saved.sha256(), request);
+        }
+    }
+
+    public record CheckpointInfo(long revision, String format, String sha256, String summary, Instant createdAt) {}
+    public record CheckpointStatus(UUID runId, CheckpointInfo checkpoint, RunOperation pendingOperation,
+                                   UUID resumedRunId, boolean recoverable, String reason, boolean pauseRequested) {}
 
     public List<Approval> approvals(UUID runId) {
         run(runId);
@@ -462,15 +575,20 @@ public final class ExecutionService implements AutoCloseable {
         return store.readEvents(runId, after, limit);
     }
 
-    private ManagedRun newAttempt(UUID sessionId, String prompt, String scenario, UUID previousRunId) {
+    private ManagedRun newAttempt(UUID sessionId, String prompt, String scenario, UUID previousRunId,
+                                  IdempotencyRequest request) {
+        validateInput(prompt, scenario);
+        Run run = Run.queued(UUID.randomUUID(), sessionId, Instant.now());
+        return store.createRun(new ManagedRun(run, prompt, scenario, previousRunId), request);
+    }
+
+    private static void validateInput(String prompt, String scenario) {
         if (prompt == null || prompt.isBlank() || prompt.length() > MAX_PROMPT_CHARS) {
             throw new IllegalArgumentException("prompt must contain 1 to 16384 UTF-16 code units and not be blank");
         }
         if (!SCENARIOS.contains(scenario)) {
             throw new IllegalArgumentException("scenario must be normal, approval or wait");
         }
-        Run run = Run.queued(UUID.randomUUID(), sessionId, Instant.now());
-        return store.createRun(new ManagedRun(run, prompt, scenario, previousRunId));
     }
 
     private void dispatchSafely() {
@@ -571,11 +689,18 @@ public final class ExecutionService implements AutoCloseable {
             }
             Project project = store.findProject(metadata.projectId()).orElseThrow();
             validateExecution(metadata, attempt.scenario());
-            try (RuntimeSession runtimeSession = runtime.openSession(new SessionRequest(project))) {
-                Run result = runtimeSession.execute(new RunRequest(id, attempt.prompt()),
-                        event -> acceptRuntimeEvent(id, runtime.descriptor().id(), event), cancellation,
-                        (request, token) -> providerApproval(id, request,
-                                () -> cancellation.isCancellationRequested() || token.isCancellationRequested()));
+            var seed = store.findResumeCheckpoint(id);
+            try (RuntimeSession runtimeSession = seed.isPresent()
+                    ? runtime.resumeSession(new SessionRequest(project), seed.get().checkpoint().content())
+                    : runtime.openSession(new SessionRequest(project))) {
+                java.util.function.Consumer<RuntimeEvent> observer =
+                        event -> acceptRuntimeEvent(id, runtime.descriptor().id(), event);
+                io.execvori.runtime.spi.ApprovalHandler approvals = (request, token) -> providerApproval(id, request,
+                        () -> cancellation.isCancellationRequested() || token.isCancellationRequested());
+                Run result = runtime.descriptor().capabilities().contains(RuntimeCapability.RESUME)
+                        ? runtimeSession.execute(new RunRequest(id, attempt.prompt()), observer, cancellation,
+                                approvals, journal(id))
+                        : runtimeSession.execute(new RunRequest(id, attempt.prompt()), observer, cancellation, approvals);
                 if (!closing.get() && !requiredRun(id).run().state().isTerminal()) {
                     throw new IllegalStateException("Runtime returned without a committed terminal event: " + result.state());
                 }
@@ -585,10 +710,15 @@ public final class ExecutionService implements AutoCloseable {
             if (!closing.get()) {
                 cancelAfterInterruption(id);
             }
+        } catch (RuntimePauseException paused) {
+            if (!closing.get()) {
+                store.pauseRun(id, "Paused after committing a checkpoint and stopping local runtime resources. Review and reconcile the workspace before continuing.",
+                        eventTime(requiredRun(id), Instant.now()));
+            }
         } catch (RuntimeCleanupException uncertain) {
             LOG.log(System.Logger.Level.ERROR, "Runtime cleanup is unconfirmed for run " + id, uncertain);
             if (!closing.get()) {
-                store.pauseRun(id, "Provider cleanup could not be confirmed. Reconcile this workspace before further execution.",
+                store.pauseRun(id, "Runtime cleanup or durable operation completion could not be confirmed. Review the pending operation and reconcile this workspace before further execution.",
                         eventTime(requiredRun(id), Instant.now()));
             }
         } catch (StoreConflictException race) {
@@ -609,6 +739,48 @@ public final class ExecutionService implements AutoCloseable {
             activeWorkspacePaths.remove(id);
             slots.release();
         }
+    }
+
+    /** Persistence is synchronous: an operation never starts before its durable intent commits. */
+    private RuntimeJournal journal(UUID id) {
+        return new RuntimeJournal() {
+            private void checkPause() {
+                if (closing.get()) throw new RuntimePauseException("The local controller is shutting down.");
+                if (store.isCheckpointPauseRequested(id) && store.pendingOperation(id).isEmpty()) {
+                    throw new RuntimePauseException("Checkpoint pause requested.");
+                }
+            }
+
+            private void persist(Runnable operation, boolean before) {
+                synchronized (dispatchGate) {
+                    try {
+                        // Closing already suppresses runtime events. Never commit a checkpoint whose
+                        // usage/tool evidence could have been discarded during that shutdown window.
+                        if (closing.get()) throw new RuntimeCleanupException("The controller stopped accepting operation evidence.");
+                        if (before) checkPause();
+                        operation.run();
+                        checkPause();
+                    } catch (RuntimePauseException pause) {
+                        throw pause;
+                    } catch (RuntimeException failure) {
+                        // A failed acknowledgement is not proof that a database commit or tool effect did not happen.
+                        throw new RuntimeCleanupException("The native operation journal could not confirm a durable checkpoint; retain workspace ownership for review.");
+                    }
+                }
+            }
+
+            @Override public void save(RuntimeCheckpoint checkpoint) {
+                persist(() -> store.saveCheckpoint(id, checkpoint, eventTime(requiredRun(id), Instant.now())), false);
+            }
+            @Override public void begin(String operationId, String kind, String description) {
+                persist(() -> store.beginOperation(id, operationId, kind, description,
+                        eventTime(requiredRun(id), Instant.now())), true);
+            }
+            @Override public void complete(String operationId, RuntimeCheckpoint checkpoint) {
+                persist(() -> store.completeOperation(id, operationId, checkpoint,
+                        eventTime(requiredRun(id), Instant.now())), false);
+            }
+        };
     }
 
     private boolean approvalGate(UUID id, CancellationSource cancellation) throws InterruptedException {
@@ -648,8 +820,10 @@ public final class ExecutionService implements AutoCloseable {
                 throw new IllegalArgumentException("Runtime cannot bypass control-plane state transitions");
             }
             if (event.type() == EventType.APPROVAL_REQUESTED || event.type() == EventType.APPROVAL_RESOLVED
-                    || event.type() == EventType.CANCELLATION_REQUESTED) {
-                throw new IllegalArgumentException("Runtime must use the approval/cancellation control boundary");
+                    || event.type() == EventType.CANCELLATION_REQUESTED || event.type() == EventType.CHECKPOINT_SAVED
+                    || event.type() == EventType.OPERATION_STARTED || event.type() == EventType.RUN_RESUMED
+                    || event.type() == EventType.CHECKPOINT_PAUSE_REQUESTED) {
+                throw new IllegalArgumentException("Runtime must use the approval, cancellation and checkpoint control boundaries");
             }
             RunState next = event.payload() instanceof EventPayload.RunFinished finished
                     ? finished.state() : current.run().state();

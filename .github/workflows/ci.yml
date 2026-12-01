@@ -74,6 +74,7 @@ jobs:
           python3 scripts/m1-smoke.py
           python3 scripts/m2-smoke.py
           python3 scripts/m4-smoke.py
+          python3 scripts/m5-smoke.py
       - name: Packaged application smoke (Windows)
         if: runner.os == 'Windows'
         run: |
@@ -84,6 +85,8 @@ jobs:
           python scripts/m2-smoke.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/m4-smoke.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/m5-smoke.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Install browser for local console acceptance
         if: runner.os == 'Linux'
@@ -97,13 +100,14 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: m4-harness-evidence-${{ matrix.os }}
+          name: m5-context-recovery-evidence-${{ matrix.os }}
           path: |
             **/target/surefire-reports/
             target/smoke/
             target/m1-smoke/
             target/m2-smoke/
             target/m4-smoke/
+            target/m5-smoke/
             apps/web/test-results/
           if-no-files-found: ignore
           retention-days: 7
@@ -111,7 +115,7 @@ jobs:
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: execvori-ex-m4-harness-candidate-java21
+          name: execvori-ex-m5-context-recovery-candidate-java21
           path: |
             execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar
             execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar

@@ -10,25 +10,28 @@
 
 Execvori EX 是本地优先的 AI Agent 管理与执行平台，长期采用第三方运行时适配与自研 Harness 并行发展的路线。
 
-## 当前范围：M4 原生 Harness 候选版本
+## 当前范围：M5 上下文与恢复候选版本
 
 Execvori 已具备 SQLite 项目、会话、任务、有序事件、审批与产物存储，以及本地 WebFlux API、
 CLI、Vue 控制台和 Tauri 桌面端。可选 Codex、Claude Code、OpenCode 适配器与新增 `native-api`
 共用工作区授权、持久化事件、取消和恢复流程。原生 Harness 提供直连流式模型 HTTP、类型化文件工具、
-逐次审批的固定命令和执行预算。**所有模型运行时默认关闭。** 确定性 stub 和 M4 本地模拟验收无需供应商账号。
+逐次审批的固定命令、上下文压缩及显式检查点续跑。M5 新增持久化操作日志与 HTTP/CLI 提交去重。
+**所有模型运行时默认关闭。** 确定性 stub 和 M4/M5 本地验收无需供应商账号。
 
 | 已实现 | 后续阶段 |
 | --- | --- |
-| 持久化项目、会话、任务、审批和产物 | 上下文压缩与原生检查点恢复（M5） |
+| 持久化项目、会话、任务、审批、产物和幂等提交 | 更广的成果验证与工程自动化 |
 | 原生模型 API、类型化工具循环、文件/命令审批和预算 | MCP、Skills 与仓库指令优先级（M6） |
-| 可选 Codex app-server、Claude Code stdio、OpenCode ACP 接入 | 上下文压缩与供应商检查点恢复 |
+| 本地上下文压缩、检查点暂停和原生续跑 | 供应商内部会话与检查点恢复 |
+| 可选 Codex app-server、Claude Code stdio、OpenCode ACP 接入 | 更多供应商适配 |
 | 限定范围的文件变更审批、取消和关联重试 | 更广的工具执行与审批策略 |
 | Git 工作树创建、会话关联、安全清理与恢复 | 多 Agent 调度与自动合并 |
 | 本地 Web 控制台与自带 Java 的原生桌面包 | 有认证的远程 Worker 和移动控制 |
 | 中英文、系统语言与四种主题 | 签名发布、升级和更多语言 |
 
-[M4 使用指南](docs/native-harness.md)说明配置、工具范围和预算语义；
-[M4 验收记录](docs/verification/m4.md)记录无需账号的实际测试结果。已按用户要求暂缓依赖账号的验收并继续开发。
+[原生运行时指南](docs/native-harness.md)说明配置、工具范围和预算；
+[M5 上下文与恢复指南](docs/context-recovery.md)说明安全续跑、压缩和提交去重，
+[M5 验收记录](docs/verification/m5.md)记录本阶段结果。[M4 验收记录](docs/verification/m4.md)保留此前无需账号的测试基线。已按用户要求暂缓依赖账号的验收并继续开发。
 实现与真实验收分开记录。[M3 验收记录](docs/verification/m3.md)列出实际结果与剩余账号、外发授权条件。
 Linux、Windows、macOS 的原生包安装后验收已经通过。
 版本预检、协议模拟或 CLI 握手成功均不等于真实模型任务成功。
@@ -117,6 +120,7 @@ python3 scripts/smoke.py
 python3 scripts/m1-smoke.py
 python3 scripts/m2-smoke.py
 python3 scripts/m4-smoke.py
+python3 scripts/m5-smoke.py
 ```
 
 Windows 将 `./mvnw` 换为 `mvnw.cmd`，Python 使用 `python` 或 `py -3`。打包后的冒烟测试使用临时数据库和工作区。普通 CI 使用模拟协议进程，无需供应商登录；真实供应商结果必须独立记录，并注明平台和供应商版本。Node 工具边界测试与浏览器验收见[开发指南](docs/development.md)。
@@ -190,6 +194,8 @@ Codex 会话仅支持 `normal` 场景。每次尝试使用新的 app-server 进�
 - SSE 可从最后收到的事件序号重连，重启后仍能查询历史。
 - 中断的运行任务或等待审批任务转为暂停，未完成审批过期；尚在队列中的任务在所属项目没有遗留工作区占用记录阻塞时，可在重启后开始。
 - 已完成任务保持原有终态；重试创建关联的新尝试，不覆写原结果。
+- 原生续跑只使用没有未确认操作的已提交检查点，保留已完成工具结果及累计预算；每个来源任务最多产生一个续跑任务。
+- HTTP/CLI 提交、从头重试和检查点恢复支持幂等请求标识，在并发请求或服务重启后仍返回同一任务。
 
 中断中的任务恢复后保持 `PAUSED`，不会自动续跑供应商状态或重放已开始的任务。**正常关闭服务端，包括按 Ctrl+C，也会暂停仍在执行的外部任务并保留工作区占用记录，即使子进程清理已完成。** 崩溃恢复和无法确认清理时同样保留该记录。发生任何这类外部任务中断后，先用 `projects guard PROJECT_ID` 检查，确认原供应商进程**及其工具子进程**均已停止，再执行 `projects reconcile PROJECT_ID --run RUN_ID --confirm-stopped`，之后才能继续在该工作区执行、重试或取消原暂停任务。如果已知原供应商进程仍存活，解除操作会被拒绝；系统不会自动杀死未知进程。
 
@@ -204,13 +210,13 @@ Codex 会话仅支持 `normal` 场景。每次尝试使用新的 app-server 进�
 | `execvori-runtime-stub` | 不调用模型、不操作工作区的演示运行时 |
 | `execvori-runtime-codex` | 可选 app-server 协议、限定范围审批和所属进程生命周期 |
 | `execvori-runtime-external` | Claude Code stdio、OpenCode ACP、受限文件工具和所属进程管理 |
-| `execvori-runtime-native` | 直连模型 API、类型化工具循环、文件/固定命令审批、预算和用量 |
+| `execvori-runtime-native` | 直连模型 API、工具审批、上下文压缩、检查点和累计预算 |
 | `execvori-control` | 执行编排与存储接口 |
 | `execvori-storage` | SQLite 迁移、持久化记录/事件和进程所有权 |
 | `execvori-server` | Spring Boot 3.5.16 / WebFlux API 与 SSE |
 | `execvori-cli` | 本地诊断与 HTTP 控制命令 |
 
-Web 控制台与 Tauri 桌面共享 Vue 3 / TypeScript 界面、语言和主题。原生上下文管理与恢复、远程 Worker、移动控制、更多供应商和通用成果验证服务仍属于后续阶段。
+Web 控制台与 Tauri 桌面共享 Vue 3 / TypeScript 界面、语言和主题。MCP、Skills、仓库指令（M6）、多 Agent 调度（M7）、远程 Worker、移动控制、更多供应商和通用成果验证服务仍属于后续阶段。
 
 产品不设置任意的项目、会话或任务总数上限；后台并发可配置，默认 `4`，请求、事件分页和供应商输出有明确大小边界。一个会话同时仅执行一个任务，工作区执行也会串行安排以避免重叠写入。
 

@@ -99,7 +99,7 @@ test.afterAll(async () => {
   if (temporary) await rm(temporary, {recursive: true, force: true})
 })
 
-test('native browser approves a real synthetic file and replays model usage and completion', async ({page}) => {
+test('native browser pauses after an approved write, resumes once after a lost response, and replays usage', async ({page}) => {
   const statuses = await (await fetch(base + '/api/v1/runtimes/status')).json()
   const native = statuses.find((runtime: {id: string}) => runtime.id === 'native-api')
   if (!native?.available) {
@@ -129,22 +129,89 @@ test('native browser approves a real synthetic file and replays model usage and 
   await expect(page.locator('.approval')).toContainText('native-result.txt')
   await expect(page.locator('.approval')).toContainText(resultText.trim())
   await expect(readFile(join(workspace, 'native-result.txt'), 'utf8')).rejects.toThrow()
+  const sourceRunId = (await page.locator('.run-detail>.detail-meta code').textContent())!
+  await page.getByRole('button', {name: 'Pause at checkpoint', exact: true}).click()
+  await expect(page.locator('.checkpoint-panel')).toContainText('Pause requested')
+  await expect(page.getByRole('button', {name: 'Pause at checkpoint', exact: true})).toBeDisabled()
   page.once('dialog', dialog => dialog.accept())
   await page.getByRole('button', {name: 'Approve', exact: true}).click()
+  await expect(page.locator('.run-detail .section-title').first()).toContainText('Paused', {timeout: 15_000})
+  expect(await readFile(join(workspace, 'native-result.txt'), 'utf8')).toEqual(resultText)
+  expect(requests).toHaveLength(1)
+  const paused = await (await fetch(base + '/api/v1/runs/' + sourceRunId + '/checkpoint')).json()
+  expect(paused.checkpoint.revision).toBeGreaterThan(0)
+  expect(paused.pendingOperation).toBeNull()
+  expect(paused.recoverable).toBe(false)
+  expect(paused.checkpoint.content).toBeUndefined()
+  await expect(page.getByRole('button', {name: 'Resume from checkpoint', exact: true})).toBeDisabled()
+  await page.getByLabel('I have verified that the provider and all child tools from this run have stopped.').check()
+  await page.getByRole('button', {name: 'Reconcile stopped execution', exact: true}).click()
+  await expect(page.locator('.checkpoint-panel .section-title')).toContainText('Ready to resume')
+  await expect(page.getByRole('button', {name: 'Resume from checkpoint', exact: true})).toBeDisabled()
+  await page.getByLabel('I have reviewed the current workspace and want to continue from this checkpoint.').check()
+
+  // Deliver the first resume request to the actual server, then discard only its response.
+  // Reloading and explicitly checking that submission must return the same child attempt.
+  const resumeRequests: Array<{key: string | undefined; body: string | null}> = []
+  let resumedRunId = ''
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/runs/' + sourceRunId + '/resume')) {
+      resumeRequests.push({key:request.headers()['idempotency-key'], body:request.postData()})
+    }
+  })
+  await page.evaluate(sourceId => {
+    const send = window.fetch.bind(window)
+    const fixture = window as Window & {acceptedResumeId?: string}
+    let discarded = false
+    window.fetch = async (...arguments_) => {
+      // Keep the real browser transport and Fetch Metadata; only the application's response is lost.
+      const response = await send(...arguments_)
+      const input = arguments_[0]
+      const url = input instanceof Request ? input.url : String(input)
+      if (!discarded && url.endsWith('/runs/' + sourceId + '/resume') && response.ok) {
+        discarded = true
+        fixture.acceptedResumeId = (await response.clone().json()).run.id
+        throw new TypeError('Synthetic response loss after the server accepted the resume request')
+      }
+      return response
+    }
+  }, sourceRunId)
+  await page.getByRole('button', {name: 'Resume from checkpoint', exact: true}).click()
+  await expect(page.locator('.pending-submission')).toContainText('Submission response unconfirmed')
+  resumedRunId = await page.evaluate(() => (window as Window & {acceptedResumeId?: string}).acceptedResumeId ?? '')
+  expect(resumedRunId).toMatch(/^[0-9a-f-]{36}$/)
+  await expect(page.getByRole('button', {name: 'Resume from checkpoint', exact: true})).toBeDisabled()
+  await page.reload()
+  await expect(page.locator('.pending-submission')).toBeVisible()
+  await page.getByRole('button', {name: 'Check submission', exact: true}).click()
+  await expect(page.locator('.pending-submission')).toHaveCount(0)
   await expect(page.locator('.run-detail .section-title').first()).toContainText('Succeeded', {timeout: 15_000})
-  await expect(page.locator('.event').filter({hasText: 'MODEL_USAGE'})).toHaveCount(2)
+  await expect(page.locator('.run-detail>.detail-meta code')).toHaveText(resumedRunId)
+  await expect(page.locator('.event').filter({hasText: 'MODEL_USAGE'})).toHaveCount(1)
+  await expect(page.locator('.event').filter({hasText: 'MODEL_USAGE'})).toContainText('"cumulativeTokens": 60')
+  await expect(page.locator('.event').filter({hasText: 'RUN_RESUMED'})).toHaveCount(1)
   await expect(page.locator('.event').filter({hasText: 'RUN_FINISHED'})).toHaveCount(1)
+  await expect(page.locator('.approval')).toHaveCount(0)
   expect(await readFile(join(workspace, 'native-result.txt'), 'utf8')).toEqual(resultText)
   expect(requests).toHaveLength(2)
+  expect(resumeRequests).toHaveLength(2)
+  expect(resumeRequests[0].key).toMatch(/^[0-9a-f-]{36}$/)
+  expect(resumeRequests[0]).toEqual(resumeRequests[1])
+  const sourceApprovals = await (await fetch(base + '/api/v1/runs/' + sourceRunId + '/approvals')).json()
+  expect(sourceApprovals).toHaveLength(1)
+  expect(sourceApprovals[0].status).toBe('APPROVED')
+  const sourceCheckpoint = await (await fetch(base + '/api/v1/runs/' + sourceRunId + '/checkpoint')).json()
+  expect(sourceCheckpoint.resumedRunId).toBe(resumedRunId)
+  expect(sourceCheckpoint.recoverable).toBe(false)
   expect(requests[1].messages.some(message => message.role === 'tool' && message.tool_call_id === 'browser-write'
     && message.content?.includes('native-result.txt'))).toBe(true)
   expect(fixtureErrors).toEqual([])
   await page.reload()
   await page.getByRole('button', {name: /Native browser acceptance/}).click()
   await page.getByRole('button', {name: /native-api ·/}).click()
-  await page.getByRole('button', {name: /Write the synthetic native browser result/}).click()
+  await page.locator('.run-item').filter({hasText:resumedRunId.slice(0,8)}).click()
   await expect(page.locator('.run-detail .section-title').first()).toContainText('Succeeded')
-  await expect(page.locator('.event').filter({hasText: 'MODEL_USAGE'})).toHaveCount(2)
-  await page.screenshot({path: test.info().outputPath('native-console-approval-result.png'), fullPage: true})
+  await expect(page.locator('.event').filter({hasText: 'MODEL_USAGE'})).toHaveCount(1)
+  await page.screenshot({path: test.info().outputPath('native-checkpoint-resume-result.png'), fullPage: true})
   expect(pageErrors).toEqual([])
 })

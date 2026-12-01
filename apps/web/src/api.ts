@@ -17,17 +17,26 @@ export interface ManagedWorktree {
 }
 export interface Grant { authorized: boolean; workspace: string }
 export interface Guard { runId: string; workspace: string; acquiredAt: string }
+export interface CheckpointStatus {
+  runId: string;
+  checkpoint: {revision: number; format: string; sha256: string; summary: string; createdAt: string} | null;
+  pendingOperation: {operationId: string; kind: string; description: string; startedAt: string} | null;
+  resumedRunId: string | null; recoverable: boolean; reason: string; pauseRequested: boolean
+}
 export interface SystemInfo { name: string; version: string; milestone: string; storageMode: string; externalRuntimesAvailable: boolean }
-export const EVENT_TYPES = ['STATE_CHANGED','TEXT_DELTA','RUN_FINISHED','APPROVAL_REQUESTED','APPROVAL_RESOLVED','RUNTIME_STARTED','TOOL_UPDATED','ARTIFACT','CANCELLATION_REQUESTED','MODEL_USAGE'] as const
+export const EVENT_TYPES = ['STATE_CHANGED','TEXT_DELTA','RUN_FINISHED','APPROVAL_REQUESTED','APPROVAL_RESOLVED','RUNTIME_STARTED','TOOL_UPDATED','ARTIFACT','CANCELLATION_REQUESTED','MODEL_USAGE','CHECKPOINT_SAVED','OPERATION_STARTED','RUN_RESUMED','CHECKPOINT_PAUSE_REQUESTED'] as const
 export const terminal = (state: string) => ['SUCCEEDED','FAILED','CANCELED'].includes(state)
 const BASE = '/api/v1'
 const BROWSER = 'X-Execvori-Browser'
 let token: string | undefined
 let pendingToken: Promise<string> | undefined
 
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) { super(message) }
+}
 async function errorOf(response: Response) {
   const body = await response.json().catch(() => null)
-  return new Error(body?.message || 'HTTP ' + response.status)
+  return new ApiError(body?.message || 'HTTP ' + response.status, response.status)
 }
 async function capability() {
   if (token) return token
@@ -45,10 +54,11 @@ export async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   if (!r.ok) throw await errorOf(r)
   return r.json()
 }
-export async function post<T>(path: string, body: unknown = {}): Promise<T> {
+export async function post<T>(path: string, body: unknown = {}, idempotencyKey?: string): Promise<T> {
   const auth = await capability()
   const r = await fetch(BASE + path, { method: 'POST', headers: {
-    'Content-Type': 'application/json', Accept: 'application/json', [BROWSER]: '1', 'X-Execvori-Token': auth
+    'Content-Type': 'application/json', Accept: 'application/json', [BROWSER]: '1', 'X-Execvori-Token': auth,
+    ...(idempotencyKey ? {'Idempotency-Key': idempotencyKey} : {})
   }, body: JSON.stringify(body), credentials: 'same-origin', cache: 'no-store' })
   if (!r.ok) {
     // Never automatically retry a mutation, even when a restarted service invalidates its token.

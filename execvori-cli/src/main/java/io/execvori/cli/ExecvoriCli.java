@@ -54,7 +54,7 @@ public final class ExecvoriCli {
                 }
                 case "version", "--version", "-V" -> {
                     requireSingleArgument(args);
-                    out.println("Execvori EX " + VERSION + " (M4 candidate)");
+                    out.println("Execvori EX " + VERSION + " (M5 candidate)");
                 }
                 case "runtimes" -> {
                     if (args.length == 2 && "status".equals(args[1])) {
@@ -74,7 +74,7 @@ public final class ExecvoriCli {
                 }
                 case "doctor" -> {
                     requireSingleArgument(args);
-                    out.println("Execvori EX " + VERSION + " (M4 candidate)");
+                    out.println("Execvori EX " + VERSION + " (M5 candidate)");
                     out.println("Java: " + Runtime.version());
                     out.println("Local demo storage: IN_MEMORY (not persisted)");
                     out.println("Persistent commands: local HTTP control server backed by SQLite.");
@@ -134,7 +134,7 @@ public final class ExecvoriCli {
     }
 
     private static void printHelp(PrintWriter out) {
-        out.println("Execvori EX " + VERSION + " — local M4 candidate command line");
+        out.println("Execvori EX " + VERSION + " — local M5 candidate command line");
         out.println("Usage: java -jar execvori-cli-" + VERSION + ".jar [--server URL] <command>");
         out.println();
         out.println("Commands:");
@@ -156,8 +156,10 @@ public final class ExecvoriCli {
         out.println("  sessions list --project ID [--limit N] [--offset N]");
         out.println("  sessions create --project ID [--runtime stub|codex|claude-code|opencode|native-api]");
         out.println("  runs list [--session ID] [--limit N] [--offset N]");
-        out.println("  runs start --session ID --prompt TEXT [--scenario normal|approval|wait]");
-        out.println("  runs show|cancel|retry ID");
+        out.println("  runs start --session ID --prompt TEXT [--scenario normal|approval|wait] [--idempotency-key KEY]");
+        out.println("  runs show|cancel|pause|checkpoint ID");
+        out.println("  runs retry ID [--idempotency-key KEY]");
+        out.println("  runs resume ID --confirm-workspace-reviewed [--idempotency-key KEY]");
         out.println("  runs events ID [--after N] [--limit N]");
         out.println("  runs watch ID [--after N]");
         out.println("  runs artifacts ID");
@@ -169,6 +171,9 @@ public final class ExecvoriCli {
         out.println("Place --server before the command. Persistent output is JSON; watch emits SSE.");
         out.println("Artifact content is written exactly as UTF-8 text. Cancel requests may remain pending until process cleanup.");
         out.println("Reconcile a retained workspace guard only after verifying the provider and its child tools have stopped.");
+        out.println("Pause stops native work at its next committed checkpoint; a pending approval still needs a decision.");
+        out.println("Resume creates a linked continuation with retained budgets; retry starts fresh and may repeat earlier effects.");
+        out.println("Reuse the same --idempotency-key and unchanged input when a run submission response is uncertain.");
         out.println("The local demo and stub scenarios are fixtures; external provider availability is reported by the server.");
     }
 

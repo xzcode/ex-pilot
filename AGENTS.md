@@ -11,6 +11,9 @@ packages. M3 live-provider/native acceptance remains separately tracked; remote 
 M4 adds the native HTTP model/tool loop. Account-dependent gates are deferred by the user; preserve
 their pending status while developing the next slice. The native profile is disabled by default,
 uses scoped POSIX file tools and individually approved operator-configured host commands.
+M5 adds local context compaction, durable operation intents/checkpoints, explicit new-attempt
+continuation and idempotent submissions. Never replay an uncertain started operation or reset
+budgets during continuation. Preserve the explicit workspace review and retained-guard boundary.
 
 ## Architecture
 
@@ -34,6 +37,8 @@ against the packaged applications. M3 also has browser, desktop and explicitly o
 model execution. These use temporary databases and ephemeral local ports.
 M4 additionally runs `python3 scripts/m4-smoke.py` against a loopback model fixture with real
 synthetic file/command operations, plus its browser flow. This is not a real-model acceptance pass.
+M5 adds `python3 scripts/m5-smoke.py` for compaction, real checkpoint continuations, request
+deduplication, changed-configuration refusal and forced JVM loss during model/command work.
 Recovery smoke deliberately terminates and restarts its own child server. M2's protocol fixture
 launches a controlled subprocess but makes no model call. The separately opted-in
 `scripts/m2-codex-smoke.py` is the real-provider gate. Add tests for concrete lifecycle, integration

@@ -67,8 +67,14 @@ final class ControlClient implements AutoCloseable {
 
     int request(String method, String path, String json, boolean rawText, PrintWriter out, PrintWriter err)
             throws IOException, InterruptedException {
+        return request(method, path, json, rawText, null, out, err);
+    }
+
+    int request(String method, String path, String json, boolean rawText, String idempotencyKey,
+                PrintWriter out, PrintWriter err) throws IOException, InterruptedException {
         HttpRequest.Builder request = HttpRequest.newBuilder(server.resolve(path))
                 .timeout(Duration.ofSeconds(30)).header("Accept", rawText ? "text/plain, application/json;q=0.5" : "application/json");
+        if (idempotencyKey != null) request.header("Idempotency-Key", idempotencyKey);
         if (json == null) {
             request.method(method, HttpRequest.BodyPublishers.noBody());
         } else {

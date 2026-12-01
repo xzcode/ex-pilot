@@ -35,6 +35,7 @@ class NativePropertiesTest {
             assertThat(options.maxResponseBytes()).isEqualTo(2097152);
             assertThat(options.maxOutputChars()).isEqualTo(65536);
             assertThat(options.maxFileBytes()).isEqualTo(16384);
+            assertThat(options.maxContextBytes()).isEqualTo(262144);
             assertThat(options.commands()).isEmpty();
         });
     }
@@ -69,7 +70,8 @@ class NativePropertiesTest {
         for (String property : List.of("request-timeout-seconds=0", "run-timeout-seconds=0",
                 "command-timeout-seconds=0", "max-turns=0", "max-tool-calls=0", "max-reported-tokens=0",
                 "max-completion-tokens=0", "max-request-bytes=0", "max-response-bytes=0",
-                "max-output-chars=0", "max-file-bytes=0", "api-key-environment=not an environment name")) {
+                "max-output-chars=0", "max-file-bytes=0", "max-context-bytes=0",
+                "max-context-bytes=1048577", "api-key-environment=not an environment name")) {
             context.withPropertyValues("execvori.native-api." + property)
                     .run(application -> assertThat(application).hasFailed());
         }

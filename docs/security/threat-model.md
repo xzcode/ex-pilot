@@ -1,4 +1,4 @@
-# Local execution threat model: M4 candidate
+# Local execution threat model: M5 candidate
 
 ## Supported deployment and stored assets
 
@@ -149,3 +149,31 @@ Portable process tracking cannot guarantee capture of unobserved hostile detache
 HTTP cancellation does not acknowledge provider-side generation/billing termination. Per-response
 reported usage can exceed an allowance before it is known; token thresholds are not exact spending
 limits. All these limits are visible in the [native guide](../native-harness.md).
+
+
+## M5 recovery and idempotency boundary
+
+Checkpoint images contain prompts and selected tool data in plaintext; they do not contain the
+provider key. The HTTP checkpoint view and journal events omit the opaque content. Images have
+strict structure/size/counter validation and an accidental-corruption checksum. Policy bindings
+cover model destination, operator command settings, limits and workspace identity; they are not
+cryptographic protection against someone who can rewrite the local database and source files.
+
+A checkpoint cannot make a filesystem/process/provider effect atomic with SQLite. An intent left
+in flight after restart permanently blocks continuation from that source; operator reconciliation
+releases the workspace guard but does not fabricate an operation result. Explicit fresh retry can
+repeat effects and remains a separate action. Stop requests, shutdown evidence suppression and
+journal writes share the controller's lifecycle gate so dropped events cannot produce an apparently
+complete checkpoint. Cancellation requests prevent recovery even if a nearby checkpoint exists.
+
+Compacted observations and recovery reminders are non-system conversation data. Original task
+instructions remain intact. Tool output may contain hostile text, so summaries remain marked
+untrusted and incomplete; the earlier tool/approval restrictions apply after recovery as before it.
+A restored conversation does not prove that workspace files, command dependencies or remote effects
+remain unchanged. The user reviews current workspace state; future effects receive new approvals.
+
+Idempotency keys scope a logical submission and bind canonical valid Unicode input. They do not
+authorize execution. Original grants, origin checks, runtime validation and state constraints remain.
+The Web console keeps uncertain request bodies/keys in per-tab session storage (plaintext), without
+API keys, and never automatically replays POST requests. No exactly-once external-effect claim is
+made. See [context-recovery.md](../context-recovery.md) for the complete recovery policy.

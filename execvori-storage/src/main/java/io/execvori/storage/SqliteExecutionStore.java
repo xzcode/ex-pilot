@@ -2,6 +2,9 @@ package io.execvori.storage;
 
 import io.execvori.control.store.EventPage;
 import io.execvori.control.store.ExecutionStore;
+import io.execvori.control.store.IdempotencyRequest;
+import io.execvori.control.store.RunCheckpoint;
+import io.execvori.control.store.RunOperation;
 import io.execvori.control.store.StoreConflictException;
 import io.execvori.control.store.StoreException;
 import io.execvori.control.store.StoreNotFoundException;
@@ -18,7 +21,11 @@ import io.execvori.domain.WorkspaceExecutionGuard;
 import io.execvori.runtime.spi.EventPayload;
 import io.execvori.runtime.spi.EventType;
 import io.execvori.runtime.spi.RuntimeEvent;
+import io.execvori.runtime.spi.RuntimeCheckpoint;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -32,6 +39,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.Set;
 import java.util.Collections;
+import java.util.HexFormat;
 
 /**
  * Single-owner local SQLite store. One synchronized JDBC connection serializes transactions;
@@ -191,7 +199,9 @@ public final class SqliteExecutionStore implements ExecutionStore {
 
     private boolean unfinishedRuns(UUID projectId) throws SQLException {
         return scalarLong("SELECT COUNT(*) FROM runs r JOIN sessions s ON s.id=r.session_id "
-                + "WHERE s.project_id=? AND r.state NOT IN ('SUCCEEDED','FAILED','CANCELED')", projectId) != 0;
+                + "WHERE s.project_id=? AND r.state NOT IN ('SUCCEEDED','FAILED','CANCELED') "
+                + "AND NOT (r.state='PAUSED' AND EXISTS (SELECT 1 FROM run_continuations c WHERE c.source_run_id=r.id))",
+                projectId) != 0;
     }
 
     private void requireManagedWorktreeReady(UUID projectId) throws SQLException {
@@ -296,28 +306,284 @@ public final class SqliteExecutionStore implements ExecutionStore {
 
     @Override
     public synchronized ManagedRun createRun(ManagedRun managed) {
+        return createRun(managed, null);
+    }
+
+    @Override
+    public synchronized ManagedRun createRun(ManagedRun managed, IdempotencyRequest idempotency) {
         Objects.requireNonNull(managed, "run");
-        if (managed.run().state() != RunState.QUEUED || managed.cancellationRequestedAt() != null) {
-            throw new StoreConflictException("A new attempt must be queued");
-        }
         return transaction(() -> {
-            Run run = managed.run();
-            if (one("SELECT * FROM sessions WHERE id=?", this::sessionRow, run.sessionId()).isEmpty()) {
-                throw new StoreNotFoundException("Session does not exist");
-            }
-            Session owner = one("SELECT * FROM sessions WHERE id=?", this::sessionRow, run.sessionId()).orElseThrow();
-            requireManagedWorktreeReady(owner.projectId());
-            if (managed.previousRunId() != null) {
-                ManagedRun previous = requireRun(managed.previousRunId());
-                if (!previous.run().sessionId().equals(run.sessionId())) {
-                    throw new StoreConflictException("A retry must belong to the previous attempt's session");
-                }
-            }
-            update("INSERT INTO runs(id,session_id,prompt,scenario,previous_run_id,state,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
-                    run.id(), run.sessionId(), managed.prompt(), managed.scenario(), managed.previousRunId(),
-                    run.state(), run.createdAt(), run.updatedAt());
+            validateIdempotencyTarget(managed, idempotency, false);
+            Optional<ManagedRun> existing = idempotentRun(idempotency);
+            if (existing.isPresent()) return replayCompatible(existing.get(), managed);
+            insertRun(managed);
+            rememberIdempotency(managed, idempotency);
             return managed;
         });
+    }
+
+    @Override
+    public synchronized Optional<ManagedRun> findIdempotentRun(IdempotencyRequest idempotency) {
+        return read(() -> idempotentRun(idempotency));
+    }
+
+    private Optional<ManagedRun> idempotentRun(IdempotencyRequest request) throws SQLException {
+        if (request == null) return Optional.empty();
+        return one("SELECT fingerprint,run_id FROM run_idempotency WHERE operation=? AND target_id=? AND request_key=?", row -> {
+            if (!request.fingerprint().equals(row.getString("fingerprint"))) {
+                throw new StoreConflictException("Idempotency-Key is already bound to different request contents");
+            }
+            return requireRun(UUID.fromString(row.getString("run_id")));
+        }, request.operation(), request.targetId(), request.key());
+    }
+
+    private void rememberIdempotency(ManagedRun managed, IdempotencyRequest request) throws SQLException {
+        if (request != null) update("INSERT INTO run_idempotency(operation,target_id,request_key,fingerprint,run_id,created_at) "
+                        + "VALUES(?,?,?,?,?,?)", request.operation(), request.targetId(), request.key(), request.fingerprint(),
+                managed.run().id(), managed.run().createdAt());
+    }
+
+    private static void validateIdempotencyTarget(ManagedRun managed, IdempotencyRequest request, boolean resume) {
+        if (request == null) return;
+        String operation = resume ? "resume" : managed.previousRunId() == null ? "start" : "retry";
+        UUID target = managed.previousRunId() == null ? managed.run().sessionId() : managed.previousRunId();
+        if (!request.operation().equals(operation) || !request.targetId().equals(target)) {
+            throw new IllegalArgumentException("Idempotency action/target does not match the new attempt");
+        }
+    }
+
+    private static ManagedRun replayCompatible(ManagedRun existing, ManagedRun candidate) {
+        if (!existing.run().sessionId().equals(candidate.run().sessionId())
+                || !existing.prompt().equals(candidate.prompt()) || !existing.scenario().equals(candidate.scenario())
+                || !Objects.equals(existing.previousRunId(), candidate.previousRunId())) {
+            throw new StoreConflictException("Idempotency-Key is already bound to a different attempt input");
+        }
+        return existing;
+    }
+
+    private void insertRun(ManagedRun managed) throws SQLException {
+        Run run = managed.run();
+        if (run.state() != RunState.QUEUED || managed.cancellationRequestedAt() != null) {
+            throw new StoreConflictException("A new attempt must be queued");
+        }
+        Session owner = one("SELECT * FROM sessions WHERE id=?", this::sessionRow, run.sessionId())
+                .orElseThrow(() -> new StoreNotFoundException("Session does not exist"));
+        requireManagedWorktreeReady(owner.projectId());
+        if (managed.previousRunId() != null) {
+            ManagedRun previous = requireRun(managed.previousRunId());
+            if (!previous.run().sessionId().equals(run.sessionId())) {
+                throw new StoreConflictException("A linked attempt must belong to the previous attempt's session");
+            }
+        }
+        update("INSERT INTO runs(id,session_id,prompt,scenario,previous_run_id,state,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
+                run.id(), run.sessionId(), managed.prompt(), managed.scenario(), managed.previousRunId(),
+                run.state(), run.createdAt(), run.updatedAt());
+    }
+
+    @Override
+    public synchronized ManagedRun createResumedRun(ManagedRun child, UUID sourceRunId, long expectedRevision,
+                                                    String expectedSha256, IdempotencyRequest idempotency) {
+        Objects.requireNonNull(child, "child"); Objects.requireNonNull(sourceRunId, "sourceRunId");
+        return transaction(() -> {
+            validateIdempotencyTarget(child, idempotency, true);
+            Optional<ManagedRun> existing = idempotentRun(idempotency);
+            if (existing.isPresent()) return replayCompatible(existing.get(), child);
+            ManagedRun source = requireRun(sourceRunId);
+            if (source.run().state() != RunState.PAUSED || source.cancellationRequestedAt() != null
+                    || !sourceRunId.equals(child.previousRunId()) || !source.run().sessionId().equals(child.run().sessionId())
+                    || !source.prompt().equals(child.prompt()) || !source.scenario().equals(child.scenario())) {
+                throw new StoreConflictException("A continuation requires the matching paused, uncanceled attempt and unchanged inputs");
+            }
+            if (pendingOperationInternal(sourceRunId).isPresent()) {
+                throw new StoreConflictException("Interrupted operation outcome is uncertain; this checkpoint cannot be replayed");
+            }
+            if (one("SELECT child_run_id FROM run_continuations WHERE source_run_id=?", row -> row.getString(1), sourceRunId).isPresent()) {
+                throw new StoreConflictException("This paused attempt already has a continuation");
+            }
+            RunCheckpoint checkpoint = checkpointInternal(sourceRunId)
+                    .orElseThrow(() -> new StoreConflictException("The paused attempt has no durable checkpoint"));
+            if (checkpoint.revision() != expectedRevision || !checkpoint.sha256().equals(expectedSha256)) {
+                throw new StoreConflictException("The selected checkpoint revision or checksum changed");
+            }
+            Session owner = one("SELECT * FROM sessions WHERE id=?", this::sessionRow, source.run().sessionId()).orElseThrow();
+            Project project = one("SELECT * FROM projects WHERE id=?", this::projectRow, owner.projectId()).orElseThrow();
+            if (!owner.runtimeId().equals(checkpoint.runtimeId())) {
+                throw new StoreConflictException("Checkpoint runtime does not match its session");
+            }
+            for (WorkspaceExecutionGuard guard : rows("SELECT * FROM workspace_execution_guards", this::guardRow)) {
+                Path requested = project.workspace();
+                Path owned = Path.of(guard.workspace());
+                if (owner.projectId().equals(guard.projectId()) || requested.startsWith(owned) || owned.startsWith(requested)) {
+                    throw new StoreConflictException("Reconcile the interrupted workspace guard before continuing");
+                }
+            }
+            insertRun(child);
+            update("INSERT INTO run_continuations(child_run_id,source_run_id,source_revision,source_sha256,created_at) VALUES(?,?,?,?,?)",
+                    child.run().id(), sourceRunId, expectedRevision, expectedSha256, child.run().createdAt());
+            saveCheckpointInternal(child.run().id(), checkpoint.checkpoint(), child.run().createdAt());
+            appendInternal(child.run().id(), UUID.randomUUID(), CONTROL_SOURCE, EventType.RUN_RESUMED,
+                    new EventPayload.RunResumed(sourceRunId, expectedRevision, expectedSha256), RunState.QUEUED, RunState.QUEUED,
+                    child.run().createdAt());
+            rememberIdempotency(child, idempotency);
+            return child;
+        });
+    }
+
+    @Override
+    public synchronized Optional<RunCheckpoint> findCheckpoint(UUID runId) {
+        return read(() -> { requireRun(runId); return checkpointInternal(runId); });
+    }
+
+    @Override
+    public synchronized Optional<RunCheckpoint> findResumeCheckpoint(UUID childRunId) {
+        return read(() -> {
+            requireRun(childRunId);
+            return one("SELECT source_run_id,source_revision,source_sha256 FROM run_continuations WHERE child_run_id=?", row -> {
+                RunCheckpoint seed = checkpointInternal(UUID.fromString(row.getString("source_run_id")))
+                        .orElseThrow(() -> new StoreException("Continuation checkpoint is missing"));
+                if (seed.revision() != row.getLong("source_revision") || !seed.sha256().equals(row.getString("source_sha256"))) {
+                    throw new StoreException("Continuation checkpoint changed after it was consumed");
+                }
+                return seed;
+            }, childRunId);
+        });
+    }
+
+    @Override
+    public synchronized Optional<UUID> resumedRunId(UUID sourceRunId) {
+        return read(() -> {
+            requireRun(sourceRunId);
+            return one("SELECT child_run_id FROM run_continuations WHERE source_run_id=?",
+                    row -> UUID.fromString(row.getString(1)), sourceRunId);
+        });
+    }
+
+    @Override
+    public synchronized Optional<RunOperation> pendingOperation(UUID runId) {
+        return read(() -> { requireRun(runId); return pendingOperationInternal(runId); });
+    }
+
+    private Optional<RunOperation> pendingOperationInternal(UUID runId) throws SQLException {
+        return one("SELECT * FROM runtime_operations WHERE run_id=? AND status='STARTED'", this::operationRow, runId);
+    }
+
+    @Override
+    public synchronized List<RunOperation> operations(UUID runId) {
+        return read(() -> {
+            requireRun(runId);
+            return rows("SELECT * FROM runtime_operations WHERE run_id=? ORDER BY rowid", this::operationRow, runId);
+        });
+    }
+
+    @Override
+    public synchronized void saveCheckpoint(UUID runId, RuntimeCheckpoint checkpoint, Instant now) {
+        transaction(() -> {
+            requireJournalRun(runId, now);
+            if (pendingOperationInternal(runId).isPresent()) {
+                throw new StoreConflictException("Cannot save a safe checkpoint over an unfinished operation");
+            }
+            saveCheckpointInternal(runId, checkpoint, now);
+            return null;
+        });
+    }
+
+    @Override
+    public synchronized void beginOperation(UUID runId, String operationId, String kind, String description, Instant now) {
+        RunOperation operation = new RunOperation(runId, operationId, kind, description, RunOperation.Status.STARTED, now, null);
+        transaction(() -> {
+            requireJournalRun(runId, now);
+            if (checkpointInternal(runId).isEmpty()) throw new StoreConflictException("An operation requires its initial durable checkpoint");
+            if (checkpointPauseRequestedInternal(runId)) {
+                throw new StoreConflictException("Pause was requested; retain the completed checkpoint before another operation");
+            }
+            if (pendingOperationInternal(runId).isPresent()) throw new StoreConflictException("Another operation is already in flight");
+            if (one("WITH RECURSIVE lineage(id) AS (SELECT ? UNION ALL SELECT c.source_run_id FROM run_continuations c "
+                    + "JOIN lineage l ON c.child_run_id=l.id) SELECT 1 FROM runtime_operations "
+                    + "WHERE operation_id=? AND run_id IN (SELECT id FROM lineage)", row -> true, runId, operationId).isPresent()) {
+                throw new StoreConflictException("An operation identity cannot be executed again within a continuation chain");
+            }
+            update("INSERT INTO runtime_operations(run_id,operation_id,kind,description,status,started_at) VALUES(?,?,?,?,?,?)",
+                    runId, operationId, kind, description, operation.status(), now);
+            appendInternal(runId, UUID.randomUUID(), CONTROL_SOURCE, EventType.OPERATION_STARTED,
+                    new EventPayload.OperationStarted(operationId, kind, description), RunState.RUNNING, RunState.RUNNING, now);
+            return null;
+        });
+    }
+
+    @Override
+    public synchronized void completeOperation(UUID runId, String operationId, RuntimeCheckpoint checkpoint, Instant now) {
+        transaction(() -> {
+            requireJournalRun(runId, now);
+            RunOperation pending = pendingOperationInternal(runId)
+                    .orElseThrow(() -> new StoreConflictException("No operation is awaiting a committed outcome"));
+            if (!pending.operationId().equals(operationId) || now.isBefore(pending.startedAt())) {
+                throw new StoreConflictException("Operation completion does not match the current intent");
+            }
+            update("UPDATE runtime_operations SET status='COMPLETED',completed_at=? WHERE run_id=? AND operation_id=?",
+                    now, runId, operationId);
+            saveCheckpointInternal(runId, checkpoint, now);
+            return null;
+        });
+    }
+
+    @Override
+    public synchronized ManagedRun requestCheckpointPause(UUID runId, Instant now) {
+        return transaction(() -> {
+            ManagedRun current = requireRun(runId);
+            if (checkpointPauseRequestedInternal(runId)) return current;
+            if ((current.run().state() != RunState.RUNNING && current.run().state() != RunState.WAITING_APPROVAL)
+                    || current.cancellationRequestedAt() != null) {
+                throw new StoreConflictException("Checkpoint pause requires an active, uncanceled attempt");
+            }
+            update("UPDATE runs SET checkpoint_pause_requested_at=? WHERE id=?", now, runId);
+            appendInternal(runId, UUID.randomUUID(), CONTROL_SOURCE, EventType.CHECKPOINT_PAUSE_REQUESTED,
+                    new EventPayload.CheckpointPauseRequested("Pause requested; finish the current operation and stop at a durable checkpoint."),
+                    current.run().state(), current.run().state(), now);
+            return requireRun(runId);
+        });
+    }
+
+    @Override
+    public synchronized boolean isCheckpointPauseRequested(UUID runId) {
+        return read(() -> { requireRun(runId); return checkpointPauseRequestedInternal(runId); });
+    }
+
+    private boolean checkpointPauseRequestedInternal(UUID runId) throws SQLException {
+        return scalarLong("SELECT COUNT(*) FROM runs WHERE id=? AND checkpoint_pause_requested_at IS NOT NULL", runId) != 0;
+    }
+
+    private void requireJournalRun(UUID runId, Instant now) throws SQLException {
+        ManagedRun current = requireRun(runId);
+        if (current.run().state() != RunState.RUNNING || current.cancellationRequestedAt() != null
+                || now == null || now.isBefore(current.run().updatedAt())) {
+            throw new StoreConflictException("Journal writes require a running, uncanceled attempt and monotonic time");
+        }
+    }
+
+    private Optional<RunCheckpoint> checkpointInternal(UUID runId) throws SQLException {
+        return one("SELECT * FROM runtime_checkpoints WHERE run_id=?", this::checkpointRow, runId);
+    }
+
+    private void saveCheckpointInternal(UUID runId, RuntimeCheckpoint checkpoint, Instant now) throws SQLException {
+        Objects.requireNonNull(checkpoint, "checkpoint");
+        ManagedRun current = requireRun(runId);
+        Session owner = one("SELECT * FROM sessions WHERE id=?", this::sessionRow, current.run().sessionId()).orElseThrow();
+        Optional<RunCheckpoint> previous = checkpointInternal(runId);
+        long revision = previous.map(value -> Math.addExact(value.revision(), 1)).orElse(1L);
+        String checksum = checksum(checkpoint.content());
+        update("INSERT INTO runtime_checkpoints(run_id,revision,runtime_id,format,content,summary,sha256,created_at) VALUES(?,?,?,?,?,?,?,?) "
+                        + "ON CONFLICT(run_id) DO UPDATE SET revision=excluded.revision,runtime_id=excluded.runtime_id,format=excluded.format,"
+                        + "content=excluded.content,summary=excluded.summary,sha256=excluded.sha256,created_at=excluded.created_at",
+                runId, revision, owner.runtimeId(), checkpoint.format(), checkpoint.content(), checkpoint.summary(), checksum, now);
+        appendInternal(runId, UUID.randomUUID(), CONTROL_SOURCE, EventType.CHECKPOINT_SAVED,
+                new EventPayload.CheckpointSaved(revision, checkpoint.format(), checksum, checkpoint.summary()),
+                current.run().state(), current.run().state(), now);
+    }
+
+    private static String checksum(String content) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException("SHA-256 is unavailable", impossible); }
     }
 
     @Override
@@ -391,8 +657,10 @@ public final class SqliteExecutionStore implements ExecutionStore {
     @Override
     public synchronized RuntimeEvent append(UUID runId, UUID eventId, String source, EventType type,
                                              EventPayload payload, RunState expected, RunState next, Instant now) {
-        if (type == EventType.APPROVAL_REQUESTED || type == EventType.APPROVAL_RESOLVED || type == EventType.CANCELLATION_REQUESTED) {
-            throw new StoreConflictException("Approval events require an atomic approval operation");
+        if (type == EventType.APPROVAL_REQUESTED || type == EventType.APPROVAL_RESOLVED || type == EventType.CANCELLATION_REQUESTED
+                || type == EventType.CHECKPOINT_SAVED || type == EventType.OPERATION_STARTED || type == EventType.RUN_RESUMED
+                || type == EventType.CHECKPOINT_PAUSE_REQUESTED) {
+            throw new StoreConflictException("Control events require their atomic approval, journal or continuation operation");
         }
         if (next == RunState.WAITING_APPROVAL && expected != next) {
             throw new StoreConflictException("Entering approval wait requires an atomic approval request");
@@ -644,6 +912,11 @@ public final class SqliteExecutionStore implements ExecutionStore {
             case EventPayload.Artifact ignored -> expected == next && !expected.isTerminal();
             case EventPayload.CancellationRequested ignored -> expected == next && !expected.isTerminal();
             case EventPayload.ModelUsage ignored -> expected == RunState.RUNNING && next == expected;
+            case EventPayload.CheckpointSaved ignored -> expected == next && (expected == RunState.RUNNING || expected == RunState.QUEUED);
+            case EventPayload.OperationStarted ignored -> expected == RunState.RUNNING && next == expected;
+            case EventPayload.RunResumed ignored -> expected == RunState.QUEUED && next == expected;
+            case EventPayload.CheckpointPauseRequested ignored -> expected == next
+                    && (expected == RunState.RUNNING || expected == RunState.WAITING_APPROVAL);
         };
         if (!valid) throw new StoreConflictException("Event payload does not describe the requested state transition");
     }
@@ -728,6 +1001,27 @@ public final class SqliteExecutionStore implements ExecutionStore {
         return new RuntimeEvent(UUID.fromString(row.getString("event_id")), UUID.fromString(row.getString("run_id")),
                 row.getLong("sequence"), Instant.parse(row.getString("timestamp")), row.getString("source"),
                 row.getInt("schema_version"), type, codec.decode(type, row.getString("payload")));
+    }
+
+    private RunCheckpoint checkpointRow(ResultSet row) throws SQLException {
+        RuntimeCheckpoint checkpoint;
+        try {
+            checkpoint = new RuntimeCheckpoint(row.getString("format"), row.getString("content"), row.getString("summary"));
+        } catch (IllegalArgumentException corrupt) {
+            throw new StoreException("Stored checkpoint envelope is invalid", corrupt);
+        }
+        if (!checksum(checkpoint.content()).equals(row.getString("sha256"))) {
+            throw new StoreException("Stored checkpoint checksum does not match its content");
+        }
+        return new RunCheckpoint(UUID.fromString(row.getString("run_id")), row.getLong("revision"), row.getString("runtime_id"),
+                checkpoint, row.getString("sha256"), Instant.parse(row.getString("created_at")));
+    }
+
+    private RunOperation operationRow(ResultSet row) throws SQLException {
+        String completed = row.getString("completed_at");
+        return new RunOperation(UUID.fromString(row.getString("run_id")), row.getString("operation_id"), row.getString("kind"),
+                row.getString("description"), RunOperation.Status.valueOf(row.getString("status")),
+                Instant.parse(row.getString("started_at")), completed == null ? null : Instant.parse(completed));
     }
 
     private int update(String sql, Object... values) throws SQLException {

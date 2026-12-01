@@ -27,7 +27,8 @@ public record NativeProperties(
         @DefaultValue("65536") int maxOutputChars,
         @DefaultValue("16384") int maxFileBytes,
         @DefaultValue("60") long commandTimeoutSeconds,
-        Map<String, List<String>> commands) {
+        Map<String, List<String>> commands,
+        @DefaultValue("262144") int maxContextBytes) {
     public NativeProperties {
         model = model == null ? "" : model;
         commands = commands == null ? Map.of() : commands;
@@ -35,7 +36,7 @@ public record NativeProperties(
         NativeOptions validated = new NativeOptions(enabled, endpoint, model, apiKeyEnvironment, allowLoopbackHttp,
                 Duration.ofSeconds(requestTimeoutSeconds), Duration.ofSeconds(runTimeoutSeconds), maxTurns,
                 maxToolCalls, maxReportedTokens, maxCompletionTokens, maxRequestBytes, maxResponseBytes,
-                maxOutputChars, maxFileBytes, Duration.ofSeconds(commandTimeoutSeconds), commands);
+                maxOutputChars, maxFileBytes, Duration.ofSeconds(commandTimeoutSeconds), commands, maxContextBytes);
         commands = validated.commands();
     }
 
@@ -43,6 +44,6 @@ public record NativeProperties(
         return new NativeOptions(enabled, endpoint, model, apiKeyEnvironment, allowLoopbackHttp,
                 Duration.ofSeconds(requestTimeoutSeconds), Duration.ofSeconds(runTimeoutSeconds), maxTurns,
                 maxToolCalls, maxReportedTokens, maxCompletionTokens, maxRequestBytes, maxResponseBytes,
-                maxOutputChars, maxFileBytes, Duration.ofSeconds(commandTimeoutSeconds), commands);
+                maxOutputChars, maxFileBytes, Duration.ofSeconds(commandTimeoutSeconds), commands, maxContextBytes);
     }
 }

@@ -153,6 +153,17 @@ public final class OpenAiChatModel implements NativeModel {
     }
 
     private byte[] request(List<Message> messages, List<ToolDefinition> tools, int completionBudget) {
+        return request(options, messages, tools, completionBudget, true);
+    }
+
+    /** Exact wire-body measurement before a model intent is committed or a request is sent. */
+    static int requestBytes(NativeOptions options, List<Message> messages, List<ToolDefinition> tools,
+                            int completionBudget) {
+        return request(options, messages, tools, completionBudget, false).length;
+    }
+
+    private static byte[] request(NativeOptions options, List<Message> messages, List<ToolDefinition> tools,
+                                  int completionBudget, boolean enforceBudget) {
         if (messages == null || messages.isEmpty() || messages.size() > 1024 || tools == null || tools.size() > MAX_CALLS) {
             throw failure("Native model request structure is invalid");
         }
@@ -188,7 +199,7 @@ public final class OpenAiChatModel implements NativeModel {
                             .putObject("function").put("name", call.name()).put("arguments", call.arguments());
                 }
             }
-            if (inputChars > options.maxRequestBytes()) throw failure("Native model request exceeds the byte budget");
+            if (enforceBudget && inputChars > options.maxRequestBytes()) throw failure("Native model request exceeds the byte budget");
         }
         if (!tools.isEmpty()) {
             ArrayNode encodedTools = root.putArray("tools");
@@ -204,7 +215,7 @@ public final class OpenAiChatModel implements NativeModel {
         }
         try {
             byte[] encoded = JSON.writeValueAsBytes(root);
-            if (encoded.length > options.maxRequestBytes()) throw failure("Native model request exceeds the byte budget");
+            if (enforceBudget && encoded.length > options.maxRequestBytes()) throw failure("Native model request exceeds the byte budget");
             return encoded;
         } catch (IOException malformed) { throw failure("Native model request cannot be encoded"); }
     }

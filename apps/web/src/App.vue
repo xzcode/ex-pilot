@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { get, post, artifactText, stream, terminal, EVENT_TYPES } from './api'
-import type { Project, Session, Runtime, RuntimeDescriptor, ManagedRun, Approval, Artifact, ExecutionEvent, Grant, Guard, SystemInfo, Worktree, ManagedWorktree } from './api'
+import { get, post, artifactText, stream, terminal, EVENT_TYPES, ApiError } from './api'
+import type { Project, Session, Runtime, RuntimeDescriptor, ManagedRun, Approval, Artifact, ExecutionEvent, Grant, Guard, SystemInfo, Worktree, ManagedWorktree, CheckpointStatus } from './api'
+import { loadSubmission, saveSubmission, clearSubmission, type RunSubmission } from './runSubmissions'
 import { usePreferences } from './preferences'
 import brandIcon from '../../../assets/ex-brand/icon.png'
 
@@ -12,6 +13,8 @@ const runtimes = ref<Runtime[]>([]), system = ref<SystemInfo>()
 const runtimeDescriptors = ref<RuntimeDescriptor[]>([])
 const project = ref<Project>(), session = ref<Session>(), selected = ref<ManagedRun>()
 const grant = ref<Grant>(), guard = ref<Guard | null>(null)
+const checkpoint = ref<CheckpointStatus>(), confirmedStopped = ref(false), workspaceReviewed = ref(false)
+const pendingSubmission = ref<RunSubmission | undefined>(loadSubmission())
 const worktrees = ref<Worktree[] | null>(null), worktreeLoading = ref(false)
 const managedWorktrees = ref<ManagedWorktree[]>([]), showWorktree = ref(false)
 const managedOffset = ref(0), confirmedGitStopped = ref(false)
@@ -77,6 +80,7 @@ function closeStream() { source?.close(); source = undefined }
 function clearRun() {
   ++runEpoch; ++artifactEpoch; ++historyEpoch; closeStream()
   selected.value = undefined; approvals.value = []; artifacts.value = []; events.value = []; cursor.value = 0
+  checkpoint.value = undefined; confirmedStopped.value = false; workspaceReviewed.value = false
   history.value = null; historyAfter.value = 0; artifact.value = undefined; content.value = ''; connection.value = 'connecting'
 }
 function clearSession() { ++sessionEpoch; ++runListEpoch; session.value = undefined; runs.value = []; runOffset.value = 0; clearRun() }
@@ -103,7 +107,7 @@ async function loadGrant() {
   const p = project.value?.id, epoch = projectEpoch
   if (!p) return
   const [g, lock] = await Promise.all([get<Grant>('/projects/' + p + '/execution-authorization'), get<Guard|null>('/projects/' + p + '/execution-guard')])
-  if (epoch === projectEpoch && !disposed) { grant.value = g; guard.value = lock; if (!g.authorized) { ++worktreeEpoch; worktrees.value = null; managedWorktrees.value = []; worktreeLoading.value = false; showWorktree.value = false; removingWorktree.value = undefined } }
+  if (epoch === projectEpoch && !disposed) { grant.value = g; if (guard.value?.runId !== lock?.runId) { confirmedStopped.value = false; workspaceReviewed.value = false } guard.value = lock; if (!g.authorized) { ++worktreeEpoch; worktrees.value = null; managedWorktrees.value = []; worktreeLoading.value = false; showWorktree.value = false; removingWorktree.value = undefined } }
 }
 async function inspectWorktrees(offset = managedOffset.value) {
   const id = project.value?.id, seq = ++worktreeEpoch
@@ -142,11 +146,13 @@ function updateRun(run: ManagedRun) {
   if (index >= 0) runs.value[index] = run
 }
 async function refreshDetails(id: string, epoch: number) {
-  const [run, a, f] = await Promise.all([
-    get<ManagedRun>('/runs/' + id), get<Approval[]>('/runs/' + id + '/approvals'), get<Artifact[]>('/runs/' + id + '/artifacts')
+  const [run, a, f, c] = await Promise.all([
+    get<ManagedRun>('/runs/' + id), get<Approval[]>('/runs/' + id + '/approvals'), get<Artifact[]>('/runs/' + id + '/artifacts'),
+    session.value?.runtimeId === 'native-api' ? get<CheckpointStatus>('/runs/' + id + '/checkpoint') : undefined
   ])
   if (epoch !== runEpoch || disposed) return
-  updateRun(run); approvals.value = a; artifacts.value = f
+  if (checkpoint.value?.checkpoint?.revision !== c?.checkpoint?.revision || !c?.recoverable) workspaceReviewed.value = false
+  updateRun(run); approvals.value = a; artifacts.value = f; checkpoint.value = c
 }
 async function checkStreamEnd(id: string, epoch: number, current: EventSource) {
   try {
@@ -229,9 +235,46 @@ async function createSession() {
 async function submitRun() {
   const s = session.value?.id
   if (!s) return
-  const r = await action(() => post<ManagedRun>('/runs',{sessionId:s,prompt:prompt.value,scenario:session.value?.runtimeId === 'stub' ? scenario.value : 'normal'}))
-  if (!r || session.value?.id !== s) return
-  prompt.value = ''; await chooseRun(r)
+  await createSubmission('start', '/runs', {sessionId:s,prompt:prompt.value,scenario:session.value?.runtimeId === 'stub' ? scenario.value : 'normal'})
+}
+
+async function createSubmission(kind: RunSubmission['kind'], path: string, body: RunSubmission['body']) {
+  if (busy.value || pendingSubmission.value || !project.value || !session.value) return
+  const request: RunSubmission = {kind, path, body, key: crypto.randomUUID(), projectId:project.value.id, sessionId:session.value.id}
+  try { saveSubmission(request) } catch(e) { report(e); return }
+  pendingSubmission.value = request
+  await resolveSubmission()
+}
+
+async function resolveSubmission() {
+  const request = pendingSubmission.value
+  if (!request || busy.value) return
+  const result = await action(async () => {
+    try {
+      const run = await post<ManagedRun>(request.path, request.body, request.key)
+      if (!run?.run || typeof run.run.id !== 'string' || run.run.sessionId !== request.sessionId) {
+        throw new Error(t('submissionUnconfirmed'))
+      }
+      clearSubmission(); pendingSubmission.value = undefined
+      return run
+    } catch(e) {
+      // A rejected request did not create an attempt; ambiguous transport/server failures retain the exact key and body.
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408) {
+        clearSubmission(); pendingSubmission.value = undefined
+      }
+      throw e
+    }
+  })
+  if (!result) return
+  if (session.value?.id !== request.sessionId || project.value?.id !== request.projectId) {
+    const location = await action(async () => ({
+      project:await get<Project>('/projects/' + request.projectId), session:await get<Session>('/sessions/' + request.sessionId)
+    }))
+    if (!location) return
+    await chooseProject(location.project); await chooseSession(location.session)
+  }
+  if (request.kind === 'start') prompt.value = ''
+  await chooseRun(result)
   try { await loadRuns(0) } catch(e) { report(e) }
 }
 async function authorize() {
@@ -288,9 +331,31 @@ async function cancelRun() {
 }
 async function retry() {
   const id = selected.value?.run.id
-  if (!id || !window.confirm(t('retryConfirm'))) return
-  const r = await action(() => post<ManagedRun>('/runs/' + id + '/retry'))
-  if (r && selected.value?.run.id === id) { await chooseRun(r); try { await loadRuns(0) } catch(e) { report(e) } }
+  if (!id || pendingSubmission.value || !window.confirm(t('retryConfirm'))) return
+  await createSubmission('retry', '/runs/' + id + '/retry', {})
+}
+async function pauseRun() {
+  const id = selected.value?.run.id
+  if (!id) return
+  const r = await action(() => post<ManagedRun>('/runs/' + id + '/pause'))
+  if (r && selected.value?.run.id === id) { updateRun(r); await tick() }
+}
+async function reconcileGuard() {
+  const id = selected.value?.run.id, p = project.value?.id
+  if (!id || !p || guard.value?.runId !== id || !confirmedStopped.value || selected.value?.run.state !== 'PAUSED') return
+  const result = await action(() => post<Guard>('/projects/' + p + '/execution-guard/reconcile', {runId:id,confirmedStopped:true}))
+  if (result && selected.value?.run.id === id) { confirmedStopped.value = false; await tick() }
+}
+async function resumeRun() {
+  const id = selected.value?.run.id
+  if (!id || !checkpoint.value?.recoverable || !workspaceReviewed.value || guard.value || pendingSubmission.value) return
+  await createSubmission('resume', '/runs/' + id + '/resume', {confirmWorkspaceReviewed:true})
+}
+async function openContinuation() {
+  const id = checkpoint.value?.resumedRunId
+  if (!id) return
+  const run = await action(() => get<ManagedRun>('/runs/' + id))
+  if (run) { await chooseRun(run); try { await loadRuns(0) } catch(e) { report(e) } }
 }
 async function decide(a: Approval, approved: boolean) {
   const id = selected.value?.run.id
@@ -355,6 +420,10 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
       </div>
     </header>
     <div v-if="error" class="error" role="alert"><div><b>{{t('error')}}:</b> {{error}}</div><button @click="error=''">{{t('close')}}</button></div>
+    <section v-if="pendingSubmission && !busy" class="notice pending-submission" role="status">
+      <div><b>{{t('submissionUnconfirmed')}}</b><p>{{t('submissionNote')}}</p></div>
+      <button :disabled="busy" @click="resolveSubmission">{{t('checkSubmission')}}</button>
+    </section>
     <div class="layout">
       <aside class="sidebar">
         <section class="side-section">
@@ -445,10 +514,10 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
               <p class="muted">{{session.runtimeId==='stub'?t('stubNote'):session.runtimeId==='codex'?t('codexNote'):session.runtimeId==='native-api'?t('nativeNote'):t('externalNote')}}</p>
               <div class="capabilities" :aria-label="t('capabilities')"><span v-for="c in capabilities(session.runtimeId)" :key="c" class="pill">{{capabilityLabel(c)}}</span></div>
               <form @submit.prevent="submitRun">
-                <textarea v-model="prompt" :placeholder="t('prompt')" rows="3" maxlength="16384" required :disabled="busy"></textarea>
+                <textarea v-model="prompt" :placeholder="t('prompt')" rows="3" maxlength="16384" required :disabled="busy || !!pendingSubmission"></textarea>
                 <div class="composer-bottom">
                   <label v-if="session.runtimeId==='stub'" class="inline-label">{{t('scenario')}}<select v-model="scenario"><option value="normal">{{t('normal')}}</option><option value="approval">{{t('approval')}}</option><option value="wait">{{t('wait')}}</option></select></label>
-                  <button class="primary" :disabled="busy || !prompt.trim() || (session.runtimeId!=='stub' && (!grant?.authorized || !!guard))">{{t('startRun')}}</button>
+                  <button class="primary" :disabled="busy || !!pendingSubmission || !prompt.trim() || (session.runtimeId!=='stub' && (!grant?.authorized || !!guard))">{{t('startRun')}}</button>
                 </div>
               </form>
             </section>
@@ -469,8 +538,27 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
                 <div v-if="selected.cancellationRequestedAt && !terminal(selected.run.state)" class="notice">{{t('cancellation')}}</div>
                 <div class="actions">
                   <button :disabled="busy || terminal(selected.run.state) || !!selected.cancellationRequestedAt || (selected.run.state==='PAUSED' && guard?.runId===selected.run.id)" @click="cancelRun">{{t('cancelRun')}}</button>
-                  <button :disabled="busy || !['FAILED','CANCELED','PAUSED'].includes(selected.run.state) || !!guard" @click="retry">{{t('retry')}}</button>
+                  <button :disabled="busy || !!pendingSubmission || !['FAILED','CANCELED','PAUSED'].includes(selected.run.state) || !!guard" @click="retry">{{t('retry')}}</button>
+                  <button v-if="session.runtimeId==='native-api'" :disabled="busy || !['RUNNING','WAITING_APPROVAL'].includes(selected.run.state) || !!selected.cancellationRequestedAt || !!checkpoint?.pauseRequested" @click="pauseRun">{{t('pauseAtCheckpoint')}}</button>
                 </div>
+                <section v-if="session.runtimeId==='native-api' && checkpoint" class="detail-section checkpoint-panel">
+                  <div class="section-title"><h3>{{t('checkpoint')}}</h3><span :class="['pill',checkpoint.recoverable?'success':'neutral']">{{checkpoint.recoverable?t('checkpointReady'):t('checkpointUnavailable')}}</span></div>
+                  <p v-if="checkpoint.checkpoint" class="checkpoint-summary">{{checkpoint.checkpoint.summary}}</p>
+                  <div v-if="checkpoint.checkpoint" class="detail-meta"><span>{{t('checkpointRevision')}} {{checkpoint.checkpoint.revision}}</span><time>{{date(checkpoint.checkpoint.createdAt)}}</time></div>
+                  <p class="muted">{{checkpoint.reason}}</p>
+                  <div v-if="checkpoint.pauseRequested && ['RUNNING','WAITING_APPROVAL'].includes(selected.run.state)" class="notice"><b>{{t('pausePending')}}</b><p>{{t('pauseNote')}}</p></div>
+                  <div v-if="checkpoint.pendingOperation" class="notice checkpoint-operation"><b>{{selected.run.state==='PAUSED'?t('uncertainOperation'):t('activeOperation')}}</b><p>{{checkpoint.pendingOperation.description}}</p><small class="muted">{{date(checkpoint.pendingOperation.startedAt)}}</small></div>
+                  <form v-if="selected.run.state==='PAUSED' && guard?.runId===selected.run.id" class="form-stack checkpoint-reconcile" @submit.prevent="reconcileGuard">
+                    <label class="checkbox-label"><input v-model="confirmedStopped" type="checkbox">{{t('executionStopped')}}</label>
+                    <button :disabled="busy || !confirmedStopped">{{t('reconcileExecution')}}</button>
+                  </form>
+                  <form v-if="selected.run.state==='PAUSED' && !checkpoint.resumedRunId" class="form-stack checkpoint-resume" @submit.prevent="resumeRun">
+                    <p class="muted">{{t('resumeNote')}}</p>
+                    <label class="checkbox-label"><input v-model="workspaceReviewed" type="checkbox" :disabled="!checkpoint.recoverable || !!guard">{{t('workspaceReviewed')}}</label>
+                    <button class="primary" :disabled="busy || !!pendingSubmission || !checkpoint.recoverable || !!guard || !workspaceReviewed">{{t('resumeCheckpoint')}}</button>
+                  </form>
+                  <button v-if="checkpoint.resumedRunId" :disabled="busy" @click="openContinuation">{{t('openContinuation')}} · {{short(checkpoint.resumedRunId)}}</button>
+                </section>
                 <section v-if="approvals.length" class="detail-section">
                   <div class="section-title"><h3>{{t('approvals')}}</h3><span>{{approvals.length}}</span></div>
                   <article v-for="a in approvals" :key="a.id" class="approval">

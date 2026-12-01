@@ -41,11 +41,11 @@ class DatabaseOwnershipTest {
         Path future = temporary.resolve("future.db");
         try (var ignored = new SqliteExecutionStore(future)) { }
         try (var db = DriverManager.getConnection("jdbc:sqlite:" + future); var sql = db.createStatement()) {
-            sql.execute("PRAGMA user_version=4");
+            sql.execute("PRAGMA user_version=5");
         }
         assertThrows(StoreException.class, () -> new SqliteExecutionStore(future));
         try (var db = DriverManager.getConnection("jdbc:sqlite:" + future); var sql = db.createStatement()) {
-            sql.execute("PRAGMA user_version=3");
+            sql.execute("PRAGMA user_version=4");
         }
         try (var ignored = new SqliteExecutionStore(future)) { }
 

@@ -141,7 +141,7 @@ The base URL is `http://127.0.0.1:7820`. Identifiers are UUID strings. Creation 
 | Method and path | Body/query and result |
 | --- | --- |
 | `GET /actuator/health` | Basic application health |
-| `GET /api/v1/system` | M4 implementation candidate / SQLITE / external-runtime preflight availability report |
+| `GET /api/v1/system` | M5 implementation candidate / SQLITE / external-runtime preflight availability report |
 | `GET /api/v1/runtimes` | Available runtime descriptors and implemented capabilities |
 | `GET /api/v1/runtimes/status` | `{id, available, version, message}` entries, including unavailable runtimes |
 | `GET /api/v1/projects` | Optional `limit`, `offset`; project array |
@@ -257,6 +257,7 @@ python3 scripts/smoke.py
 python3 scripts/m1-smoke.py
 python3 scripts/m2-smoke.py
 python3 scripts/m4-smoke.py
+python3 scripts/m5-smoke.py
 ```
 
 Python 3 is required; the M2 script also requires Git. These use temporary workspace/database directories, ephemeral loopback ports and packaged JARs. M1 covers persistent CLI reads, SSE reconnect, approval, cancellation and true kill/restart recovery. M2 launches a deterministic Python protocol peer and covers runtime availability, authorization refusal/grant/revocation, correlated file approval, command denial, API/CLI artifact retention, process cancellation, unexpected exit and hard-kill/restart with an unreleased guard. It confirms its controlled peer stopped before explicitly reconciling that guard and permitting a new attempt. The peer's file change is simulated. Evidence goes under ignored `target/m1-smoke/` and `target/m2-smoke/`.
@@ -299,3 +300,21 @@ The `execvori-runtime-native` module owns direct model HTTP, typed tool messages
 execution loop. Domain/SPI/control remain JDK-only. [Native configuration and boundaries](native-harness.md)
 and [M4 evidence](verification/m4.md) distinguish local model fixtures from real-model acceptance.
 The fixture script performs real file/command work using synthetic inputs and never needs an account.
+
+
+## Native checkpoint workflow and idempotent submissions
+
+M5 adds `GET /api/v1/runs/{id}/checkpoint`, `POST /api/v1/runs/{id}/pause` and
+`POST /api/v1/runs/{id}/resume`. Resume requires JSON `{"confirmWorkspaceReviewed":true}` after
+explicit stopped-workspace reconciliation. It creates one linked attempt from a safe stored image,
+retains budgets/results and refuses uncertain in-flight operations. It does not reopen a terminal
+run or resume Codex/Claude/OpenCode internal threads. CLI commands are `runs checkpoint ID`,
+`runs pause ID`, and `runs resume ID --confirm-workspace-reviewed`.
+
+Start, retry and resume accept `Idempotency-Key`; their CLI equivalents accept
+`--idempotency-key KEY`. Matching key/input returns the original attempt, conflicting input is 409,
+and records survive restart. Native context compaction is controlled by
+`execvori.native-api.max-context-bytes` (default 262144, no greater than `max-request-bytes`).
+Read [context-recovery.md](context-recovery.md) before changing journal order or restore semantics.
+The packaged M5 smoke and expanded browser recovery test are account-free; their actual model
+responses are synthetic while files, commands, storage and process interruption are real.

@@ -20,13 +20,17 @@ final class PersistentCommands {
         Request request = parse(args);
         try (ControlClient client = new ControlClient(server)) {
             return request.watch() ? client.watch(request.path(), out, err)
-                    : client.request(request.method(), request.path(), request.json(), request.rawText(), out, err);
+                    : client.request(request.method(), request.path(), request.json(), request.rawText(),
+                            request.idempotencyKey(), out, err);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             err.println("Operation interrupted.");
             return 1;
         } catch (IOException exception) {
             err.println("Local server request failed: " + exception.getClass().getSimpleName());
+            if (request.idempotencyKey() != null) {
+                err.println("The response is unconfirmed. Repeat the same command with the same --idempotency-key to retrieve its attempt.");
+            }
             return 1;
         }
     }
@@ -121,18 +125,31 @@ final class PersistentCommands {
                 yield get("/api/v1/runs?" + query);
             }
             case "start" -> {
-                Map<String, String> options = options(args, 2, Set.of("--session", "--prompt", "--scenario"));
+                Map<String, String> options = options(args, 2, Set.of("--session", "--prompt", "--scenario", "--idempotency-key"));
                 String scenario = options.getOrDefault("--scenario", "normal");
                 if (!Set.of("normal", "approval", "wait").contains(scenario)) {
                     throw new IllegalArgumentException("--scenario must be normal, approval or wait");
                 }
                 yield post("/api/v1/runs", json(Map.of("sessionId", uuid(required(options, "--session")),
-                        "prompt", required(options, "--prompt"), "scenario", scenario)));
+                        "prompt", required(options, "--prompt"), "scenario", scenario)), idempotencyKey(options));
             }
-            case "show", "cancel", "retry" -> {
+            case "show", "cancel", "pause", "checkpoint" -> {
                 requireLength(args, 3);
                 String path = "/api/v1/runs/" + uuid(args[2]);
-                yield args[1].equals("show") ? get(path) : post(path + "/" + args[1], "{}");
+                yield args[1].equals("show") ? get(path) : args[1].equals("checkpoint")
+                        ? get(path + "/checkpoint") : post(path + "/" + args[1], "{}");
+            }
+            case "retry", "resume" -> {
+                if (args.length < 3) throw new IllegalArgumentException("A run ID is required");
+                boolean resume = args[1].equals("resume");
+                Map<String, String> options = options(args, 3, resume
+                        ? Set.of("--confirm-workspace-reviewed", "--idempotency-key") : Set.of("--idempotency-key"),
+                        resume ? Set.of("--confirm-workspace-reviewed") : Set.of());
+                if (resume && !options.containsKey("--confirm-workspace-reviewed")) {
+                    throw new IllegalArgumentException("--confirm-workspace-reviewed is required after reviewing the current workspace and reconciling any retained execution guard");
+                }
+                yield post("/api/v1/runs/" + uuid(args[2]) + "/" + args[1],
+                        resume ? json(Map.of("confirmWorkspaceReviewed", true)) : "{}", idempotencyKey(options));
             }
             case "events", "watch" -> {
                 if (args.length < 3) {
@@ -183,6 +200,19 @@ final class PersistentCommands {
 
     private static Request post(String path, String json) {
         return new Request("POST", path, json, false);
+    }
+
+    private static Request post(String path, String json, String idempotencyKey) {
+        return new Request("POST", path, json, false, false, idempotencyKey);
+    }
+
+    private static String idempotencyKey(Map<String, String> options) {
+        if (!options.containsKey("--idempotency-key")) return null;
+        String value = required(options, "--idempotency-key");
+        if (!value.matches("[A-Za-z0-9._:-]{1,128}")) {
+            throw new IllegalArgumentException("--idempotency-key must contain 1..128 letters, digits, dots, underscores, colons or hyphens");
+        }
+        return value;
     }
 
     private static Map<String, String> options(String[] args, int start, Set<String> allowed) {
@@ -299,9 +329,12 @@ final class PersistentCommands {
         output.append('"');
     }
 
-    private record Request(String method, String path, String json, boolean watch, boolean rawText) {
+    private record Request(String method, String path, String json, boolean watch, boolean rawText, String idempotencyKey) {
         Request(String method, String path, String json, boolean watch) {
-            this(method, path, json, watch, false);
+            this(method, path, json, watch, false, null);
+        }
+        Request(String method, String path, String json, boolean watch, boolean rawText) {
+            this(method, path, json, watch, rawText, null);
         }
     }
 }

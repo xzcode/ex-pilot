@@ -1,4 +1,4 @@
-# M4 native harness
+# Native harness (M4 foundation, M5 context/recovery)
 
 The `native-api` runtime runs the model/tool loop inside Execvori. It uses direct HTTP model
 requests, typed tool calls and the existing durable control plane. It is disabled by default.
@@ -118,15 +118,16 @@ accessible to that host account. There is no implicit permission escalation.
 | Setting under `execvori.native-api` | Default | Meaning |
 | --- | ---: | --- |
 | `request-timeout-seconds` | 30 | Header and body deadline for one HTTP request, including stalls. |
-| `run-timeout-seconds` | 300 | Whole-attempt wall time, including approvals and tools. |
+| `run-timeout-seconds` | 300 | Cumulative active execution time across checkpoint continuations, including approvals/tools; paused downtime is excluded. |
 | `command-timeout-seconds` | 60 | One named command's wall time. |
 | `max-turns` | 8 | Maximum model requests; a tool batch is refused when no follow-up turn remains. |
-| `max-tool-calls` | 24 | Maximum calls across the attempt; proposed batches must fit in full. |
+| `max-tool-calls` | 24 | Maximum calls across the checkpoint lineage; proposed batches must fit in full. |
 | `max-reported-tokens` | 100000 | Cumulative provider-reported input plus completion usage; checked before executing a response's tools. |
 | `max-completion-tokens` | 4096 | Per-request completion ceiling, further bounded by remaining reported-token budget. |
-| `max-request-bytes` | 1048576 | Serialized request size, including all retained conversation/tool messages. |
+| `max-request-bytes` | 1048576 | Hard serialized request ceiling. |
+| `max-context-bytes` | 262144 | Encoded full-request compaction threshold, including tool schemas; must not exceed `max-request-bytes`. |
 | `max-response-bytes` | 2097152 | Total SSE bytes for one response. Individual events also have a 512 KiB ceiling. |
-| `max-output-chars` | 65536 | Retained model text plus tool-result content per attempt; exhaustion prevents further model/tool work. |
+| `max-output-chars` | 65536 | Retained model text plus tool-result content across checkpoint continuations; exhaustion prevents further model/tool work. |
 | `max-file-bytes` | 16384 | Existing and proposed UTF-8 file size, keeping complete before/after reviews bounded. |
 
 Provider token counts become known after a response. The request's input-token cost can therefore
@@ -157,14 +158,18 @@ runtime does not kill arbitrary PIDs or claim an OS-level containment guarantee.
 
 An interrupted attempt is paused; pending approvals expire and its guard remains. It is never
 automatically replayed, resumed, or granted new permission. Confirm the old command and tools
-stopped, then use the existing CLI reconciliation. A retry is a fresh linked attempt. Context
-compaction, checkpoint recovery and idempotent tool policies remain M5.
+stopped, then use the existing CLI reconciliation. A retry is a fresh linked attempt. M5 adds
+explicit continuation from a safe committed checkpoint, cumulative budgets, local context
+compaction and a durable operation journal. An in-flight operation with an unknown outcome
+blocks continuation even after guard reconciliation. See [context-recovery.md](context-recovery.md)
+for pause/resume commands, exact semantics and the HTTP idempotency policy.
 
 ## Account-independent acceptance
 
 ```bash
 ./mvnw -B -ntp clean verify
 python3 scripts/m4-smoke.py
+python3 scripts/m5-smoke.py
 cd apps/web
 npm test
 ```

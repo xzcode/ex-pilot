@@ -1,4 +1,4 @@
-# Runtime and durable control contracts, M4 candidate
+# Runtime and durable control contracts, M5 candidate
 
 Status: Java runtime SPI, deterministic stub, durable local control, optional Codex/Claude Code/OpenCode adapters and the native model/tool harness. This remains an early interface version. Protocol fixtures and real-provider gates have separate evidence; see [M2 verification](verification/m2.md), [M3 verification](verification/m3.md) and [M4 verification](verification/m4.md) for what has actually run.
 
@@ -31,9 +31,9 @@ There are two deliberate execution paths. `DemoService.run(prompt)` creates and 
 | `codex`, adapter version `0.3.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Explicitly enabled, executable/version and supported login probes pass |
 | `claude-code`, adapter version `0.3.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Explicitly enabled; supported executable and local authentication probe; protocol and model access remain run-time gates |
 | `opencode`, adapter version `0.3.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Explicitly enabled; reviewed CLI version and supported account/state mode; workspace/policy checks also run per attempt |
-| `native-api`, profile version `0.4.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Operator-enabled destination/model and local key/host checks; no network probe; workspace filesystem and actual model access remain run-time gates |
+| `native-api`, profile version `0.5.0` | `STREAMING_TEXT`, `CANCELLATION`, `RESUME`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Operator-enabled destination/model and local key/host checks; no network probe; checkpoint continuation additionally validates its policy/workspace binding |
 
-An external availability version identifies the installed executable, while its descriptor version identifies the adapter. Status does not certify model access, quota or every run-specific policy check. Disabled/unavailable runtimes appear in `/api/v1/runtimes/status`; `/api/v1/runtimes` includes only currently available descriptors. No current adapter advertises `RESUME`.
+An external availability version identifies the installed executable, while its descriptor version identifies the adapter. Status does not certify model access, quota or every run-specific policy check. Disabled/unavailable runtimes appear in `/api/v1/runtimes/status`; `/api/v1/runtimes` includes only currently available descriptors. Only the native adapter advertises `RESUME`, for its own committed local context images; it does not resume provider-managed threads.
 
 `RuntimeDescriptor.requireCapability(...)` and the default `AgentRuntime.resumeSession(...)` throw `UnsupportedCapabilityException` with the runtime ID and missing capability. A newly opened session is not a resumed session.
 
@@ -187,7 +187,7 @@ A stub `SUCCEEDED` proves only its fixture contract. A simulated protocol succes
 ## M4 native execution additions
 
 `native-api` advertises streaming, cancellation, approval, tool-event and workspace-execution
-capabilities; it does not advertise resume. It uses the same canonical grant, exclusive guard,
+capabilities; M5 adds native checkpoint resume. It uses the same canonical grant, exclusive guard,
 durable cancellation and approval handler. Its direct model boundary has typed messages, tool
 definitions/calls, turn results and validated usage. Tool results retain content, error status,
 exit code and truncation in model history. Full response validation and whole-batch admission
@@ -203,3 +203,32 @@ A native `SUCCEEDED` means a complete accounted final model response followed ob
 cleanup; it does not independently establish coding correctness. The loopback fixture gates
 exercise the actual harness/file/command/control path, not provider quality or account access.
 See [native-harness.md](native-harness.md) and [M4 verification](verification/m4.md).
+
+## M5 checkpoint and submission contract
+
+`RuntimeCheckpoint(format, content, summary)` is a bounded, credential-free opaque image; the
+adapter validates its version, binding, conversation and counters. `RuntimeJournal.save`, `begin`
+and `complete` are synchronous durability boundaries supplied through the fifth `execute` argument.
+Adapters without `RESUME` reject that overload. The native direct-execution overload uses a
+transient journal and does not claim persisted recovery. `resumeSession` performs local-only image
+preflight; a restored session consumes its image for at most one execution.
+
+The control plane journals an intent before each model/tool operation. Completing an operation,
+updating its checkpoint and recording `CHECKPOINT_SAVED` are one transaction. `OPERATION_STARTED`,
+`CHECKPOINT_SAVED`, `RUN_RESUMED` and `CHECKPOINT_PAUSE_REQUESTED` are control-owned events; ordinary
+adapter callbacks cannot manufacture them. Journal writes are refused once shutdown suppresses
+runtime events, so incomplete evidence cannot become a recoverable image.
+
+`POST /runs/{id}/pause` requests a stop at the next committed boundary. `RuntimePauseException`
+propagates after resource cleanup and leaves the original run paused with its guard retained.
+`GET /runs/{id}/checkpoint` returns summary/integrity/pending-operation/recovery metadata only.
+`POST /runs/{id}/resume` requires `confirmWorkspaceReviewed: true`, an eligible paused source,
+no cancellation or pending operation, completed workspace reconciliation and a valid binding.
+It atomically creates one linked child and copies the exact seed; it does not reopen the source.
+An uncertain operation is never replayed or treated as complete merely because the guard was cleared.
+
+Start, fresh retry and resume accept an optional `Idempotency-Key`, scoped to action and target.
+The same key/input returns its original attempt across concurrency, completion and restart;
+conflicting input returns 409. The checkpoint source can have only one continuation independently
+of keys. Exact byte budgets, compaction loss, active-time accounting, metadata shapes and CLI/UI
+workflow are documented in [context-recovery.md](context-recovery.md).

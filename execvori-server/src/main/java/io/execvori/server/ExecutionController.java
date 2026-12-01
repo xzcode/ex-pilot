@@ -171,14 +171,15 @@ class ExecutionController {
     }
 
     @PostMapping(value = "/runs", consumes = MediaType.APPLICATION_JSON_VALUE)
-    Mono<ManagedRun> startRun(@RequestBody JsonNode body) {
+    Mono<ManagedRun> startRun(@RequestBody JsonNode body,
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
         UUID session = uuid(requiredString(body, "sessionId", 36), "sessionId");
         String prompt = requiredString(body, "prompt", ControlController.MAX_PROMPT_CHARS);
         String scenario = optionalString(body, "scenario", "normal", 32);
         if (!List.of("normal", "approval", "wait").contains(scenario)) {
             throw new IllegalArgumentException("scenario must be normal, approval or wait");
         }
-        return blocking(() -> executions.startRun(session, prompt, scenario));
+        return blocking(() -> executions.startRun(session, prompt, scenario, idempotencyKey));
     }
 
     @GetMapping("/runs/{id}")
@@ -192,8 +193,29 @@ class ExecutionController {
     }
 
     @PostMapping("/runs/{id}/retry")
-    Mono<ManagedRun> retry(@PathVariable UUID id) {
-        return blocking(() -> executions.retry(id));
+    Mono<ManagedRun> retry(@PathVariable UUID id,
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
+        return blocking(() -> executions.retry(id, idempotencyKey));
+    }
+
+    @GetMapping("/runs/{id}/checkpoint")
+    Mono<ExecutionService.CheckpointStatus> checkpoint(@PathVariable UUID id) {
+        return blocking(() -> executions.checkpoint(id));
+    }
+
+    @PostMapping("/runs/{id}/pause")
+    Mono<ManagedRun> pause(@PathVariable UUID id) {
+        return blocking(() -> executions.pause(id));
+    }
+
+    @PostMapping(value = "/runs/{id}/resume", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Mono<ManagedRun> resume(@PathVariable UUID id, @RequestBody JsonNode body,
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
+        JsonNode reviewed = body.get("confirmWorkspaceReviewed");
+        if (reviewed == null || !reviewed.isBoolean() || !reviewed.booleanValue()) {
+            throw new IllegalArgumentException("confirmWorkspaceReviewed must be true after reviewing the workspace and interrupted work");
+        }
+        return blocking(() -> executions.resume(id, true, idempotencyKey));
     }
 
     @GetMapping("/runs/{id}/artifacts")

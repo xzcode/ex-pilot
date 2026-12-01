@@ -1,6 +1,6 @@
 # Development roadmap
 
-Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
+Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 implementation/local gates passed, new-source platform checks pending**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
 
 | Stage | Scope | Acceptance gate |
 | --- | --- | --- |
@@ -9,7 +9,7 @@ Milestones are acceptance gates, not delivery-date promises. Status: **M1 comple
 | M2 — real gate pending | Optional Codex adapter, local execution, durable evidence and workspace ownership | Execute a real coding task in an authorized test repo, show diff and actual test output, handle cancellation and provider failure |
 | M3 — implementation candidate; acceptance gates open | Claude Code / OpenCode adapters, desktop/Web UI | Multiple projects and sessions, runtime capability discovery, Git worktree workflow, approvals, reconnect and consistent UI |
 | M4 — implementation/local gates passed; live gate deferred | Native harness foundation | Direct model API, typed tool loop, scoped file and named host-command tools, streaming, budget and cancellation |
-| M5 | Native context and durable recovery | Context compaction, interrupted-run recovery, idempotency policy and regression scenarios |
+| M5 — implementation/local gates passed; platform checks pending | Native context and durable recovery | Context compaction, interrupted-run recovery, idempotency policy and regression scenarios |
 | M6 | MCP, Skills and repository instructions | Explicit trust boundaries, dynamic tool discovery, versioned skills and instruction precedence |
 | M7 | Multi-agent scheduling | Dependency graph, bounded concurrency, separate workspaces, conflict handling and verification evidence |
 | M8 | Secure remote worker | Authenticated enrollment, leases, heartbeat, reconnect, revocation and isolation checks |
@@ -104,5 +104,22 @@ The [native guide](native-harness.md) states the exact boundaries: POSIX scoped 
 trusted foreground commands with host permissions, no OS sandbox, no exact pre-request spending
 guarantee and no remote billing-stop acknowledgment. The Java 21 macOS/Windows profiles explicitly refuse unsupported file execution.
 The existing desktop packaging goal remains separate. No previously blocked provider destination
-was contacted. Context compaction and native checkpoint/idempotency work remain M5; multi-agent
+was contacted. Context compaction and native checkpoint/idempotency work are delivered in M5; multi-agent
 scheduling remains M7.
+
+## M5 implementation and acceptance checklist
+
+- [x] Compact older complete exchanges locally under an encoded request-byte budget; preserve original instructions, recent tool/result pairing, identities and cumulative budgets.
+- [x] Persist versioned, checksummed context images and model/tool intents; atomically commit a completed operation and its next checkpoint.
+- [x] Support cooperative checkpoint pause and explicit continuation as a new linked attempt after stopped-process reconciliation and current-workspace review.
+- [x] Refuse continuation after uncertain in-flight operations, cancellation, changed configuration/scope, malformed images or consumed source checkpoints.
+- [x] Deduplicate start/retry/resume requests durably, including concurrent requests, lost responses and restarts.
+- [x] Expose checkpoint status, pause, recovery and retained-request checks in Web and CLI with English/Chinese UI.
+- [x] Pass 184 Java tests, 34 packaged groups and all 3 browser flows locally; record the actual corrections and limits.
+- [ ] Complete the new-source platform/native-package regressions and record exact workflow evidence.
+
+See [context and recovery](context-recovery.md) and [M5 verification](verification/m5.md). Local
+compaction is lossy and introduces no summarizing model call. Unknown external effects cannot be
+made transactional with SQLite; they require inspection and are never silently replayed. Earlier
+account/destination-dependent gates remain deferred. The next feature milestone is M6: MCP, Skills
+and repository instruction precedence.

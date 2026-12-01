@@ -13,7 +13,7 @@ public record NativeOptions(boolean enabled, URI endpoint, String model, String 
                             boolean allowLoopbackHttp, Duration requestTimeout, Duration runTimeout,
                             int maxTurns, int maxToolCalls, long maxReportedTokens, int maxCompletionTokens,
                             int maxRequestBytes, int maxResponseBytes, int maxOutputChars, int maxFileBytes,
-                            Duration commandTimeout, Map<String, List<String>> commands) {
+                            Duration commandTimeout, Map<String, List<String>> commands, int maxContextBytes) {
     public NativeOptions {
         Objects.requireNonNull(endpoint, "endpoint");
         String host = endpoint.getHost();
@@ -45,7 +45,8 @@ public record NativeOptions(boolean enabled, URI endpoint, String model, String 
                 || maxRequestBytes < 1024 || maxRequestBytes > 4_194_304
                 || maxResponseBytes < 1024 || maxResponseBytes > 8_388_608
                 || maxOutputChars < 1024 || maxOutputChars > 1_048_576
-                || maxFileBytes < 1 || maxFileBytes > 16_384) {
+                || maxFileBytes < 1 || maxFileBytes > 16_384
+                || maxContextBytes < 1024 || maxContextBytes > maxRequestBytes) {
             throw new IllegalArgumentException("Native budgets exceed the supported bounds");
         }
         Map<String, List<String>> copied = new LinkedHashMap<>();
@@ -69,6 +70,18 @@ public record NativeOptions(boolean enabled, URI endpoint, String model, String 
         });
         if (copied.size() > 32) throw new IllegalArgumentException("At most 32 named commands can be configured");
         commands = Map.copyOf(copied);
+    }
+
+    /** Source-compatible M4 settings receive a bounded deterministic compaction budget. */
+    public NativeOptions(boolean enabled, URI endpoint, String model, String apiKeyEnvironment,
+                         boolean allowLoopbackHttp, Duration requestTimeout, Duration runTimeout,
+                         int maxTurns, int maxToolCalls, long maxReportedTokens, int maxCompletionTokens,
+                         int maxRequestBytes, int maxResponseBytes, int maxOutputChars, int maxFileBytes,
+                         Duration commandTimeout, Map<String, List<String>> commands) {
+        this(enabled, endpoint, model, apiKeyEnvironment, allowLoopbackHttp, requestTimeout, runTimeout,
+                maxTurns, maxToolCalls, maxReportedTokens, maxCompletionTokens, maxRequestBytes,
+                maxResponseBytes, maxOutputChars, maxFileBytes, commandTimeout, commands,
+                Math.min(262_144, maxRequestBytes));
     }
 
     public static NativeOptions disabled() {

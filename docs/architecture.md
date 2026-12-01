@@ -1,6 +1,6 @@
 # Execvori EX architecture
 
-This document describes the local execution implementation through the M4 candidate and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) defines the adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records durable control and [ADR 0006](adr/0006-optional-codex-app-server.md) records the optional Codex process boundary. Implementation status and observed real-provider acceptance are tracked separately in [M2 verification](verification/m2.md) and [M3 verification](verification/m3.md).
+This document describes the local execution implementation through the M5 candidate and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) defines the adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records durable control and [ADR 0006](adr/0006-optional-codex-app-server.md) records the optional Codex process boundary. Implementation status and observed real-provider acceptance are tracked separately in [M2 verification](verification/m2.md) and [M3 verification](verification/m3.md).
 
 ## Module boundaries
 
@@ -14,6 +14,8 @@ flowchart TD
     Runtime --> Stub["Deterministic stub"]
     Runtime --> Codex["Codex adapter"]
     Runtime --> External["Claude and OpenCode adapters"]
+    Runtime --> Native["Native model and context loop"]
+    Native --> HTTP["Streaming model HTTP"]
     Codex --> Process["Owned app-server process"]
     External --> FileTools["Owned file-tool sessions"]
     Control --> Store["Execution store interface"]
@@ -29,7 +31,7 @@ flowchart TD
 | `execvori-runtime-stub` | Deterministic runtime without model or workspace side effects |
 | `execvori-runtime-codex` | Bounded JSON-RPC transport, policy validation, scoped file approvals and process cleanup |
 | `execvori-runtime-external` | Claude stdio/OpenCode ACP, file-tool scope, account/policy preflight and owned processes |
-| `execvori-runtime-native` | Direct model HTTP, typed tool loop, reviewed files/named commands, budgets and usage |
+| `execvori-runtime-native` | Direct model HTTP, reviewed tools, local compaction, checkpoints and cumulative budgets |
 | `execvori-control` | Background orchestration, approval/cancel/retry behavior and storage interface |
 | `execvori-storage` | SQLite migrations, transactions, durable queries and database ownership |
 | `execvori-server` | HTTP validation, composition, bounded offloading and SSE transport |
@@ -160,3 +162,30 @@ server readers recognize it; older server binaries are not a supported downgrade
 containing the new event. HTTP-only work has no invented provider PID; actual named commands
 record their own PID for the existing workspace-guard reconciliation. Detailed limits and authority
 are documented in [native-harness.md](native-harness.md); actual gates are in [M4 verification](verification/m4.md).
+
+
+## Native context and explicit continuation (M5)
+
+The native module owns its versioned context image, policy binding and deterministic compaction.
+It measures the full encoded request before a model call, preserves original instructions and
+whole recent tool exchanges, and summarizes older completed exchanges as bounded untrusted
+observations. Context limits do not reset cumulative execution budgets or call identities.
+
+The SPI `RuntimeJournal` makes persistence a synchronous execution boundary. Migration V004 adds
+operation intents, checksummed checkpoints, continuation relations, pause requests and idempotency
+records. A model/tool intent commits before any invocation; its known result and next checkpoint
+commit atomically after normal result events. A lost acknowledgement or unfinished operation remains
+uncertain. Neither reconciliation nor a process restart makes it eligible for automatic replay.
+
+Checkpoint pause is cooperative and preserves the existing workspace guard. Explicit resume requires
+a paused, uncanceled source, no unresolved operation, reconciled ownership, current-workspace review
+and a matching context/policy binding. Preflight performs no model request. Child creation, source
+consumption, copied seed and idempotency assignment form one transaction. The source remains a
+historical paused record; its continuation independently determines whether workspace cleanup is
+blocked. Model/tool operation IDs remain unique along that continuation lineage.
+
+HTTP start, fresh retry and resume can be keyed idempotently. The browser retains an uncertain
+submission and its original key in tab session storage, then offers explicit re-submission with that
+same key. This prevents duplicate tasks after a lost response without introducing automatic provider
+retries. The CLI supports caller-supplied keys. See [context-recovery.md](context-recovery.md) for
+exact contracts and limitations and [M5 verification](verification/m5.md) for observed outcomes.

@@ -22,7 +22,7 @@ import java.util.function.Supplier;
 /** Native tool loop; discovery is local-only and never contacts the configured model destination. */
 public final class NativeRuntime implements AgentRuntime {
     public static final String ID = "native-api";
-    static final String VERSION = "0.4.0";
+    static final String VERSION = "0.5.0";
     private final NativeOptions options;
     private final Supplier<NativeModel> models;
     private final Set<NativeSession> sessions = ConcurrentHashMap.newKeySet();
@@ -38,7 +38,8 @@ public final class NativeRuntime implements AgentRuntime {
     @Override public RuntimeDescriptor descriptor() {
         return new RuntimeDescriptor(ID, "Native API (reviewed file and named command tools)", VERSION,
                 Set.of(RuntimeCapability.STREAMING_TEXT, RuntimeCapability.CANCELLATION,
-                        RuntimeCapability.APPROVALS, RuntimeCapability.TOOL_EVENTS, RuntimeCapability.WORKSPACE_EXECUTION));
+                        RuntimeCapability.APPROVALS, RuntimeCapability.TOOL_EVENTS, RuntimeCapability.WORKSPACE_EXECUTION,
+                        RuntimeCapability.RESUME));
     }
 
     @Override public RuntimeAvailability availability() {
@@ -67,6 +68,18 @@ public final class NativeRuntime implements AgentRuntime {
     }
 
     @Override public RuntimeSession openSession(SessionRequest request) {
+        return createSession(request, null);
+    }
+
+    @Override public RuntimeSession resumeSession(SessionRequest request, String checkpoint) {
+        Objects.requireNonNull(checkpoint, "checkpoint");
+        try { return createSession(request, checkpoint); }
+        catch (NativeModelException | NativeTools.ToolException invalid) {
+            throw new IllegalArgumentException("Native checkpoint is incompatible with the current workspace, profile or remaining budgets");
+        }
+    }
+
+    private RuntimeSession createSession(SessionRequest request, String checkpoint) {
         Objects.requireNonNull(request, "request");
         RuntimeAvailability readiness = availability();
         if (!readiness.available()) throw new IllegalStateException(readiness.message());
@@ -76,8 +89,17 @@ public final class NativeRuntime implements AgentRuntime {
                 throw new IllegalArgumentException("Native execution requires an existing non-root workspace");
             }
             NativeTools.assertSupported(workspace);
+            String binding = NativeContext.binding(workspace, options);
+            if (checkpoint != null) {
+                NativeContext restored = NativeContext.restore(checkpoint, binding, options);
+                try (NativeTools validation = new NativeTools(workspace, options.commands(), options.commandTimeout(),
+                        options.maxFileBytes(), options.maxOutputChars())) {
+                    for (NativeModel.Message message : restored.history)
+                        for (NativeModel.ToolCall call : message.toolCalls()) validation.validate(call);
+                }
+            }
             NativeSession session = new NativeSession(this, options, workspace,
-                    new Session(UUID.randomUUID(), request.project().id(), ID, Instant.now()), models);
+                    new Session(UUID.randomUUID(), request.project().id(), ID, Instant.now()), models, binding, checkpoint);
             sessions.add(session);
             if (closed.get()) { session.close(); throw new IllegalStateException("Native runtime is closed"); }
             return session;

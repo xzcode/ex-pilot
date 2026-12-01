@@ -11,6 +11,7 @@ import io.execvori.domain.WorkspaceExecutionGuard;
 import io.execvori.runtime.spi.EventPayload;
 import io.execvori.runtime.spi.EventType;
 import io.execvori.runtime.spi.RuntimeEvent;
+import io.execvori.runtime.spi.RuntimeCheckpoint;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -39,6 +40,20 @@ public interface ExecutionStore extends AutoCloseable {
     Optional<Session> findSession(UUID id);
     List<Session> listSessions(UUID projectId, int limit, long offset);
     ManagedRun createRun(ManagedRun run);
+    ManagedRun createRun(ManagedRun run, IdempotencyRequest idempotency);
+    Optional<ManagedRun> findIdempotentRun(IdempotencyRequest idempotency);
+    ManagedRun createResumedRun(ManagedRun child, UUID sourceRunId, long expectedRevision,
+                                String expectedSha256, IdempotencyRequest idempotency);
+    Optional<RunCheckpoint> findCheckpoint(UUID runId);
+    Optional<RunCheckpoint> findResumeCheckpoint(UUID childRunId);
+    Optional<UUID> resumedRunId(UUID sourceRunId);
+    Optional<RunOperation> pendingOperation(UUID runId);
+    List<RunOperation> operations(UUID runId);
+    void saveCheckpoint(UUID runId, RuntimeCheckpoint checkpoint, Instant now);
+    void beginOperation(UUID runId, String operationId, String kind, String description, Instant now);
+    void completeOperation(UUID runId, String operationId, RuntimeCheckpoint checkpoint, Instant now);
+    ManagedRun requestCheckpointPause(UUID runId, Instant now);
+    boolean isCheckpointPauseRequested(UUID runId);
     Optional<ManagedRun> findRun(UUID id);
     List<ManagedRun> listRuns(UUID sessionId, int limit, long offset);
     List<ManagedRun> queuedRuns(int limit);

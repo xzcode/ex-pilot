@@ -3,7 +3,8 @@
 The Vue 3 / TypeScript console controls the durable local execution service from a browser or
 the Tauri desktop shell. Runtime implementation, desktop packages and live-provider acceptance
 are tracked separately in the [M3 verification record](verification/m3.md). The new native API
-workflow and its account-independent gate are documented in [M4 verification](verification/m4.md).
+workflow is documented in [M4 verification](verification/m4.md); checkpoint recovery and idempotent
+submission are covered by [M5 verification](verification/m5.md).
 
 ## Build and launch
 
@@ -44,8 +45,16 @@ can omit the frontend and continue to use the API/CLI. Do not commit the generat
   endpoint overrides or model-supplied executable arguments.
 - Artifact inspection renders stored text without HTML interpretation, with provenance, byte
   count, truncation and SHA-256 metadata. It does not assert independent code verification.
-- Interrupted workspace guards are visible; reconciliation remains a CLI operation requiring
-  an actual stopped-process check. The browser never automatically clears a guard.
+- Native runs show their committed checkpoint, unresolved operation and recovery eligibility.
+  **Pause at checkpoint** stops after the current complete operation; approval decisions are still
+  required. Explicit reconciliation is available in the UI after confirming that the previous
+  process and its tools have stopped. After reviewing the current workspace, **Resume from checkpoint**
+  creates a linked continuation with retained results/budgets. Unknown outcomes block continuation.
+  The browser never automatically clears a guard or resumes work.
+- New runs, fresh retries and continuations carry idempotency keys. A lost/ambiguous response retains
+  the exact request/key in tab session storage; after reload **Check submission** resends it only on
+  explicit action. The same key cannot create another attempt. Other task-creating controls remain
+  disabled while the result is uncertain. See [context-recovery.md](context-recovery.md).
 - Projects, sessions and runs are paginated; there is no new lifetime record limit. Refresh
   the lists to see changes made by another local client. The selected active run is refreshed
   periodically. Language (English, Simplified Chinese or system) and theme (system, black,

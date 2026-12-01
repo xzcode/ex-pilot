@@ -1,6 +1,7 @@
 package io.execvori.server;
 
 import io.execvori.control.RuntimeUnavailableException;
+import io.execvori.control.RecoveryConflictException;
 import io.execvori.control.WorkspaceAuthorizationException;
 import io.execvori.control.WorktreeConflictException;
 import io.execvori.control.store.StoreConflictException;
@@ -17,6 +18,12 @@ import org.springframework.web.server.UnsupportedMediaTypeStatusException;
 
 @RestControllerAdvice
 class ApiExceptionHandler {
+    @ExceptionHandler(RecoveryConflictException.class)
+    ResponseEntity<ApiError> recoveryConflict(RecoveryConflictException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON)
+                .body(new ApiError("RECOVERY_CONFLICT", exception.getMessage()));
+    }
+
     @ExceptionHandler(WorktreeConflictException.class)
     ResponseEntity<ApiError> worktreeConflict(WorktreeConflictException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON)
