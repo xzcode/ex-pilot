@@ -7,7 +7,6 @@ model fixture. No result here establishes live-provider/model acceptance.
 """
 
 import argparse
-import base64
 import hashlib
 from http.client import HTTPSConnection
 import importlib.util
@@ -37,31 +36,27 @@ M2, M1 = M4.M2, M4.M1
 require, successful, request = M1.require, M1.successful, M1.request
 
 
-def private_file(path, data=None):
+def private_file(path, data=None, *, java):
     """Create/restrict an operator file without putting its secret in process argv."""
     if data is not None:
         with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as output:
+            if os.name == "nt":
+                owner_acl(path, java)
             output.write(data if isinstance(data, bytes) else data.encode("utf-8"))
     if os.name != "nt":
         path.chmod(0o600)
         return
-    # A fresh owner-only DACL also removes explicit inherited CI runner grants.
-    script = """
-$ErrorActionPreference = 'Stop'
-$p = [Environment]::GetEnvironmentVariable('EX_M8_PRIVATE_PATH')
-$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
-$acl = New-Object System.Security.AccessControl.FileSecurity
-$acl.SetOwner($sid)
-$acl.SetAccessRuleProtection($true, $false)
-$rule = New-Object System.Security.AccessControl.FileSystemAccessRule($sid, 'FullControl', 'Allow')
-$acl.SetAccessRule($rule)
-Set-Acl -LiteralPath $p -AclObject $acl
-"""
-    encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
-    environment = dict(os.environ, EX_M8_PRIVATE_PATH=str(path))
-    completed = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
-                               env=environment, capture_output=True, timeout=30)
-    require(completed.returncode == 0, "Could not restrict a temporary M8 operator file to its owner")
+    if data is None:
+        owner_acl(path, java)
+
+
+def owner_acl(path, java):
+    # Use the same JDK ACL operation as the Windows gateway/client tests, retaining the owner.
+    helper = ROOT / "scripts" / "fixtures" / "M8PrivateFile.java"
+    completed = subprocess.run([java, "-Dfile.encoding=UTF-8", "--source", "21", str(helper), str(path)],
+                               capture_output=True, timeout=30)
+    diagnostic = (completed.stderr or completed.stdout).decode("utf-8", errors="replace")[-4096:]
+    require(completed.returncode == 0, "Could not restrict a temporary M8 operator file to its owner: " + diagnostic)
 
 
 def wait_for(action, message, timeout=20):
@@ -226,14 +221,14 @@ def exercise(args, jars, evidence, checks, facts, secret_values):
             password = secrets.token_urlsafe(32)
             secret_values.append(password)
             password_file, key_store, certificate_file = task / "tls-password", task / "worker.p12", task / "worker.der"
-            private_file(password_file, password + "\n")
+            private_file(password_file, password + "\n", java=args.java)
             java_path = Path(args.java).resolve()
             keytool = java_path.with_name("keytool.exe" if os.name == "nt" else "keytool")
             require(keytool.is_file(), "The M8 TLS gate requires keytool alongside the selected Java executable")
             M2.command([keytool, "-genkeypair", "-alias", "m8-fixture", "-keyalg", "RSA", "-keysize", "2048",
                         "-validity", "2", "-dname", "CN=localhost", "-ext", "SAN=ip:127.0.0.1,dns:localhost",
                         "-storetype", "PKCS12", "-keystore", key_store, "-storepass:file", password_file, "-noprompt"])
-            private_file(key_store)
+            private_file(key_store, java=args.java)
             M2.command([keytool, "-exportcert", "-alias", "m8-fixture", "-keystore", key_store,
                         "-storepass:file", password_file, "-file", certificate_file])
             certificate = certificate_file.read_bytes()
@@ -275,7 +270,7 @@ def exercise(args, jars, evidence, checks, facts, secret_values):
 
             def configuration(name, workspace, native=False):
                 token_file = task / (name + "-token")
-                private_file(token_file, enrollment(name) + "\n")
+                private_file(token_file, enrollment(name) + "\n", java=args.java)
                 value = {"controller": origin, "serverCertificateSha256": gateway["certificateSha256"],
                          "allowLoopbackHttp": False, "stateDirectory": str(task / (name + "-state")),
                          "enrollmentTokenFile": str(token_file),
@@ -283,7 +278,7 @@ def exercise(args, jars, evidence, checks, facts, secret_values):
                 if native:
                     value["nativeApi"] = native_options
                 config = task / (name + ".json")
-                private_file(config, json.dumps(value))
+                private_file(config, json.dumps(value), java=args.java)
                 return config
 
             def worker_process(config, label):
