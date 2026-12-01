@@ -121,13 +121,14 @@ abstract class ExternalRuntime implements AgentRuntime {
         });
         try {
             owned.process().getOutputStream().close();
-            if (!owned.process().waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) throw new ProviderException("Provider preflight timed out");
+            if (!owned.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) throw new ProviderException("Provider preflight timed out");
             reader.join(1000);
             if (reader.isAlive() || excessive.get()) throw new ProviderException("Provider preflight exceeded its output bound");
             return new Probe(owned.process().exitValue(), bytes.toString(StandardCharsets.UTF_8));
         } finally {
-            if (!owned.stop(Duration.ofSeconds(2))) throw new RuntimeCleanupException("Provider preflight cleanup could not be confirmed");
+            boolean stopped = owned.stop(Duration.ofSeconds(2));
             reader.interrupt();
+            if (!stopped) throw new RuntimeCleanupException("Provider preflight cleanup could not be confirmed");
         }
     }
     record Probe(int exitCode, String output) { }

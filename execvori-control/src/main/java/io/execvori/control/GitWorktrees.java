@@ -24,6 +24,7 @@ public final class GitWorktrees {
             throw new IllegalArgumentException("Worktree inventory requires an existing Git worktree root");
         }
         Process process = null;
+        OwnedGitProcess owned = null;
         Thread reader = null;
         try {
             ProcessBuilder builder = new ProcessBuilder("git", "--no-optional-locks", "-C",
@@ -37,6 +38,7 @@ public final class GitWorktrees {
             }
             builder.environment().put("GIT_OPTIONAL_LOCKS", "0");
             process = builder.start();
+            owned = new OwnedGitProcess(process);
             process.getOutputStream().close();
             var input = process.getInputStream();
             AtomicReference<byte[]> data = new AtomicReference<>();
@@ -44,7 +46,7 @@ public final class GitWorktrees {
                 try (input) { data.set(input.readNBytes(MAX_BYTES + 1)); }
                 catch (IOException ignored) { }
             });
-            if (!process.waitFor(5, TimeUnit.SECONDS)) {
+            if (!owned.waitFor(5, TimeUnit.SECONDS)) {
                 throw new IllegalArgumentException("Git worktree inventory timed out or exceeded its output limit");
             }
             reader.join(1000);
@@ -59,11 +61,9 @@ public final class GitWorktrees {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Git worktree inventory interrupted");
         } finally {
-            if (process != null) {
-                process.descendants().forEach(ProcessHandle::destroyForcibly);
-                if (process.isAlive()) process.destroyForcibly();
-            }
+            boolean stopped = OwnedGitProcess.stop(owned, process);
             if (reader != null && reader.isAlive()) reader.interrupt();
+            if (!stopped) throw new IllegalArgumentException("Git inventory process cleanup was not confirmed; inspect its owned processes");
         }
     }
 

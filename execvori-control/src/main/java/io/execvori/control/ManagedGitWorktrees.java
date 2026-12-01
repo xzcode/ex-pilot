@@ -215,6 +215,7 @@ final class ManagedGitWorktrees {
 
     private static Result runAllowFailure(Path root, boolean protectHooks, String... args) {
         Process process = null;
+        OwnedGitProcess owned = null;
         Thread reader = null;
         Path emptyHooks = null;
         try {
@@ -230,6 +231,7 @@ final class ManagedGitWorktrees {
             builder.environment().put("GIT_OPTIONAL_LOCKS", "0");
             builder.environment().put("GIT_TERMINAL_PROMPT", "0");
             process = builder.start();
+            owned = new OwnedGitProcess(process);
             process.getOutputStream().close();
             var input = process.getInputStream();
             AtomicReference<byte[]> data = new AtomicReference<>();
@@ -237,7 +239,7 @@ final class ManagedGitWorktrees {
                 try (input) { data.set(input.readNBytes(MAX_OUTPUT + 1)); }
                 catch (IOException ignored) { }
             });
-            if (!process.waitFor(45, TimeUnit.SECONDS)) throw conflict("Git exceeded the operation deadline; reconcile the recorded worktree before further use");
+            if (!owned.waitFor(45, TimeUnit.SECONDS)) throw conflict("Git exceeded the operation deadline; reconcile the recorded worktree before further use");
             reader.join(1000);
             byte[] bytes = data.get();
             if (reader.isAlive() || bytes == null || bytes.length > MAX_OUTPUT) throw conflict("Git exceeded the operation output limit");
@@ -248,20 +250,7 @@ final class ManagedGitWorktrees {
             Thread.currentThread().interrupt();
             throw conflict("Git operation was interrupted; reconcile the recorded worktree before further use");
         } finally {
-            boolean cleanupUnconfirmed = false;
-            if (process != null) {
-                boolean interrupted = Thread.interrupted();
-                try {
-                    var descendants = process.descendants().toList();
-                    descendants.forEach(ProcessHandle::destroyForcibly);
-                    if (process.isAlive()) process.destroyForcibly();
-                    try { process.waitFor(3, TimeUnit.SECONDS); }
-                    catch (InterruptedException signal) { interrupted = true; }
-                    cleanupUnconfirmed = process.isAlive() || descendants.stream().anyMatch(ProcessHandle::isAlive);
-                } finally {
-                    if (interrupted) Thread.currentThread().interrupt();
-                }
-            }
+            boolean cleanupUnconfirmed = !OwnedGitProcess.stop(owned, process);
             if (reader != null && reader.isAlive()) reader.interrupt();
             if (emptyHooks != null) {
                 try { Files.deleteIfExists(emptyHooks); } catch (IOException ignored) { }

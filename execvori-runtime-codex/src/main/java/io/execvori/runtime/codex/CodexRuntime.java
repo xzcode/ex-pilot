@@ -5,6 +5,7 @@ import io.execvori.domain.Session;
 import io.execvori.runtime.spi.AgentRuntime;
 import io.execvori.runtime.spi.RuntimeAvailability;
 import io.execvori.runtime.spi.RuntimeCapability;
+import io.execvori.runtime.spi.RuntimeCleanupException;
 import io.execvori.runtime.spi.RuntimeDescriptor;
 import io.execvori.runtime.spi.RuntimeSession;
 import io.execvori.runtime.spi.SessionRequest;
@@ -163,13 +164,14 @@ public final class CodexRuntime implements AgentRuntime {
         });
         try {
             process.getOutputStream().close();
-            if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) throw new ProtocolException("Local process check timed out");
+            if (!owned.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) throw new ProtocolException("Local process check timed out");
             reader.join(1000);
             if (reader.isAlive() || excessive.get()) throw new ProtocolException("Local process check exceeded output bounds");
             return new Probe(process.exitValue(), output.toString(StandardCharsets.UTF_8));
         } finally {
-            owned.stop(Duration.ofSeconds(2));
+            boolean stopped = owned.stop(Duration.ofSeconds(2));
             reader.interrupt();
+            if (!stopped) throw new RuntimeCleanupException("Local process check cleanup could not be confirmed");
         }
     }
 

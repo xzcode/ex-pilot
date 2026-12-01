@@ -385,6 +385,7 @@ public final class WorkflowGitEvidence {
         private CommandResult command(String... args) {
             requireTime();
             Process process = null;
+            OwnedGitProcess owned = null;
             Thread reader = null;
             try {
                 List<String> argv = new ArrayList<>(List.of("git", "--no-optional-locks", "-c", "core.fsmonitor=false",
@@ -398,7 +399,7 @@ public final class WorkflowGitEvidence {
                 builder.environment().put("GIT_OPTIONAL_LOCKS", "0");
                 builder.environment().put("GIT_TERMINAL_PROMPT", "0");
                 builder.environment().put("GIT_NO_LAZY_FETCH", "1");
-                process = builder.start(); process.getOutputStream().close();
+                process = builder.start(); owned = new OwnedGitProcess(process); process.getOutputStream().close();
                 var input = process.getInputStream();
                 AtomicReference<byte[]> bytes = new AtomicReference<>();
                 reader = Thread.ofVirtual().start(() -> {
@@ -406,7 +407,7 @@ public final class WorkflowGitEvidence {
                     catch (IOException ignored) { }
                 });
                 long remaining = Math.max(1, Math.min(TimeUnit.SECONDS.toMillis(10), TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())));
-                if (!process.waitFor(remaining, TimeUnit.MILLISECONDS)) throw conflict("Git workflow evidence inspection timed out");
+                if (!owned.waitFor(remaining, TimeUnit.MILLISECONDS)) throw conflict("Git workflow evidence inspection timed out");
                 reader.join(1000);
                 if (reader.isAlive() || bytes.get() == null || bytes.get().length > MAX_GIT_BYTES) {
                     throw conflict("Git workflow evidence exceeded its output limit");
@@ -422,18 +423,7 @@ public final class WorkflowGitEvidence {
                 Thread.currentThread().interrupt();
                 throw conflict("Workflow evidence inspection was interrupted; no partial result was saved");
             } finally {
-                boolean cleanupUnconfirmed = false;
-                if (process != null) {
-                    boolean interrupted = Thread.interrupted();
-                    try {
-                        var descendants = process.descendants().toList();
-                        descendants.forEach(ProcessHandle::destroyForcibly);
-                        if (process.isAlive()) process.destroyForcibly();
-                        try { process.waitFor(3, TimeUnit.SECONDS); }
-                        catch (InterruptedException signal) { interrupted = true; }
-                        cleanupUnconfirmed = process.isAlive() || descendants.stream().anyMatch(ProcessHandle::isAlive);
-                    } finally { if (interrupted) Thread.currentThread().interrupt(); }
-                }
+                boolean cleanupUnconfirmed = !OwnedGitProcess.stop(owned, process);
                 if (reader != null && reader.isAlive()) reader.interrupt();
                 if (cleanupUnconfirmed) throw conflict("Git evidence process cleanup was not confirmed; inspect its owned processes");
             }
