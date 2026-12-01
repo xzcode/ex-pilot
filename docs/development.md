@@ -15,7 +15,7 @@ On Windows use `mvnw.cmd`. First use downloads Maven, plugins and dependencies. 
 
 | Artifact | Use |
 | --- | --- |
-| `execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar` | Persistent local HTTP/SSE controller, optional separate Worker TLS listener, or standalone `worker --config FILE` process |
+| `execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar` | Persistent local HTTP/SSE controller, optional separate Worker TLS and human HTTPS listeners, or standalone `worker --config FILE` process |
 | `execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar` | Diagnostics, standalone demo and HTTP control commands |
 
 Build from the repository root. For targeted development use `-pl <module> -am`; full reactor verification remains the acceptance command. Do not commit private Maven settings or package credentials.
@@ -32,7 +32,9 @@ node --test execvori-runtime-external/src/test/js/opencode-guard.test.mjs
 ```
 
 Native packages, bundled Java preparation and package/UI acceptance are described in
-[desktop.md](desktop.md). The complete M3 gate status is in [verification/m3.md](verification/m3.md).
+[desktop.md](desktop.md). Historical M3 gates remain in [verification/m3.md](verification/m3.md);
+the current human-supervision implementation and its observed gates are tracked in
+[M9 verification](verification/m9.md). A new milestone does not complete earlier live-provider gates.
 
 ## Server and database configuration
 
@@ -69,6 +71,13 @@ A second server cannot own the same database; stop the original process or selec
 Stop the server with Ctrl+C. An orderly stop pauses active external attempts and retains their workspace guards, even if owned-process cleanup finishes; reconcile those interrupted attempts before further workspace execution. Preserve the database and SQLite sidecar files after a crash. Do not delete a `-wal` file to clear a lock: it can contain committed transactions. SQLite explains the local-filesystem requirement and WAL lifecycle in its [official documentation](https://www.sqlite.org/wal.html).
 
 Non-loopback management bind addresses are rejected. An explicit `management.server.port` is also rejected, including when it equals the main port. The management API has no multi-user authentication and should not be exposed through a proxy or tunnel. M8's separately configured `execvori.remote` listener exposes only authenticated Worker operations; see [remote-workers.md](remote-workers.md).
+
+M9 adds a third, independent surface under `execvori.access.*`: a default-off HTTPS console for
+paired human devices. It uses an explicit canonical HTTPS origin, a private PKCS12 identity and
+password file, and a separate numeric bind address/port (defaults `127.0.0.1:7840`). Use an
+operator-controlled dedicated hostname and a certificate the intended browsers trust. Its
+allowlisted project supervision routes do not expose the local management API or Worker protocol.
+The complete settings, local pairing flow and role boundaries are in [remote-access.md](remote-access.md).
 
 ### Optional Codex setup
 
@@ -119,7 +128,7 @@ For another port, place `--server http://127.0.0.1:7830` **before** the command.
 | `projects guard ID` | Inspect durable workspace ownership or JSON null |
 | `projects reconcile ID --run RUN_ID --confirm-stopped` | Confirm provider and child tools stopped; release a matching paused guard |
 | `sessions list --project ID [--limit N] [--offset N]` | List a project's sessions |
-| `sessions create --project ID [--runtime stub\|codex\|claude-code\|opencode]` | Create a session, default `stub` |
+| `sessions create --project ID [--runtime stub\|codex\|claude-code\|opencode\|native-api\|remote]` | Create a session using an available configured runtime, default `stub` |
 | `runs list [--session ID] [--limit N] [--offset N]` | List runs |
 | `runs start --session ID --prompt TEXT [--scenario normal\|approval\|wait]` | Queue a run; external providers accept `normal` only |
 | `runs show ID` | Inspect one stored run |
@@ -131,17 +140,27 @@ For another port, place `--server http://127.0.0.1:7830` **before** the command.
 | `runs artifact RUN_ID ARTIFACT_ID` | Write a retained artifact's UTF-8 text |
 | `approvals list --run ID` | Read approval records |
 | `approvals approve ID`, `approvals deny ID` | Resolve a pending approval |
+| `access gateway` | Inspect the separate human HTTPS listener and reviewed origin |
+| `access invitations\|devices\|audit [--limit N] [--offset N]` | List invitation metadata, paired devices or fixed-content audit records |
+| `access invite --name NAME --role viewer\|operator --projects ID[,ID...] [--ttl-seconds 600] [--session-seconds 86400]` | Issue a one-use code for explicit projects and an immutable role; return the secret once |
+| `access revoke DEVICE_ID` | Revoke a paired device and its server-side session |
+| `access revoke-invitation INVITATION_ID` | Prevent an unused invitation from being consumed |
 
 Exit code `0` means command success, `2` means invalid usage/input, and `1` means an execution, HTTP or transport failure. Starting a run successfully means it was accepted, not that its asynchronous execution has succeeded. Inspect the returned state or watch the run to learn its outcome.
 
+The `access` commands also use the local loopback HTTP client. They administer human access from
+the controller host; the CLI does not accept remote browser cookies or become a remote management
+client. Do not retain an invitation's one-time output in shared logs. See [remote access](remote-access.md)
+for expiry, lost pairing responses, scope changes and the distinction between invitation/device revocation.
+
 ## HTTP API
 
-The base URL is `http://127.0.0.1:7820`. Identifiers are UUID strings. Creation bodies use JSON; strings are validated rather than coercing numbers or booleans. Creation and mutation endpoints currently return `200` with a representation.
+The local management base URL is `http://127.0.0.1:7820`. Identifiers are UUID strings. Creation bodies use JSON; strings are validated rather than coercing numbers or booleans. Creation and mutation endpoints currently return `200` with a representation. This table describes the loopback surface; M9 exposes only its separate [remote supervision allowlist](remote-access.md#remote-http-surface), with device authentication and project/role checks.
 
 | Method and path | Body/query and result |
 | --- | --- |
 | `GET /actuator/health` | Basic application health |
-| `GET /api/v1/system` | M8 implementation candidate / SQLITE / external-runtime preflight availability report |
+| `GET /api/v1/system` | M9 implementation candidate / SQLITE / external-runtime preflight availability report |
 | `GET /api/v1/runtimes` | Available runtime descriptors and implemented capabilities |
 | `GET /api/v1/runtimes/status` | `{id, available, version, message}` entries, including unavailable runtimes |
 | `GET /api/v1/projects` | Optional `limit`, `offset`; project array |
@@ -173,6 +192,14 @@ The base URL is `http://127.0.0.1:7820`. Identifiers are UUID strings. Creation 
 | `GET /api/v1/runs/{id}/artifacts` | Metadata array with stored-content size, SHA-256 and provenance |
 | `GET /api/v1/runs/{id}/artifacts/{artifactId}/content` | UTF-8 `text/plain`, `X-Content-Type-Options: nosniff` |
 | `POST /api/v1/demo/run` | Legacy non-persistent `{ "prompt": "text" }` demo |
+| `GET /api/v1/access/session` | `{ "mode": "local" }`; identifies this loopback console, without a human session credential |
+| `GET /api/v1/access/gateway` | Separate human listener status, configured origin and certificate digest |
+| `GET /api/v1/access/invitations` | Paginated invitation metadata; never returns a plaintext code |
+| `POST /api/v1/access/invitations` | `{name, role, projectIds, ttlSeconds, sessionSeconds}`; one-use code and reviewed metadata |
+| `POST /api/v1/access/invitations/{id}/revoke` | `{}`; revoke that invitation |
+| `GET /api/v1/access/devices` | Paginated paired-device metadata and project scope |
+| `POST /api/v1/access/devices/{id}/revoke` | `{}`; revoke the paired device session |
+| `GET /api/v1/access/audit` | Paginated fixed action/outcome identifiers and timestamps |
 
 Project/session/run list pages default to `limit=100`, `offset=0`. Event pages default to `limit=100`, `after=0`. Limits range from `1` to `1000`; offsets/cursors must be nonnegative. Page sizes do not cap the total number of stored records.
 
@@ -260,9 +287,19 @@ python3 scripts/m2-smoke.py
 python3 scripts/m4-smoke.py
 python3 scripts/m5-smoke.py
 python3 scripts/m6-smoke.py
+python3 scripts/m7-smoke.py
+python3 scripts/m8-smoke.py
+python3 scripts/m9-smoke.py
 ```
 
-Python 3 is required; the M2 script also requires Git. These use temporary workspace/database directories, ephemeral loopback ports and packaged JARs. M1 covers persistent CLI reads, SSE reconnect, approval, cancellation and true kill/restart recovery. M2 launches a deterministic Python protocol peer and covers runtime availability, authorization refusal/grant/revocation, correlated file approval, command denial, API/CLI artifact retention, process cancellation, unexpected exit and hard-kill/restart with an unreleased guard. It confirms its controlled peer stopped before explicitly reconciling that guard and permitting a new attempt. The peer's file change is simulated. Evidence goes under ignored `target/m1-smoke/` and `target/m2-smoke/`.
+Python 3 is required; the M2 and worktree fixtures also require Git. These use temporary workspace/database directories, selected unused loopback ports and packaged JARs. M1 covers persistent CLI reads, SSE reconnect, approval, cancellation and true kill/restart recovery. M2 launches a deterministic Python protocol peer and covers runtime availability, authorization refusal/grant/revocation, correlated file approval, command denial, API/CLI artifact retention, process cancellation, unexpected exit and hard-kill/restart with an unreleased guard. It confirms its controlled peer stopped before explicitly reconciling that guard and permitting a new attempt. The peer's file change is simulated. Evidence goes under ignored `target/m1-smoke/` and `target/m2-smoke/`.
+
+The later milestone sections below describe their additional lifecycle and integration scenarios.
+M8/M9 TLS fixtures require the full JDK's `keytool` and private disposable identity files. M9 tests
+the real HTTPS listener and separate device sessions; same-host fixtures do not establish deployed
+WAN connectivity or browser trust configuration on a user's device. Run `npm test` in `apps/web`
+after packaging for the browser suite. Commands here define the gates; only completed executions
+recorded in the corresponding verification document count as passes.
 
 The real-provider gate is an explicit separate command using an installed, authenticated Codex:
 
@@ -375,3 +412,34 @@ The CLI adds `workers gateway/list/show/enroll/revoke/binding/bind/leases/lease/
 host recovery uses `worker inspect` and `worker reconcile --lease UUID --confirm-stopped`; perform
 the controller's separate reconciliation only after the remote host has been inspected. No recovery
 command automatically kills an unknown process or replays an accepted task.
+
+## M9 human supervision development
+
+Read [remote access](remote-access.md) and [ADR 0008](adr/0008-authenticated-remote-supervision.md)
+before extending human permissions. `RemoteAccessService` owns the shared authorization/action
+gate; V007 stores hashed one-use invitations, hashed device sessions, explicit project grants and
+fixed-content audit records. Local invitation/device administration uses `RemoteAccessController`.
+`RemoteAccessGateway` serves the responsive console and a separate HTTPS allowlist; it does not
+forward requests into the loopback controller. Local browser capabilities, human device sessions
+and Worker credentials remain separate authority types.
+
+VIEWER can inspect granted projects, sessions, tasks, approvals, events and retained text artifacts.
+OPERATOR also decides existing approvals and requests cancellation of independent tasks. Remote
+task creation, retry/resume, workspace grants, Worker administration and uncertainty reconciliation
+are unavailable. Remote cancellation of individual M7 graph nodes is refused; use local whole-graph controls.
+Every resource ID is resolved back to its project, including approval and artifact reads. Device
+revocation is serialized against remote actions, and each SSE page rechecks current authority.
+
+Human JSON bodies are bounded to 16 KiB; responses and complete SSE frames are bounded to 4 MiB
+of encoded bytes while serializing. An exchange has an absolute ten-second deadline. Live SSE
+uses five-second epochs with durable `after`/`Last-Event-ID` replay, at most eight concurrent
+streams globally and two per device. These transport bounds do not limit total retained tasks.
+Mutations are never automatically retried after an ambiguous response. Read current run/approval
+state to determine the observed outcome, and preserve REQUESTED/UNCONFIRMED audit evidence.
+
+Run `python3 scripts/m9-smoke.py` against the packaged JAR and the remote-access browser flow
+through the ordinary `apps/web` suite. Focused Java tests cover actual trusted TLS, exact origin,
+CSRF, one-use pairing, scoped permissions, expiry/revocation, bounded streams, encoded output and
+stalled request closure. Keep disposable certificates and test credentials out of Git. Browser,
+packaged, native desktop and real-provider results remain separate evidence categories in
+[verification/m9.md](verification/m9.md); the mobile feature is responsive Web, not a native app.

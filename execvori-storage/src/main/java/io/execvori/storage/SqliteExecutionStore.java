@@ -2,6 +2,12 @@ package io.execvori.storage;
 
 import static io.execvori.control.remote.RemoteProtocol.*;
 import io.execvori.control.remote.RemoteWorkerStore;
+import io.execvori.control.access.RemoteAccessStore;
+import io.execvori.control.access.RemoteAccessProtocol.AuditAction;
+import io.execvori.control.access.RemoteAccessProtocol.AuditEntry;
+import io.execvori.control.access.RemoteAccessProtocol.AuditOutcome;
+import io.execvori.control.access.RemoteAccessProtocol.Device;
+import io.execvori.control.access.RemoteAccessProtocol.InvitationView;
 import io.execvori.control.store.EventPage;
 import io.execvori.control.store.ExecutionStore;
 import io.execvori.control.store.IdempotencyRequest;
@@ -51,7 +57,7 @@ import java.util.HexFormat;
  * Single-owner local SQLite store. One synchronized JDBC connection serializes transactions;
  * every state transition and its canonical event commit together before a method returns.
  */
-public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerStore {
+public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerStore, RemoteAccessStore {
     private static final String CONTROL_SOURCE = "control";
     private static final java.time.format.DateTimeFormatter EVIDENCE_TIME = new java.time.format.DateTimeFormatterBuilder().appendInstant(9).toFormatter();
     private static final String WORKFLOW_RUN_ELIGIBLE = """
@@ -70,6 +76,8 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
     private final DatabaseLease lease;
     private final Connection connection;
     private final RemoteSqliteRepository remote;
+    private final RemoteAccessSqliteRepository access;
+    private final Object accessGate = new Object();
     private final EventCodec codec = new EventCodec();
     private boolean closed;
 
@@ -89,6 +97,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
             lease = acquired;
             connection = opened;
             remote = new RemoteSqliteRepository(opened);
+            access = new RemoteAccessSqliteRepository(opened);
         } catch (SQLException | ClassNotFoundException | RuntimeException e) {
             if (opened != null) {
                 try { opened.close(); } catch (SQLException suppressed) { e.addSuppressed(suppressed); }
@@ -98,6 +107,18 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
             throw new StoreException("Cannot open the local execution database", e);
         }
     }
+
+    @Override public Object remoteAccessGate() { return accessGate; }
+    @Override public synchronized void createAccessInvitation(InvitationView invitation, String tokenHash) { ensureOpen(); access.createInvitation(invitation, tokenHash); }
+    @Override public synchronized List<InvitationView> listAccessInvitations(int limit, long offset) { ensureOpen(); return access.invitations(limit, offset); }
+    @Override public synchronized InvitationView revokeAccessInvitation(UUID id, Instant now) { ensureOpen(); return access.revokeInvitation(id, now); }
+    @Override public synchronized Device pairAccessInvitation(String tokenHash, UUID deviceId, String credentialHash, Instant now) { ensureOpen(); return access.pair(tokenHash, deviceId, credentialHash, now); }
+    @Override public synchronized Optional<Device> authenticateAccess(String credentialHash, Instant now) { ensureOpen(); return access.authenticate(credentialHash, now); }
+    @Override public synchronized List<Device> listAccessDevices(int limit, long offset) { ensureOpen(); return access.devices(limit, offset); }
+    @Override public synchronized Device revokeAccessDevice(UUID id, UUID actor, AuditAction action, Instant now) { ensureOpen(); return access.revokeDevice(id, actor, action, now); }
+    @Override public synchronized AuditEntry beginAccessAudit(UUID id, UUID deviceId, AuditAction action, UUID resourceId, Instant now) { ensureOpen(); return access.beginAudit(id, deviceId, action, resourceId, now); }
+    @Override public synchronized void finishAccessAudit(UUID id, AuditOutcome outcome, Instant now) { ensureOpen(); access.finishAudit(id, outcome, now); }
+    @Override public synchronized List<AuditEntry> listAccessAudit(int limit, long offset) { ensureOpen(); return access.audits(limit, offset); }
 
     @Override public synchronized void createRemoteEnrollment(UUID id,String name,String hash,Instant expires,Instant now) { ensureOpen(); remote.createEnrollment(id,name,hash,expires,now); }
     @Override public synchronized Worker enrollRemote(String tokenHash,String credentialHash,Instant now) { ensureOpen(); return remote.enroll(tokenHash,credentialHash,now); }

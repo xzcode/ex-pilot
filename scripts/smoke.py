@@ -110,7 +110,7 @@ def main():
             passed("packaged WebFlux server starts on an ephemeral loopback port; health UP")
 
             status, system = request(base_url, "/api/v1/system")
-            require(status == 200 and system.get("milestone") in {"M1", "M2", "M3 candidate", "M4 implementation candidate", "M5 implementation candidate", "M6 implementation candidate", "M7 implementation candidate", "M8 implementation candidate"}, f"Unexpected system response: {system}")
+            require(status == 200 and system.get("milestone") in {"M1", "M2", "M3 candidate", "M4 implementation candidate", "M5 implementation candidate", "M6 implementation candidate", "M7 implementation candidate", "M8 implementation candidate", "M9 implementation candidate"}, f"Unexpected system response: {system}")
             require(system.get("storageMode") == "SQLITE", f"Server must identify persistent storage: {system}")
             require(system.get("externalRuntimesAvailable") is False, f"Default configuration must not enable external adapters: {system}")
             status, runtimes = request(base_url, "/api/v1/runtimes")

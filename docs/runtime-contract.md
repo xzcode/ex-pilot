@@ -1,6 +1,6 @@
-# Runtime and durable control contracts, through M8
+# Runtime and durable control contracts, through M9
 
-Status: implemented contracts through M8 cover the Java runtime SPI, deterministic stub, durable local control, optional Codex/Claude Code/OpenCode adapters, native model/tool harness with local checkpoint and extension support, local DAG orchestration and opt-in remote Workers. This remains an early interface version. Protocol fixtures, packaged/browser checks and real-provider gates have separate evidence; see [M2](verification/m2.md), [M3](verification/m3.md), [M4](verification/m4.md), [M5](verification/m5.md), [M6](verification/m6.md), [M7](verification/m7.md) and [M8 verification](verification/m8.md) for observed results and remaining limits.
+Status: implemented contracts through the M9 candidate cover the Java runtime SPI, deterministic stub, durable local control, optional Codex/Claude Code/OpenCode adapters, native model/tool harness with local checkpoint and extension support, local DAG orchestration, opt-in remote Workers and project-scoped human supervision. This remains an early interface version. Protocol fixtures, packaged/browser checks and real-provider gates have separate evidence; see [M2](verification/m2.md), [M3](verification/m3.md), [M4](verification/m4.md), [M5](verification/m5.md), [M6](verification/m6.md), [M7](verification/m7.md), [M8](verification/m8.md) and [M9 verification](verification/m9.md) for observed results and remaining limits.
 
 ## Module and execution boundaries
 
@@ -12,14 +12,18 @@ Status: implemented contracts through M8 cover the Java runtime SPI, determinist
 | `execvori-runtime-codex` | Opt-in app-server transport, scoped approvals, tool events and owned child processes |
 | `execvori-runtime-external` | Opt-in Claude stdio/OpenCode ACP file tools, policy preflight, scoped approvals and owned processes |
 | `execvori-runtime-native` | Opt-in direct HTTP model/tool loop, approved files/named commands, budgets and durable usage |
-| `execvori-control` | Ephemeral `DemoService`, durable `ExecutionService`/`ExecutionStore`, and `RemoteRuntime`/`RemoteCoordinator`/`RemoteWorkerStore` contracts |
-| `execvori-storage` | SQLite implementation, migrations, local/remote ownership, evidence and payload serialization |
-| `execvori-server` | Loopback management HTTP/SSE, separate Worker TLS gateway, standalone outbound Worker entry point and service composition |
+| `execvori-control` | Ephemeral `DemoService`, durable `ExecutionService`/`ExecutionStore`, Worker coordination contracts and scoped `RemoteAccessService`/`RemoteAccessStore` |
+| `execvori-storage` | SQLite implementation, migrations, local/remote ownership, human invitation/device/audit records, evidence and payload serialization |
+| `execvori-server` | Loopback management HTTP/SSE, independent Worker and human TLS gateways, standalone outbound Worker entry point and service composition |
 | `execvori-cli` | Standalone demo and JDK HTTP client for persistent commands |
 
 Domain, runtime SPI, stub and control use only the Java standard library at runtime. The CLI has no JDBC or Jackson dependency and does not open the server's database. Storage owns the application SQLite/Jackson implementation. Provider adapters own their JSON protocols; the external module also uses read-only SQLite metadata checks to reject unsafe OpenCode account modes without selecting credential values. Provider protocol fields do not leak into domain state transitions.
 
 There are two deliberate execution paths. `DemoService.run(prompt)` creates and closes a temporary runtime/session, returning an immutable in-memory `DemoResult`; the legacy demo endpoint and standalone CLI command do not persist that result. `ExecutionService` manages stored sessions and queued attempts through an `ExecutionStore`. Its records are queryable after the caller disconnects or the server restarts.
+
+M9 adds a supervision path to those stored attempts, not another runtime adapter or capability.
+A human device session is an access credential with a role and project grants; it is distinct from
+the persisted execution session and the SPI's `RuntimeSession`. It cannot open or resume either.
 
 ## Discovery and capability checks
 
@@ -177,7 +181,7 @@ The database owner uses a process file lock, WAL and versioned migrations. This 
 
 `EventPage(events, terminal, lastSequence)` is an atomic snapshot. `lastSequence` is the committed log tail, which may exceed the last row in the returned page. After processing a page, advance using its last processed event sequence rather than skipping to an unread tail. Limits are bounded independently of the total retained history.
 
-`GET /api/v1/runs/{id}/events/stream` sends the same retained envelopes as SSE: `id` is sequence, `event` is type and `data` is JSON. Reconnect starts after `max(after, Last-Event-ID)`. A terminal run's stream ends only after its retained tail is delivered. A paused run remains nonterminal, so its stream may remain open.
+`GET /api/v1/runs/{id}/events/stream` sends the same retained envelopes as SSE: `id` is sequence, `event` is type and `data` is JSON. Reconnect starts after `max(after, Last-Event-ID)`. On local management, a terminal run's stream ends only after its retained tail is delivered; a paused run remains nonterminal, so its stream may remain open. M9 additionally ends normal stream epochs after five seconds and reauthenticates every fetched page, as specified below; an epoch ending does not imply terminal execution.
 
 Stable IDs and cursors allow replay and client deduplication. They do not guarantee exactly-once network processing; clients must retain their own processed cursor. The legacy `/api/v1/demo/run` endpoint still returns a complete ephemeral JSON result rather than creating a durable run or SSE stream.
 
@@ -381,3 +385,125 @@ workspace guards and approved named commands are not an OS sandbox; commands ret
 account's host permissions. Retained events and a remote success result do not establish independent
 code correctness. M8 acceptance evidence and its limits are recorded separately in
 [verification/m8.md](verification/m8.md).
+
+## M9 human supervision contract
+
+### Access records and durable pairing
+
+`RemoteAccessProtocol` defines immutable `Device`, `InvitationView`, one-time `Invitation`,
+internal `Enrollment`, path-free `ProjectView` and fixed-metadata `AuditEntry` records. Device
+metadata includes its ID/name, VIEWER or OPERATOR role, copied project IDs, creation/absolute expiry,
+revocation and last-seen times. The transport must not serialize `Enrollment.credential` into the
+public session JSON; it sets only the protected cookie. Authenticated session JSON includes device
+metadata and a CSRF value. Invitation listings never return the original token.
+
+Only trusted local management can create/list/revoke invitations, list/revoke devices or read
+access audit. Invitation creation requires a nonblank bounded name, 1–100 distinct existing project
+IDs, a 30–3600 second pairing lifetime and a 60–604800 second session lifetime. There are no wildcard
+or inherited project grants. The role and scope are immutable after creation, including at pairing;
+changing permission requires a new invitation and revocation of the old device as appropriate.
+
+V007 persists invitations, invitation projects, devices, device projects and audit records through
+the owning `SqliteExecutionStore` connection/monitor. Invitation and session credentials are
+independent 32-byte random values with canonical base64url encoding. The store retains only their
+domain-separated SHA-256 hashes. Pairing validates an unused, unrevoked, unexpired invitation,
+creates the device and copied grants, consumes the invitation and records successful pairing in
+one transaction. Concurrent pairing has one winner. A consumed token cannot recover a credential
+after response loss; a newly issued invitation is required if the browser did not receive its
+session. Remote mutations, including pairing, are not automatically retried.
+
+Session expiry is absolute and survives controller restart. Updating `lastSeenAt` is throttled and
+never extends authority; authentication still checks every call. Logout and device revocation
+persist revocation, so neither restart nor a retained cookie restores access. Revoking a consumed
+invitation does not revoke the separate device. CSRF is derived from the raw session credential
+with the separate `execvori-human-csrf-v1\0` SHA-256 domain and is not persisted as credential state.
+
+### Scope, roles and original execution controls
+
+`RemoteAccessService` owns both local invitation/device administration and authenticated remote
+reads/actions, with separate methods rather than an unrestricted API proxy. It resolves a session
+to its project, a run to its session/project, and an approval through its owning run. Artifact reads
+require the matching scoped run. Project listings are filtered before pagination; remote run
+listings require an explicit session ID. Page limits are 1–1000 and offsets/cursors are nonnegative.
+
+| Operation | VIEWER | OPERATOR |
+| --- | --- | --- |
+| Read granted project/session/run, approval proposal, event page/stream and retained text artifact | Allowed | Allowed |
+| Decide an existing scoped approval | Denied | Calls `ExecutionService.decide` |
+| Request cancellation of a scoped independent run | Denied | Calls `ExecutionService.cancel` |
+| Cancel an M7 workflow node | Denied | `409 REMOTE_WORKFLOW_CANCEL_UNSUPPORTED`; local whole-graph control required |
+| Create/start/retry/resume work, grant workspaces, reconcile guards or administer Workers/devices | Denied | Denied |
+
+Scope applies equally to lists and direct IDs. Unknown or out-of-scope resource IDs return `404`;
+invalid/expired/revoked credentials or invitations return `401`, VIEWER mutations return `403`,
+and invalid schema/pagination returns `400`. Existing approval conflicts, terminal immutability
+and uncertain paused guards retain their original execution-service rules. A scoped individual
+workflow-node approval is supported without detaching that node's cancellation or recovery.
+
+The grant includes all exposed existing and future task data within the exact projects, including
+prompts and proposals. `ProjectView` omits the workspace path, but text in those records or artifacts
+may contain paths/private data. This API does not read arbitrary workspace files or redact granted
+task content. Managed worktree child projects need their own explicit grants.
+
+### Authorization order and audit outcomes
+
+Every protected method rechecks session expiry/revocation, role and current resource ownership.
+All `RemoteAccessService` instances on a store share `RemoteAccessStore.remoteAccessGate()`, a
+dedicated object separate from the JDBC monitor. Authorization and the read/control operation run
+under that gate, as do local device revocation and logout. Calls into `ExecutionService` occur
+without holding the store monitor, allowing execution's dispatch-gate-then-store ordering. No
+execution callback acquires the human access gate in reverse. An operation accepted before revoke
+can finish first; once revoke completes, a new operation/page cannot use its former authority.
+Transport authentication is not a cached permission to make later service calls.
+
+Remote approval/cancel requests first commit an audit row with outcome `REQUESTED`, then invoke
+the existing execution method, then record the observed result. A normal return records
+`SUCCEEDED`; a caught execution failure records `UNCONFIRMED` when the audit update is possible.
+A crash or failed final write leaves `REQUESTED`. Startup does not replay unresolved audit entries.
+Local invitation/device changes and successful pairing retain their audit metadata with the
+corresponding store change. Denied access uses a fixed `DENIED` outcome where recorded.
+
+`AuditEntry` contains sequence/UUID, optional device/resource IDs, action/outcome enums and creation/
+completion times, with no credentials/CSRF, prompts, paths, approval descriptions or artifact text.
+It does not make database state and external effects atomic. Specifically, `RUN_CANCEL/SUCCEEDED`
+confirms the control call returned; the Run may still be running, awaiting cleanup or paused with
+an uncertain guard. Existing cancellation events, adapter cleanup and M8 final proof determine the
+actual terminal result. A lost HTTP response likewise does not authorize automatic action replay.
+
+### Human HTTPS, cookie and stream contract
+
+The independent human gateway is disabled by default, requires TLS and an exact configured HTTPS
+origin, and never exposes Worker or local management routes. It serves packaged assets plus the
+explicit scoped route allowlist documented in [remote-access.md](remote-access.md). It accepts no
+Worker bearer credential, local process capability or forwarded-origin override. Host validation
+and same-origin Fetch Metadata apply to API requests; mutations also require exact Origin and the
+custom remote header. Authenticated mutations compare a current session-bound CSRF value.
+
+The `__Host-Execvori-Session` cookie is Secure, HttpOnly, SameSite=Strict and host-only, with `Path=/`
+and a lifetime bounded by absolute session expiry. Neither session nor invitation credentials enter
+URLs, `localStorage` or `sessionStorage`; the authenticated CSRF value stays in page memory. Browser
+cookies are host-scoped, not isolated by TCP port. Deploy this listener under a dedicated trusted
+hostname without an untrusted colocated HTTPS application, and use a certificate trusted by the
+browser. Human TLS trust and credentials are independent of the Worker's pinned channel.
+
+Strict JSON field/type/duplicate/Unicode checks and bounded bodies apply before dispatch. JSON,
+text and complete SSE envelopes are bounded by their encoded UTF-8 bytes. No-store responses,
+CSP, frame denial and escaped/plain-text artifact rendering apply to the remote surface. Bounded
+threads/queues, connection/stream counts and exchange deadlines limit transport resource use.
+
+SSE fetches at most 32 committed events per page, reauthenticating the credential and run scope on
+every page. It allows eight global/two per-device live streams and normally closes an epoch after
+five seconds, under the complete-exchange deadline. Reconnect resumes after the greater of `after`
+and `Last-Event-ID`; event identity/sequence is unchanged. `stream-complete` means the terminal tail
+was delivered; `access-ended` invalidates the client session when a later access check fails. A
+fetched page may already be in flight at revocation, and previously delivered content cannot be
+recalled. A new page or reconnect must pass current authorization.
+
+Client authentication generations reject a response if identity changes while its headers or body
+are arriving; selection generations prevent older project/run/artifact results from being rendered.
+The UI clears protected data/streams and revalidates after page restoration; it does not persist an
+offline task cache or automatically repeat mutations. These generations prevent stale display and
+never substitute for service authorization. Responsive mobile Web shares this contract; native
+mobile apps, relays, push and WAN availability are not implied. See
+[ADR 0008](adr/0008-authenticated-remote-supervision.md), the
+[threat model](security/threat-model.md) and [M9 verification](verification/m9.md).

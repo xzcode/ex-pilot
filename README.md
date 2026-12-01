@@ -10,7 +10,7 @@
 
 Execvori EX is a local-first platform for running and coordinating AI agents across projects and execution environments. Its long-term direction combines adapters for existing agent runtimes with an independently developed harness.
 
-## Current scope: M8 secure remote Workers (development candidate)
+## Current scope: M9 remote Web and mobile supervision (development candidate)
 
 Execvori has SQLite-backed projects, sessions, runs, ordered events and approvals, with a local
 WebFlux API, CLI, Vue console and Tauri desktop shell. Optional Codex, Claude Code and OpenCode
@@ -20,7 +20,7 @@ reviewed named host commands, bounded context compaction and explicit checkpoint
 M6 adds optional local MCP tools, version/SHA-256-pinned Skills and scoped repository instruction
 precedence, preserving the durable operation journal and idempotent HTTP/CLI submissions.
 **All model runtimes and local extensions are disabled by default.** The deterministic stub and
-M4/M5/M6/M7/M8 fixture acceptance need no provider account. Remote execution is also disabled by default.
+M4/M5/M6/M7/M8/M9 fixture acceptance need no provider account. Remote execution and human HTTPS access are also disabled by default.
 M7 adds durable dependency graphs, bounded parallel tasks in independent managed worktrees,
 whole-group cancellation and checksummed Git-overlap/tool-evidence reports.
 M8 adds a separate authenticated TLS Worker channel, short-lived enrollment, explicit remote
@@ -34,7 +34,11 @@ browser/native WebView flows, the installed Windows NSIS package and the macOS A
 The [M8 record](docs/verification/m8.md) identifies the exact source, successful jobs and coverage.
 These checks use trusted Workers and same-host TLS/loopback-model fixtures; they do not establish
 WAN availability or real-provider quality. Packages remain unsigned development candidates.
-The next feature milestone is M9 authenticated remote/Web/mobile supervision.
+M9 adds a separate human HTTPS console, local one-use device pairing, explicit project/role grants,
+revocable sessions and responsive mobile supervision of approvals, cancellation, events and text
+artifacts. It preserves the local management and Worker credential boundaries. M9 acceptance is
+tracked in its [verification record](docs/verification/m9.md); the next feature milestone is M10
+engineering automation.
 
 | Implemented | Later milestones |
 | --- | --- |
@@ -45,12 +49,14 @@ The next feature milestone is M9 authenticated remote/Web/mobile supervision.
 | Optional Codex app-server, Claude Code stdio and OpenCode ACP adapters | Additional provider profiles |
 | Scoped file-change review, cancellation and linked retries | Broader tool execution and approval policies |
 | Managed Git worktrees, durable multi-agent DAGs, concurrency and actual conflict evidence | Automatic branch integration and replacement node attempts |
-| Local Web console and native desktop packages with bundled Java | Authenticated multi-device/mobile user control |
+| Local Web console, native desktop packages with bundled Java and authenticated mobile Web supervision | Native mobile apps and hosted access services |
 | Authenticated remote Workers, pinned TLS, explicit bindings, leases and retained uncertainty | Remote task graphs and broader Worker runtime profiles |
 | English/Chinese, system locale and four themes | Signed releases, updates and wider localization |
 
 The [remote Worker guide](docs/remote-workers.md) covers enrollment, TLS, local authority, run
 supervision and two-sided recovery; [M8 verification](docs/verification/m8.md) records actual gates.
+The [remote human access guide](docs/remote-access.md) covers HTTPS configuration, scoped device
+pairing, VIEWER/OPERATOR roles, revocation, mobile operation and audit semantics.
 The [multi-agent guide](docs/multi-agent.md) covers task groups, worktree prerequisites, dependency
 semantics, crash handling and reviewable evidence; [M7 verification](docs/verification/m7.md) records
 its actual gates.
@@ -121,6 +127,21 @@ Capture evidence to inspect actual changed paths, conservative overlaps, file/ar
 committed command results. Reports retain their timestamp and history. Dependencies control execution
 order; code is integrated and independently verified through an explicit operator step. Graph nodes
 cannot use an ordinary detached retry/resume. See [multi-agent workflows](docs/multi-agent.md).
+
+## Remote Web and mobile supervision
+
+Enable the separate `execvori.access` HTTPS listener with a reviewed origin and private PKCS12
+identity. From the local console or CLI, issue a short-lived code naming a device, explicit project
+IDs and either read-only VIEWER or approval/cancellation OPERATOR access. Pair the intended browser
+at that origin; its credential stays in a Secure/HttpOnly/SameSite cookie. No remote device receives
+workspace-grant, task-start, retry/recovery or device-administration authority.
+
+The responsive console displays project/session/task navigation, exact approvals, retained logs,
+reconnecting SSE and text artifacts. Local device revocation and remote logout invalidate the
+server-side session. M7 graph cancellation stays local. Public networking, trusted certificates,
+native mobile apps and offline operation are separate from this profile.
+
+See [remote human access](docs/remote-access.md) and [ADR 0008](docs/adr/0008-authenticated-remote-supervision.md).
 
 ## Secure remote Workers
 
@@ -331,8 +352,8 @@ Use a local filesystem for the database. The management listener enforces loopba
 | `execvori-cli` | Local diagnostics plus HTTP control commands |
 
 The Web console and Tauri desktop share Vue 3 / TypeScript views, locales and themes. M8 delivers
-remote Workers; multi-device/mobile user controls, additional providers and a general verification
-service remain later work.
+remote Workers and M9 adds authenticated multi-device/mobile Web supervision. Additional providers,
+native mobile applications and a general verification service remain later work.
 
 There is no arbitrary product-level project, session or task-count cap. Active execution has a configurable concurrency bound (default `4`), and request, event-page and provider-output sizes are bounded. One attempt owns a session at a time; workspace execution is also serialized to avoid overlapping writes.
 

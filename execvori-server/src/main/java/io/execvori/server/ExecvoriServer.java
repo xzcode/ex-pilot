@@ -3,6 +3,7 @@ package io.execvori.server;
 import io.execvori.control.DemoService;
 import io.execvori.control.ExecutionService;
 import io.execvori.control.WorkflowEvidenceService;
+import io.execvori.control.access.RemoteAccessService;
 import io.execvori.control.remote.RemoteCoordinator;
 import io.execvori.control.remote.RemoteRuntime;
 import io.execvori.control.remote.RemoteWorkerStore;
@@ -27,7 +28,7 @@ import org.springframework.context.annotation.Bean;
 
 /** Local durable control API with optional, explicitly enabled execution adapters. */
 @SpringBootApplication
-@EnableConfigurationProperties({CodexProperties.class, ExternalRuntimeProperties.class, NativeProperties.class, RemoteWorkerProperties.class})
+@EnableConfigurationProperties({CodexProperties.class, ExternalRuntimeProperties.class, NativeProperties.class, RemoteWorkerProperties.class, RemoteAccessProperties.class})
 public class ExecvoriServer {
     public static void main(String[] args) {
         if (args.length > 0 && "worker".equals(args[0])) {
@@ -58,6 +59,17 @@ public class ExecvoriServer {
                                             ExecutionService executions) {
         // Local recovery and ownership must be ready before remote transport accepts a request.
         return new RemoteWorkerGateway(coordinator, properties);
+    }
+
+    @Bean
+    RemoteAccessService remoteAccessService(ExecutionStore store, ExecutionService executions) {
+        return new RemoteAccessService(store, executions);
+    }
+
+    @Bean(destroyMethod = "close")
+    RemoteAccessGateway remoteAccessGateway(RemoteAccessService access, RemoteAccessProperties properties) {
+        // The authenticated human listener closes before its shared execution service and database.
+        return new RemoteAccessGateway(access, properties);
     }
 
     // Spring destroys dependent beans first: executions stop before the store is closed.

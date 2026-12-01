@@ -10,6 +10,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -58,8 +60,48 @@ final class PersistentCommands {
             case "runs" -> runs(args);
             case "workflows" -> workflows(args);
             case "workers" -> workers(args);
+            case "access" -> access(args);
             case "approvals" -> approvals(args);
             default -> throw new IllegalArgumentException("Unknown command");
+        };
+    }
+
+    private static Request access(String[] args) {
+        return switch (args[1]) {
+            case "gateway" -> {
+                requireLength(args, 2);
+                yield get("/api/v1/access/gateway");
+            }
+            case "invitations", "devices", "audit" -> {
+                Map<String, String> options = options(args, 2, Set.of("--limit", "--offset"));
+                yield get("/api/v1/access/" + args[1] + "?" + pagination(options));
+            }
+            case "invite" -> {
+                Map<String, String> options = options(args, 2,
+                        Set.of("--name", "--role", "--projects", "--ttl-seconds", "--session-seconds"));
+                String role = required(options, "--role").toUpperCase(Locale.ROOT);
+                if (!Set.of("VIEWER", "OPERATOR").contains(role)) {
+                    throw new IllegalArgumentException("--role must be viewer or operator");
+                }
+                String[] supplied = required(options, "--projects").split(",", -1);
+                if (supplied.length > 100) throw new IllegalArgumentException("--projects allows at most 100 explicit project IDs");
+                List<String> projects = java.util.Arrays.stream(supplied).map(String::strip).map(PersistentCommands::uuid).toList();
+                if (Set.copyOf(projects).size() != projects.size()) {
+                    throw new IllegalArgumentException("--projects must not contain duplicate project IDs");
+                }
+                long ttl = nonnegative(options.getOrDefault("--ttl-seconds", "600"), "--ttl-seconds");
+                long session = nonnegative(options.getOrDefault("--session-seconds", "86400"), "--session-seconds");
+                if (ttl < 30 || ttl > 3600) throw new IllegalArgumentException("--ttl-seconds must be 30..3600");
+                if (session < 60 || session > 604800) throw new IllegalArgumentException("--session-seconds must be 60..604800");
+                yield post("/api/v1/access/invitations", json(Map.of("name", required(options, "--name"),
+                        "role", role, "projectIds", projects, "ttlSeconds", ttl, "sessionSeconds", session)));
+            }
+            case "revoke", "revoke-invitation" -> {
+                requireLength(args, 3);
+                String kind = "revoke".equals(args[1]) ? "devices" : "invitations";
+                yield post("/api/v1/access/" + kind + "/" + uuid(args[2]) + "/revoke", "{}");
+            }
+            default -> throw new IllegalArgumentException("Unknown access subcommand");
         };
     }
 
@@ -419,6 +461,16 @@ final class PersistentCommands {
                 output.append(field.getValue());
             } else if (field.getValue() instanceof String value) {
                 quote(output, value);
+            } else if (field.getValue() instanceof List<?> values) {
+                output.append('[');
+                for (int index = 0; index < values.size(); index++) {
+                    if (!(values.get(index) instanceof String value)) {
+                        throw new IllegalArgumentException("JSON arrays require string values");
+                    }
+                    if (index > 0) output.append(',');
+                    quote(output, value);
+                }
+                output.append(']');
             } else {
                 throw new IllegalArgumentException("Unsupported JSON field type");
             }

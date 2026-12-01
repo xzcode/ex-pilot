@@ -38,6 +38,18 @@ and controller uncertainty across process loss; a new state directory must not b
 host claim. Recovery first inspects/reconciles the Worker host, then the controller. M7 local DAGs
 reject remote sessions, and this profile offers neither remote checkpoint continuation nor MCP.
 
+M9 adds a separate opt-in HTTPS human supervision listener. Keep the local management API and
+Worker credentials independent. Pair a named device only with a local operator-created, expiring,
+single-use invitation carrying an explicit nonempty project scope and VIEWER or OPERATOR role.
+Store only credential hashes, use Secure/HttpOnly/SameSite cookies, enforce exact origin and CSRF
+checks, and recheck expiry/revocation/scope for each read, action and SSE page. VIEWER is read-only;
+OPERATOR may decide existing approvals or cancel tasks, not start/retry/resume work, change grants,
+reconcile uncertainty or administer Workers/devices. Do not let direct IDs bypass project scope.
+Device revocation and remote actions use the dedicated access gate; never hold the store monitor
+while entering ExecutionService's dispatch gate. Audit requested and observed outcomes separately.
+Remote UI state and streams clear on authentication loss, and credentials never enter browser
+storage or URLs. Mobile support is responsive Web; public hosting/native mobile apps are separate.
+
 ## Architecture
 
 - Use Java 21 and the checked-in Maven Wrapper. Keep dependency and plugin versions in the parent POM.
@@ -81,6 +93,12 @@ model with real approved file/command work. Core tests cover authentication, lea
 framing and process-crash workspace claims; the browser flow enrolls and executes an actual
 Worker. Fixture and same-host transport checks do not establish live-provider quality or WAN
 availability. The bundled JDK must include `jdk.httpserver` for the independent listener.
+
+M9 additionally runs `python3 scripts/m9-smoke.py` against real HTTPS and independent device
+sessions. Cover local CLI pairing, role/project isolation, approvals/cancellation, artifact/event
+access, durable restart, logout/revocation and forbidden administration routes. Browser acceptance
+uses separate device contexts and mobile viewport checks. Fixture certificates are trusted only
+inside temporary tests; do not weaken operator TLS trust or count same-host testing as WAN proof.
 
 Update the English and Chinese READMEs together when user-facing behavior changes. Record
 actual commands, outcomes and remaining limitations in the milestone evidence and handoff.

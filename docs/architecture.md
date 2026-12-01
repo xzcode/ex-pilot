@@ -1,10 +1,18 @@
 # Execvori EX architecture
 
-This document describes execution through the M8 candidate and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) defines the adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records durable control, [ADR 0006](adr/0006-optional-codex-app-server.md) the optional Codex process boundary, and [ADR 0007](adr/0007-authenticated-remote-worker.md) the separate Worker transport. Implementation status and observed real-provider acceptance remain separately tracked.
+This document describes execution and supervision through the M9 candidate and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) defines the adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records durable control, [ADR 0006](adr/0006-optional-codex-app-server.md) the optional Codex process boundary, [ADR 0007](adr/0007-authenticated-remote-worker.md) the separate Worker transport, and [ADR 0008](adr/0008-authenticated-remote-supervision.md) project-scoped human supervision. Implementation status and observed real-provider acceptance remain separately tracked.
 
 ## Module boundaries
 
-The controller remains a local modular monolith with one owning server process for each database. CLI, browser and desktop views use the local HTTP API; the standalone CLI demo continues to call the original in-memory facade. Each external attempt owns its provider process/session, including OpenCode's private server and ACP process. M8 adds an outbound-only standalone Worker with its own local database; a separate controller TLS listener exposes only its authenticated Worker protocol.
+The controller remains a local modular monolith with one owning server process for each database. Local CLI, browser and desktop views use the loopback HTTP API; the standalone CLI demo continues to call the original in-memory facade. Each external attempt owns its provider process/session, including OpenCode's private server and ACP process. M8 adds an outbound-only standalone Worker with its own local database; a separate controller TLS listener exposes only its authenticated Worker protocol. M9 adds a second, independently configured HTTPS listener for paired human devices, calling a narrowly scoped access service over the existing execution records.
+
+| Controller entry point | Authority and purpose |
+| --- | --- |
+| Local management, loopback HTTP | Trusted local operator; project/workspace setup, submission, recovery, Worker and device administration |
+| M8 Worker, opt-in TLS | Independent Worker credential; its own enrollment, leases and ordered execution evidence |
+| M9 human supervision, opt-in HTTPS | Independent device cookie; explicitly granted projects, read-only VIEWER or approval/cancellation OPERATOR |
+
+The remote listeners do not proxy the local management API. Neither a Worker credential nor the local browser's process capability authenticates a human device.
 
 ```mermaid
 flowchart TD
@@ -32,9 +40,9 @@ flowchart TD
 | `execvori-runtime-codex` | Bounded JSON-RPC transport, policy validation, scoped file approvals and process cleanup |
 | `execvori-runtime-external` | Claude stdio/OpenCode ACP, file-tool scope, account/policy preflight and owned processes |
 | `execvori-runtime-native` | Direct model HTTP, reviewed tools, local compaction/checkpoints, scoped sources and approved MCP stdio |
-| `execvori-control` | Background orchestration, approval/cancel/retry behavior and storage interface |
-| `execvori-storage` | SQLite migrations, transactions, durable queries and database ownership |
-| `execvori-server` | HTTP validation, composition, bounded offloading and SSE transport |
+| `execvori-control` | Background orchestration, approval/cancel/retry behavior, Worker coordination, and scoped `RemoteAccessService`/`RemoteAccessStore` contracts |
+| `execvori-storage` | SQLite migrations, transactions, durable queries, database ownership and human invitation/device/audit persistence |
+| `execvori-server` | Loopback management, separate Worker and human TLS listeners, HTTP validation, composition and bounded SSE transport |
 | `execvori-cli` | Command parsing, HTTP requests, JSON results and event watching |
 
 Domain, runtime SPI, stub and control retain JDK-only production dependencies. The storage adapter owns application SQLite/Jackson persistence; provider adapters own their JSON protocols. The external module reuses SQLite JDBC only for read-only OpenCode schema/account-presence checks, without selecting credential values. The CLI uses JDK HTTP and does not open SQLite or depend on provider protocol types. Spring belongs in the server, which composes the adapters. Blocking JDBC, runtime probes and execution stay off the HTTP event loop.
@@ -95,6 +103,8 @@ Startup/run deadlines, bounded protocol frames and bounded retained outputs limi
 
 This gives retained-event replay and a stable reconnect cursor. It does not promise exactly-once delivery across arbitrary client failures: consumers should retain the last processed sequence and deduplicate when appropriate.
 
+The M9 human listener uses the same committed event envelopes and cursors, with short stream epochs and renewed device/scope checks for every fetched page. Its additional access boundary is described below.
+
 Codex adds `RUNTIME_STARTED`, `TOOL_UPDATED` and `ARTIFACT` records to the same durable log. Artifact metadata includes provenance, truncation, byte count and SHA-256. Tool exit codes and provider-reported diffs retain their source: neither implies that Execvori independently tested the changed repository. Artifact content is returned as plain text with `nosniff`.
 
 ## Interruption recovery and retry
@@ -120,9 +130,9 @@ The engine does not replay an interrupted execution automatically. `POST /api/v1
 
 Java 21, Maven 3.9.11 and Spring Boot 3.5.16 / WebFlux remain the baseline. The root POM and wrapper properties pin actual versions. SQLite is the first storage adapter; distributed databases and middleware are not required for local operation.
 
-Default HTTP access is `127.0.0.1:7820`; non-loopback bind addresses and separate management listeners are rejected. Browser-origin mutations require the matching loopback origin, Fetch Metadata and the current process-scoped capability. The database path defaults to `~/.execvori/execvori.db` and may be overridden with `execvori.database.path`.
+Local management HTTP access defaults to `127.0.0.1:7820`; non-loopback management bind addresses and separate management listeners are rejected. Local browser-origin mutations require the matching loopback origin, Fetch Metadata and the current process-scoped capability. Opt-in Worker and human TLS listeners have their own configuration and route allowlists. The database path defaults to `~/.execvori/execvori.db` and may be overridden with `execvori.database.path`.
 
-Prompts, workspace paths and retained tool/artifact content are plaintext. The local user API has no multi-user authentication or database encryption. The separate M8 Worker listener has enrollment, independent credentials and TLS; controller records contain credential hashes while the Worker keeps its credential in a private local file. Provider authentication stays with the selected runtime/host. Execvori provides no independent OS isolation layer. See the [threat model](security/threat-model.md).
+Prompts, workspace paths and retained tool/artifact content are plaintext. The local management API has no multi-user authentication, and the database is not encrypted. The separate M8 Worker listener has enrollment, independent credentials and TLS; controller records contain credential hashes while the Worker keeps its credential in a private local file. M9 stores human invitation/session hashes, immutable project grants and audit metadata; the device credential is held in a protected browser cookie. This does not add a provider credential store or change provider authentication on the selected runtime/host. Execvori provides no independent OS isolation layer. See the [threat model](security/threat-model.md).
 
 ## Platform additions and later work
 
@@ -133,9 +143,11 @@ child project/session before Git runs; restart requires reconciliation of incomp
 The desktop owns its bundled Java process over a parent lifetime pipe and accepts only that
 process's exact loopback origin.
 
-The native model/tool loop is implemented in M4, local multi-agent scheduling in M7 and authenticated
-remote Workers in M8. Multi-device/mobile user controls remain M9. Runtime resume, model selection
-and approvals are not interchangeable across vendors or between local and remote profiles.
+The native model/tool loop is implemented in M4, local multi-agent scheduling in M7, authenticated
+remote Workers in M8 and project-scoped human supervision in M9. M9 supplies responsive Web views
+for desktop and mobile browsers; native mobile apps, public hosting and WAN availability are not
+established by that implementation. Runtime resume, model selection and approvals are not
+interchangeable across vendors or between local and remote profiles.
 
 The M2 fixture gate validates packaged protocol/control behavior without a provider. Its separate real gate requires an actual disposable repository change, a failing independent baseline followed by a passing verifier, and real cancellation/process-failure evidence. A blocked real environment must remain a blocked gate; passing fixtures cannot replace it. Broader tools or remote access need their own authorization, isolation and acceptance work.
 
@@ -148,6 +160,7 @@ The M2 fixture gate validates packaged protocol/control behavior without a provi
 - [ADR 0005: Durable local runs](adr/0005-durable-local-runs.md)
 - [ADR 0006: Optional Codex app-server](adr/0006-optional-codex-app-server.md)
 - [ADR 0007: Authenticated remote Worker](adr/0007-authenticated-remote-worker.md)
+- [ADR 0008: Project-scoped remote human supervision](adr/0008-authenticated-remote-supervision.md)
 
 ## Native harness foundation
 
@@ -272,3 +285,63 @@ by delaying a response. Same-user host claims combine stable OS locks with persi
 records so another Worker state directory cannot bypass uncertain process cleanup. This is an
 ownership protocol among trusted local processes, not an OS sandbox or proof of a remote machine's
 honesty. See [the Worker guide](remote-workers.md) and [ADR 0007](adr/0007-authenticated-remote-worker.md).
+
+## Authenticated human supervision (M9)
+
+`RemoteAccessService` authenticates a named device and checks its fixed role and explicit project
+IDs before reading existing execution records or invoking `ExecutionService.decide`/`cancel`.
+VIEWER can read granted projects and their sessions, runs, events, approvals and retained artifacts.
+OPERATOR can additionally decide an existing approval or request cancellation of an independent
+run. Neither role can submit/start/retry/resume work, change workspace grants, reconcile guards,
+administer Workers or manage invitations/devices. Approval scope is resolved through its owning
+run and session; direct IDs receive the same project check as listings. An M7 workflow-node cancel
+returns `409` so that local whole-graph freeze/cancellation remains authoritative. Scoped node
+approval remains available, and existing uncertain-cleanup rules continue to apply.
+
+The trusted local operator creates an expiring, single-use invitation for 1–100 existing project
+IDs and a VIEWER or OPERATOR role. Pairing atomically consumes that invitation and creates one
+independent device session. V007 adds invitation, device, explicit project-grant and bounded-content
+audit tables through the existing SQLite connection and monitor. Only domain-separated hashes of
+the random invitation and session credentials are stored. Roles and grants cannot be edited;
+replacement authority requires revocation and a new pairing. Sessions survive server restart until
+their absolute expiry or revocation/logout. Activity updates `lastSeenAt` without extending expiry.
+Revoking a consumed invitation does not revoke the resulting device; that session has its own
+revocation operation.
+
+All access-service instances sharing a store share its dedicated access gate. Each operation
+revalidates the session, role and resource scope while that gate orders authorization plus the
+operation against local device revocation. The gate is distinct from the SQLite monitor: the
+service never holds the store monitor while entering `ExecutionService`'s dispatch gate. Execution
+may acquire its own gate and then the store, avoiding the reverse lock order. An already accepted
+operation can finish before revocation; a subsequent operation or SSE page must reauthenticate.
+Already delivered content and a response page already read into memory cannot be recalled.
+
+Remote approval/cancel audit entries commit as `REQUESTED` before dispatch and record an observed
+`SUCCEEDED` or `UNCONFIRMED` outcome afterward. Interrupted or failed outcome recording can leave
+`REQUESTED`; audit records never replay the action. `RUN_CANCEL/SUCCEEDED` means the control call
+returned, not that runtime/process cleanup completed. The original Run events, terminal proof and
+retained guards remain authoritative. Audit content is fixed identifiers, action/outcome enums and
+timestamps, without credentials, prompts, paths, approval text or artifact bodies.
+
+The separate JDK HTTPS listener requires operator-provided TLS identity and exact configured
+Host/origin checks. Same-origin Fetch Metadata and a custom header protect pairing; authenticated
+mutations additionally require the session-bound CSRF value. The session credential is issued only
+as a `Secure`, `HttpOnly`, `SameSite=Strict`, host-only cookie, never in JSON, URLs, `localStorage` or
+`sessionStorage`. CSRF is returned to the authenticated client and kept in page memory. Cookies
+are scoped to a host, not a TCP port, so this listener needs a dedicated trusted hostname with no
+untrusted application sharing it. Worker and human TLS/credentials remain independent.
+
+The human transport bounds requests, serialized UTF-8 responses and complete SSE frames. SSE uses
+normal five-second epochs, bounded device/global stream counts and fresh authorization for every
+page, then reconnects from the durable sequence. The remote UI uses authentication and selection
+generations to discard stale asynchronous results, closes streams and clears protected state on
+authentication loss, and revalidates after page restoration. It does not automatically retry
+mutations or keep an offline copy of task data. Project summaries omit workspace paths, but a
+granted project's prompts, proposals, events and artifacts may themselves contain private content
+or paths. The project grant is therefore a deliberate disclosure permission for existing and
+future work in those exact projects, without inheritance to child worktree projects.
+
+See the [remote-access guide](remote-access.md) for setup and operating procedures,
+[ADR 0008](adr/0008-authenticated-remote-supervision.md) for the decision, and
+[M9 verification](verification/m9.md) for observed acceptance and remaining limits. Responsive
+browser support adds no native mobile runtime, relay, background push or WAN availability claim.

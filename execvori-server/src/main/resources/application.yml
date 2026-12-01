@@ -8,6 +8,13 @@ execvori:
     path: ${user.home}/.execvori/execvori.db
   execution:
     max-concurrency: 4
+  access:
+    enabled: false
+    address: 127.0.0.1
+    port: 7840
+    origin: ""
+    key-store: ""
+    key-store-password-file: ""
   remote:
     enabled: false
     address: 127.0.0.1

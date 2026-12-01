@@ -13,6 +13,7 @@
 }
 * { box-sizing:border-box }
 body { margin:0; background:var(--bg); color:var(--ink); font-size:13px; line-height:1.5 }
+a { color:var(--accent) }
 button,input,select,textarea { font:inherit; color:inherit }
 button { cursor:pointer; border:1px solid var(--line); background:var(--panel); border-radius:6px; padding:7px 11px; font-weight:600; white-space:nowrap; user-select:none }
 button:hover:not(:disabled) { background:var(--hover) }
@@ -236,3 +237,90 @@ footer { background:var(--panel); border-top:1px solid var(--line); color:var(--
 .remote-warning,.pill.uncertain,.pill.offered,.pill.active { color:var(--warning) }
 @media (max-width:1100px) { .remote-layout { grid-template-columns:1fr } .remote-worker-detail { border-left:0; padding:14px 0 0; border-top:1px solid var(--line) } .remote-heading { flex-wrap:wrap } }
 @media (max-width:680px) { .remote-panel { padding:12px } .remote-facts { grid-template-columns:1fr; gap:2px } .remote-facts dd { margin-bottom:6px } .remote-heading .actions { flex-wrap:wrap } }
+
+/* Human remote access keeps the same theme tokens and uses a touch-sized, bounded layout. */
+.access-boot { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; padding:24px; text-align:center }
+.access-card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px; min-width:0; box-shadow:var(--shadow) }
+.access-panel { display:flex; flex-direction:column; gap:18px }
+.access-heading { align-items:flex-start; gap:16px; flex-wrap:wrap; margin:0 }
+.access-heading h2 { font-size:18px; margin-bottom:5px }
+.access-heading>div:first-child { flex:1; min-width:220px }
+.access-listener { background:var(--input); border:1px solid var(--line); border-radius:8px; padding:13px; display:flex; flex-direction:column; gap:8px; min-width:0 }
+.access-listener .section-title { margin-bottom:0 }
+.access-listener a { width:fit-content; font-weight:600 }
+.access-invite-form { border-block:1px solid var(--line); margin:0; padding-block:16px }
+.access-project-choices { border:1px solid var(--line); border-radius:7px; margin:0; padding:10px; min-width:0 }
+.access-project-choices legend { color:var(--muted); padding-inline:6px; font-size:12px; font-weight:600; user-select:none }
+.access-project-choices .checkbox-label { padding:7px 2px; overflow-wrap:anywhere }
+.access-code { display:flex; flex-direction:column; gap:8px }
+.access-code .actions { margin-top:3px }
+.access-management-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px }
+.access-management-grid section { min-width:0 }
+.access-record { background:var(--input); padding:13px; border:1px solid var(--line); border-radius:8px; margin-top:9px; overflow-wrap:anywhere }
+.access-record .section-title { flex-wrap:wrap; margin-bottom:5px }
+.access-record button { margin-top:9px }
+.access-audit { border-top:1px solid var(--line); padding-top:16px }
+.access-audit ol { list-style:none; padding:0; margin:8px 0 }
+.access-audit li { display:flex; flex-wrap:wrap; gap:5px 12px; padding:9px 0; border-bottom:1px solid var(--line); font-size:12px }
+.access-audit time { color:var(--muted) }
+.remote-console { min-height:100dvh }
+.remote-console button { min-height:40px }
+.remote-console .top-tools label { font-size:11px }
+.remote-notice { margin:14px 20px 0 }
+.remote-pair { width:calc(100% - 32px); max-width:430px; margin:clamp(30px,8vh,90px) auto; background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:28px; display:flex; flex-direction:column; gap:14px; box-shadow:var(--shadow) }
+.remote-pair h2 { font-size:22px; letter-spacing:-.4px }
+.remote-pair-mark { width:48px; height:48px; background:var(--selected); border:1px solid var(--accent); border-radius:12px; color:var(--accent); display:flex; align-items:center; justify-content:center; font-size:28px; user-select:none }
+.remote-pair .form-stack { margin:8px 0 0 }
+.remote-pair input { min-height:44px; font-family:monospace }
+.remote-device { display:flex; flex-wrap:wrap; align-items:center; gap:12px 20px; padding:15px 24px; border-bottom:1px solid var(--line); background:var(--panel); min-width:0 }
+.remote-device>div { min-width:0; flex:1 1 180px; overflow-wrap:anywhere }
+.remote-device h2 { font-size:16px }
+.remote-device p { display:flex; flex-direction:column }
+.remote-workspace { width:100%; max-width:1600px; margin:0 auto; padding:20px; display:grid; grid-template-columns:minmax(240px,320px) minmax(0,1fr); gap:20px; flex:1; align-items:start }
+.remote-navigation { display:flex; flex-direction:column; gap:12px; min-width:0 }
+.remote-navigation h2 { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.6px; margin-bottom:9px }
+.remote-navigation .section-title h2 { margin-bottom:0 }
+.remote-navigation .access-card { padding:14px }
+.remote-navigation .nav-item,.remote-navigation .run-item { padding:10px; border-radius:7px }
+.remote-runs { max-height:480px; overflow:auto }
+.remote-run-detail { padding:20px; border-radius:12px }
+.remote-run-detail>.section-title h2 { font-size:18px }
+.remote-run-detail .approval pre { max-height:540px }
+.remote-run-detail .event time { margin-left:0 }
+.remote-run-detail .event pre { max-height:300px }
+.remote-run-detail .detail-section { padding-top:16px }
+.remote-run-detail .task-prompt { padding:14px }
+.remote-run-detail .history-tools { margin:10px 0 }
+.remote-console>footer { margin-top:auto }
+@media (max-width:900px) { .remote-workspace { grid-template-columns:260px minmax(0,1fr); padding:14px; gap:14px } .remote-topbar { gap:12px } .remote-topbar .brand { flex-shrink:1 } }
+@media (max-width:680px) {
+  .access-heading>div:first-child { min-width:0; flex-basis:100% }
+  .access-management-grid { grid-template-columns:1fr }
+  .access-panel { padding:14px }
+  .access-heading button { white-space:normal }
+  .remote-topbar { padding:12px 16px; gap:12px }
+  .remote-topbar .top-tools { width:100%; gap:8px; align-items:center }
+  .remote-topbar .top-tools label { flex:1; min-width:0; flex-direction:column; align-items:flex-start; gap:2px }
+  .remote-topbar .top-tools label select { width:100%; min-height:36px }
+  .remote-device { padding:14px 16px; gap:10px }
+  .remote-device>div { flex-basis:calc(100% - 100px) }
+  .remote-device .pill { order:2 }
+  .remote-device>p { order:3; flex:1 1 180px }
+  .remote-device>button { order:1 }
+  .remote-workspace { grid-template-columns:1fr; padding:12px; gap:12px }
+  .remote-navigation { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+  .remote-projects,.remote-sessions { min-width:0 }
+  .remote-runs { grid-column:1/-1; max-height:235px }
+  .remote-navigation .access-card { padding:10px }
+  .remote-navigation .nav-item { padding:9px 5px }
+  .remote-navigation .pager { gap:4px }
+  .remote-navigation .pager button { padding:4px 6px; font-size:11px; min-height:34px }
+  .remote-run-detail { padding:14px }
+  .remote-run-detail .section-title { flex-wrap:wrap }
+  .remote-run-detail .detail-meta { font-size:10px }
+  .remote-run-detail .detail-meta code { font-size:10px }
+  .remote-run-detail .approval .actions button { flex:1 }
+  .remote-run-detail .artifact { flex-wrap:wrap }
+  .remote-notice { margin:10px 12px 0 }
+  .remote-pair { padding:22px; margin:26px auto }
+}

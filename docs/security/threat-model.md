@@ -1,17 +1,19 @@
-# Local and remote execution threat model: M8 candidate
+# Local execution and remote access threat model: M9 candidate
 
 ## Supported deployment and stored assets
 
-Execvori is a single-user local service with one owning server process for each SQLite database. CLI persistent commands connect over loopback HTTP. The default stub exercises orchestration without a model or project-file access. Optional Codex, Claude Code and OpenCode adapters are disabled by default; enabling one permits its supported provider execution mode in explicitly authorized local Git workspaces.
+Execvori has a trusted local management service with one owning server process for each SQLite database. CLI persistent commands connect over loopback HTTP. Optional remote surfaces authenticate independent M8 Workers and M9 human devices; neither exposes unrestricted management. The default stub exercises orchestration without a model or project-file access. Optional Codex, Claude Code and OpenCode adapters are disabled by default; enabling one permits its supported provider execution mode in explicitly authorized local Git workspaces.
 
-Persistent assets include project names, workspace paths/grants, prompts, sessions, run state, approval decisions, tool output and retained artifacts. **SQLite contents are plaintext.** The application provides no provider credential store or database encryption. M8 controller records additionally contain Worker credential/token hashes, workspace bindings, leases and ordered evidence. A Worker's private identity file contains its own channel credential. Local OS account and filesystem permissions remain the boundary for stored data. Codex may send project context and prompts to its configured provider using the existing supported login; Execvori does not read or copy that login's authentication files.
+Persistent assets include project names, workspace paths/grants, prompts, sessions, run state, approval decisions, tool output and retained artifacts. **SQLite contents are plaintext.** The application provides no provider credential store or database encryption. M8 controller records additionally contain Worker credential/token hashes, workspace bindings, leases and ordered evidence. A Worker's private identity file contains its own channel credential. M9 adds human invitation/session hashes, device names, immutable roles/project grants and audit metadata; the browser holds its session credential in a protected cookie. Local OS account and filesystem permissions remain the boundary for stored server data. Codex may send project context and prompts to its configured provider using the existing supported login; Execvori does not read or copy that login's authentication files.
 
 ## Controls and their limits
 
 | Boundary or risk | Implemented control | Remaining limit |
 | --- | --- | --- |
-| Unauthenticated network API | Loopback-only bind; separate management port rejected | Local software can call it; tunnels/proxies can expose it |
-| Browser-origin requests | Matching loopback Host/port, reject cross-origin requests, require same-origin fetch metadata and a random per-process capability for browser mutations; no CORS, no framing | Local native clients may still use the API without browser headers; not user authentication |
+| Unauthenticated management API | Loopback-only management bind; separate management port rejected | Local software can call it; tunnels/proxies can expose it |
+| Local browser-origin requests | Matching loopback Host/port, reject cross-origin requests, require same-origin fetch metadata and a random per-process capability for browser mutations; no CORS, no framing | Local native clients may still use the API without browser headers; this local capability is not user authentication |
+| Remote human authority | Separate opt-in HTTPS, one-use pairing, immutable explicit project/role grants, expiry/revocation checks per operation | The paired browser is trusted with all exposed data in its granted projects; no full account/tenancy system |
+| Remote browser mutations | Secure/HttpOnly/SameSite cookie, exact Host/origin, Fetch Metadata, custom header and session-bound CSRF | A compromised browser or another hostile HTTPS application on the same hostname is outside this boundary; ports do not isolate cookies |
 | Oversized input/workload | Request/prompt/page bounds and configurable active-run concurrency | No hostile multi-user rate limiting or tenancy system |
 | Competing schedulers for one DB | File lock enforces one owning Execvori process | It is not a distributed lease or a guard against unrelated SQLite editors |
 | Partial state/event updates | Transactional state changes and event appends before publication | Disk, OS and storage failures remain possible; tests are not a hardware-durability proof |
@@ -58,13 +60,13 @@ The ownership lock and WAL solve different problems: the lock prevents multiple 
 
 ## Local trust and explicit exclusions
 
-Loopback binding is not authentication. Local software able to reach the listener can read/create runs, change workspace grants and decide exposed approvals. Execvori does not distinguish separate OS users through an application login or provide team isolation. The authorization API prevents accidental execution of a merely registered path; it does not authenticate local callers. Do not expose the service through a reverse proxy, tunnel or public container port.
+Loopback binding is not authentication. Local software able to reach the management listener can read/create runs, change workspace grants and decide exposed approvals. The local API does not distinguish separate OS users through an application login or provide team isolation. The workspace authorization API prevents accidental execution of a merely registered path; it does not authenticate local callers. Do not expose that management service through a reverse proxy, tunnel or public container port. M9's scoped device credentials apply only to its separate human listener.
 
-The default stub never edits project files. Opting into Codex changes that boundary: the external runtime may execute sandboxed commands, modify the granted workspace and contact its configured model provider. Execvori does not sell tokens or bundle subscriptions. M8 exposes only an explicitly enabled, authenticated Worker protocol on its separate TLS listener. Tool networking being disabled does not disable the provider's own model connection.
+The default stub never edits project files. Opting into Codex changes that boundary: the external runtime may execute sandboxed commands, modify the granted workspace and contact its configured model provider. Execvori does not sell tokens or bundle subscriptions. M8 exposes only an explicitly enabled, authenticated Worker protocol on its separate TLS listener. M9's independently enabled human HTTPS listener allows project-scoped supervision of existing work. Tool networking being disabled does not disable the provider's own model connection.
 
 The stub's `approval` and `wait` scenarios are control-plane fixtures and do not authorize tools. The Python app-server peer deliberately simulates protocol replies and file changes; its success cannot be presented as a real model result or OS sandbox validation. The real gate must retain an actual code diff and independently executed verifier results, and must remain unpassed if its environment blocks real execution.
 
-## Requirements before broader tools or remote access
+## Requirements for broader tools and remote trust
 
 Broader tools need an enforceable operation-specific scope and a corresponding approval design. The current file-only bridge is not a basis for blanket command approval or extra host privileges. Stronger host isolation, environment-secret controls and durable external supervision require their own design. A Git worktree separates changes, not host privileges or secrets.
 
@@ -72,13 +74,13 @@ Repository content, model output, tool responses and adapter logs are untrusted 
 
 External actions with uncertain effects require reconciliation before replay. Explicit retry records a new attempt; it does not make deployments, pushes or destructive commands safe to repeat.
 
-Remote user supervision remains M9 and requires its own authentication, origin/CSRF policy and revocation. M8 implements the separate Worker enrollment, TLS, leases, reconnect and revocation boundary described below; that credential cannot authorize remote user management.
+M9 implements human-device authentication, exact origin/CSRF checks and independent revocation as described below. M8's Worker enrollment, TLS, leases, reconnect and revocation remain a separate authority; a Worker credential cannot authenticate a human session, and a human device cannot enroll or administer Workers. Neither credential can expose or authenticate unrestricted local management.
 
 ## M3 local browser capability
 
-The browser console is same-origin static content from the packaged server. The filter rejects unrecognized Host/port values to reduce DNS rebinding exposure, rejects cross-origin requests and requires same-origin fetch metadata plus an unguessable process-scoped header for browser writes. Capability acquisition requires the custom browser header and same-origin fetch metadata. The token is held only in page memory and regenerated on restart. No CORS permission, external scripts, embedding, credential persistence or public listener is added. A stale-token mutation fails visibly and is not automatically retried.
+The local browser console is same-origin static content from the packaged server. The filter rejects unrecognized Host/port values to reduce DNS rebinding exposure, rejects cross-origin requests and requires same-origin fetch metadata plus an unguessable process-scoped header for browser writes. Capability acquisition requires the custom browser header and same-origin fetch metadata. The token is held only in page memory and regenerated on restart. This M3 local capability adds no CORS permission, external scripts, embedding, credential persistence or public listener. A stale-token mutation fails visibly and is not automatically retried.
 
-These controls address hostile websites, not malicious local programs, which can send native requests or forge headers. Local host trust remains required. Vue escapes provider text and artifacts instead of interpreting them as HTML. The browser cannot automatically reconcile a retained workspace guard. Remote authentication and stronger host isolation remain separate gates.
+These controls address hostile websites, not malicious local programs, which can send native requests or forge headers. Local host trust remains required. Vue escapes provider text and artifacts instead of interpreting them as HTML. The browser cannot automatically reconcile a retained workspace guard. M9 supplies a separate remote authentication boundary below; stronger host isolation remains separate work.
 
 ## M3 Claude Code and OpenCode file tools
 
@@ -174,9 +176,10 @@ remain unchanged. The user reviews current workspace state; future effects recei
 
 Idempotency keys scope a logical submission and bind canonical valid Unicode input. They do not
 authorize execution. Original grants, origin checks, runtime validation and state constraints remain.
-The Web console keeps uncertain request bodies/keys in per-tab session storage (plaintext), without
-API keys, and never automatically replays POST requests. No exactly-once external-effect claim is
-made. See [context-recovery.md](../context-recovery.md) for the complete recovery policy.
+The local Web console keeps uncertain submission bodies/keys in per-tab session storage
+(plaintext), without API keys, and never automatically replays POST requests. M9's remote console
+cannot submit or resume work and does not use that recovery storage. No exactly-once external-effect
+claim is made. See [context-recovery.md](../context-recovery.md) for the complete recovery policy.
 
 ## M6 source and MCP trust boundaries
 
@@ -260,4 +263,92 @@ compromised Worker's output, prevent effects on a disconnected host, contain mal
 processes, or fence unrelated local applications/different OS users. A host operator who can edit
 private state or launch trusted commands retains that authority. Per-process concurrency and input
 bounds are not a hostile public multi-tenant DoS defense. Live provider quality, WAN availability,
-multi-device user login, checkpoint continuation and remote MCP/Skills profiles remain separate.
+checkpoint continuation and remote MCP/Skills profiles remain separate. Human-device supervision
+uses the independent M9 boundary below and does not broaden the Worker protocol.
+
+## M9 remote human supervision boundary
+
+### Device authority and data disclosure
+
+Only trusted local management can issue an invitation, list/revoke invitations or devices, and
+read access audit history. Each invitation carries a name, VIEWER or OPERATOR role, 1–100 explicit
+existing project IDs, a 30–3600 second pairing lifetime and a 60–604800 second device lifetime.
+Pairing consumes the invitation and persists the independently generated session in one transaction.
+Random 32-byte invitation/session credentials use separate hash domains; the database never stores
+their plaintext. Consumed, revoked or expired invitations cannot be reused, including after a lost
+pairing response. Permission changes require revocation and a new invitation; remote input cannot
+replace the recorded role or scope. Device expiry is absolute, and `lastSeenAt` does not renew it.
+
+A project grant covers that exact project's existing and future sessions/runs, approval proposals,
+events and retained artifacts. It does not inherit to another project or a managed child worktree.
+Project summaries omit workspace paths, but prompts, proposals and retained output can contain
+paths, source code or secrets. The grant authorizes that disclosure; there is no content-redaction
+guarantee. VIEWER cannot mutate. OPERATOR can decide a matching existing approval and request run
+cancellation, including an already proposed Worker operation in a granted controller project.
+Approving a named native/Worker command retains the command's host privileges. This is meaningful
+execution authority even though the device cannot start work, change grants or configure tools.
+
+Every resource lookup and list applies the project boundary; approval scope is derived through its
+owning run and session. Unknown and out-of-scope IDs share `404` behavior. No remote role can
+create/start/retry/resume work, reconcile uncertainty, manage Workers or issue more invitations.
+An M7 workflow-node cancel returns `409`; only local whole-graph control can freeze/cancel that
+graph. Existing paused guards cannot be released by remote cancellation. These restrictions also
+apply to attempts that appear in a direct-ID request rather than the displayed project list.
+
+### Browser and transport boundary
+
+The default-off human listener requires a private TLS identity and password file, TLS 1.2/1.3 and
+an explicit canonical HTTPS origin. It has no plaintext HTTP exception. The browser must trust the
+certificate and hostname. Exact Host and supplied Origin validation, same-origin Fetch Metadata,
+a custom mutation header and session-bound CSRF apply at this listener. Pairing requires its
+single-use invitation and the same-origin browser contract; authenticated mutations additionally
+prove the current CSRF value. Worker authorization headers, local browser capabilities and proxy
+forwarding headers are refused. The allowlist calls the scoped service directly and cannot proxy
+arbitrary local management routes.
+
+The `__Host-Execvori-Session` cookie is Secure, HttpOnly, SameSite=Strict, host-only and limited to
+the session's remaining absolute lifetime. Its credential is never returned in JSON or placed in
+URLs, `localStorage` or `sessionStorage`. CSRF is derived with a separate hash domain, returned only
+with an authenticated session and held in page memory. Cookies are host-scoped, **not port-scoped**:
+use a dedicated trusted hostname with no untrusted application sharing it. Exact origins and
+different TCP ports do not protect the cookie from such an application. A compromised trusted
+browser, same-origin script, host OS or TLS endpoint remains outside this boundary.
+
+Strict JSON schemas, duplicate-key rejection, Unicode validation and byte bounds reject ambiguous
+requests. Bounded JSON/text responses and complete UTF-8 SSE envelopes prevent large serialized
+output from bypassing a character-count check. Request/queue/stream limits and exchange deadlines
+bound application resources; they do not establish general resistance to hostile public traffic.
+No-store responses, CSP, framing denial and escaped text rendering reduce browser leakage and
+content execution. They cannot prevent a legitimately authorized device from copying task data.
+
+### Revocation, delivery and audit uncertainty
+
+Each read, action and SSE page rechecks current expiry, revocation, role and project scope. A shared
+access-service gate orders authorization and the operation against device revocation. It is not
+the SQLite monitor, which must not be held when entering the execution dispatch gate. Revocation
+can wait for an already authorized operation to finish; afterward no new operation may reuse the
+old session. Durable logout revokes the server-side device session, and restart does not revive it.
+Revoking a consumed invitation alone does not revoke its independently created device.
+
+SSE uses normal five-second epochs, eight global/two per-device streams and a fresh authorization
+check for each page of up to 32 retained events. Reconnection uses committed event IDs. Revocation
+ends subsequent reads, but cannot recall data already delivered or a page already read for an
+in-flight response. The UI discards stale response bodies using authentication/selection
+generations, clears protected state on auth loss and page exit, and revalidates restored pages.
+Logout clears displayed data immediately and holds pairing disabled while that request settles.
+These UI controls reduce accidental stale display; the server remains the authority. They do not
+promise remote erasure, offline revocation or exact delivery timing across a disconnected browser.
+
+Access audit records contain identifiers, fixed action/outcome values and timestamps, never raw
+credentials/CSRF, prompts, approval descriptions, paths or artifact bodies. Remote control first
+persists `REQUESTED`, then records its observed `SUCCEEDED` or `UNCONFIRMED` result. A crash or failed
+final write may leave `REQUESTED`; that is unresolved evidence, not permission to replay. In
+particular `RUN_CANCEL/SUCCEEDED` is a control-call receipt, not proof that local or remote runtime
+cleanup completed. Run events, terminal cleanup proof and retained guards still determine that
+outcome. SQLite and external effects do not share a single transaction.
+
+Configuration and operating guidance are in [remote-access.md](../remote-access.md) and
+[ADR 0008](../adr/0008-authenticated-remote-supervision.md). M9 supplies responsive mobile Web,
+not native mobile apps, public hosting, relay/push services or a WAN availability guarantee.
+[M9 verification](../verification/m9.md) records its observed checks separately from historical
+[M8 evidence](../verification/m8.md) and the still-distinct live-provider gates.

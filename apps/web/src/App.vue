@@ -6,6 +6,7 @@ import { loadSubmission, saveSubmission, clearSubmission, type RunSubmission } f
 import { usePreferences } from './preferences'
 import WorkflowPanel from './WorkflowPanel.vue'
 import RemoteWorkersPanel from './RemoteWorkersPanel.vue'
+import RemoteAccessPanel from './RemoteAccessPanel.vue'
 import type { Workflow, WorkflowNode } from './api'
 import brandIcon from '../../../assets/ex-brand/icon.png'
 
@@ -15,6 +16,7 @@ const projects = ref<Project[]>([]), sessions = ref<Session[]>([]), runs = ref<M
 const runtimes = ref<Runtime[]>([]), system = ref<SystemInfo>()
 const runtimeDescriptors = ref<RuntimeDescriptor[]>([])
 const showWorkers = ref(false)
+const showAccess = ref(false)
 const project = ref<Project>(), session = ref<Session>(), selected = ref<ManagedRun>()
 const grant = ref<Grant>(), guard = ref<Guard | null>(null)
 const workflowContext = ref<Workflow>(), workflowReturnProject = ref<Project>()
@@ -493,6 +495,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
       <div class="brand"><img class="brand-icon" :src="brandIcon" width="40" height="40" alt=""><div><h1>Execvori EX</h1><p>{{ t('subtitle') }}</p></div></div>
       <div class="top-tools">
         <span class="local-tag">{{ t('localOnly') }}</span>
+        <button class="quiet" :aria-expanded="showAccess" :disabled="busy" @click="showAccess=!showAccess">{{t('accessTitle')}}</button>
         <button class="quiet" :aria-expanded="showWorkers" :disabled="busy" @click="showWorkers=!showWorkers">{{t('remoteWorkers')}}</button>
         <label><span>{{ t('language') }}</span><select v-model="locale" aria-label="Language"><option value="system">{{t('system')}}</option><option value="en">English</option><option value="zh">简体中文</option></select></label>
         <label><span>{{ t('theme') }}</span><select v-model="theme" aria-label="Theme"><option value="system">{{t('system')}}</option><option value="black">{{t('black')}}</option><option value="gray">{{t('gray')}}</option><option value="soft">{{t('soft')}}</option><option value="white">{{t('white')}}</option></select></label>
@@ -537,6 +540,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
         </section>
       </aside>
       <main class="workspace">
+        <RemoteAccessPanel v-if="showAccess" :project="project" :parent-busy="busy" :t="t" @close="showAccess=false" />
         <RemoteWorkersPanel v-if="showWorkers" :project="project" :authorized="!!grant?.authorized" :parent-busy="busy" :t="t" @close="showWorkers=false" @changed="refresh" @open-run="openRemoteRun" @create-session="createRemoteSession" />
         <template v-else>
         <div v-if="!project" class="placeholder"><span class="placeholder-icon">▣</span><h2>{{t('selectProject')}}</h2><button class="primary" @click="showProject=true">{{t('newProject')}}</button></div>
