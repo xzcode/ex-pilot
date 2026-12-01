@@ -20,6 +20,19 @@ import org.junit.jupiter.api.Timeout;
 
 @Timeout(20)
 class ProcessAncestryTest {
+    @Test void delayedJavaExitNotificationDoesNotTurnADeadRootIntoUnknownOwnership() {
+        FakeHandle root = handle(100, 20), unrelated = handle(101, 10);
+        root.children.add(unrelated); unrelated.parent = root; root.alive = false;
+        FakeProcess process = new FakeProcess(root);
+        process.cachedAlive = true; // ProcessImpl's reaper has not set hasExited yet.
+        ProcessAncestry tree = new ProcessAncestry(process);
+        tree.observe(); tree.destroyDescendants(true);
+        assertEquals(0, root.enumerations);
+        assertEquals(0, unrelated.kills);
+        assertTrue(tree.descendantsStopped());
+        assertFalse(tree.hasUnconfirmedDescendants());
+    }
+
     @Test void exitedRootNeverEnumeratesOrKillsHandlesWithStaleParentPid() {
         FakeHandle root = handle(100, 20), unrelated = handle(101, 10);
         root.children.add(unrelated); unrelated.parent = root; root.alive = false;
@@ -187,6 +200,7 @@ class ProcessAncestryTest {
 
     private static final class FakeProcess extends Process {
         private final FakeHandle handle;
+        private boolean cachedAlive;
         private FakeProcess(FakeHandle handle) { this.handle = handle; }
         @Override public OutputStream getOutputStream() { return OutputStream.nullOutputStream(); }
         @Override public InputStream getInputStream() { return InputStream.nullInputStream(); }
@@ -194,7 +208,7 @@ class ProcessAncestryTest {
         @Override public int waitFor() { return exitValue(); }
         @Override public int exitValue() { if (isAlive()) throw new IllegalThreadStateException(); return 0; }
         @Override public void destroy() { handle.destroy(); }
-        @Override public boolean isAlive() { return handle.alive; }
+        @Override public boolean isAlive() { return cachedAlive || handle.alive; }
         @Override public ProcessHandle toHandle() { return handle; }
     }
 

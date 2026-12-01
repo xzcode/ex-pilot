@@ -37,7 +37,9 @@ public final class ProcessAncestry {
         if (rootProcess.isAlive()) {
             if (rootIdentity == null) rootIdentity = identify(root);
             if (rootIdentity != null) parents.add(new Owned(rootIdentity, root));
-            else if (rootProcess.isAlive()) unknownOwnership = true;
+            // Process.isAlive can lag behind the OS until the Java reaper callback runs.
+            // A vanished root handle is an exit, not an unidentified live process.
+            else if (rootProcess.isAlive() && root.isAlive()) unknownOwnership = true;
         }
         descendants.forEach((identity, handle) -> parents.add(new Owned(identity, handle)));
         for (int index = 0; index < parents.size(); index++) {
