@@ -17,6 +17,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 
 ROOT = Path(__file__).resolve().parent.parent
 SPEC = importlib.util.spec_from_file_location("execvori_m4_workflow_fixture", ROOT / "scripts" / "m4-smoke.py")
@@ -24,6 +25,7 @@ M4 = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(M4)
 M2, M1 = M4.M2, M4.M1
 require, request, successful = M1.require, M1.request, M1.successful
+CAPTURE_HTTP_TIMEOUT = 150  # Server observation budget is 120 seconds; retain bounded response headroom.
 
 
 def wait_until(read, predicate, message, timeout=25):
@@ -73,8 +75,27 @@ def decide_pending(base, run_id, approved=True):
 
 
 def cli(args, jars, base, *arguments, text=False):
-    result = M2.command([args.java, "-Dfile.encoding=UTF-8", "-jar", jars["cli"], "--server", base, *arguments])
+    capturing = arguments[:2] == ("workflows", "capture")
+    started = time.monotonic()
+    if capturing:
+        print("Starting CLI workflow evidence capture (150-second HTTP deadline)", flush=True)
+    result = M2.command([args.java, "-Dfile.encoding=UTF-8", "-jar", jars["cli"], "--server", base, *arguments],
+                        timeout=180 if capturing else 30)
+    if capturing:
+        print(f"CLI workflow evidence capture completed in {time.monotonic() - started:.2f}s", flush=True)
     return result["stdout"] if text else json.loads(result["stdout"])
+
+
+def capture(base, identifier):
+    path = f"/api/v1/workflows/{identifier}/evidence"
+    started = time.monotonic()
+    print(f"Starting POST {path} (deadline {CAPTURE_HTTP_TIMEOUT}s)", flush=True)
+    try:
+        result = successful(base, path, {}, timeout=CAPTURE_HTTP_TIMEOUT)
+    except OSError as error:
+        raise AssertionError(f"POST {path} failed after {time.monotonic() - started:.2f}s: {error}") from error
+    print(f"POST {path} completed in {time.monotonic() - started:.2f}s", flush=True)
+    return result
 
 
 def exercise_core(args, jars, evidence, passed):
@@ -134,7 +155,7 @@ def exercise_core(args, jars, evidence, passed):
             # Controlled post-run edits prove that evidence reports observed files, not model claims.
             (Path(lanes["left"]["workspace"]) / "shared.txt").write_text("left post-run fixture\n", encoding="utf-8")
             (Path(lanes["right"]["workspace"]) / "shared.txt").write_text("right post-run fixture\n", encoding="utf-8")
-            overlap = successful(base, f"/api/v1/workflows/{identifier}/evidence", {})
+            overlap = capture(base, identifier)
             require(overlap["sha256"] != saved["sha256"] and "shared.txt" in overlap["content"], "Changed worktrees were not captured")
             require("CONFLICT_REVIEW_REQUIRED" in overlap["content"], "Actual overlapping paths were not reported for review")
             history = successful(base, f"/api/v1/workflows/{identifier}/evidence/history")
@@ -318,7 +339,7 @@ def exercise_native(args, jars, evidence, passed):
                 updates = [event["payload"] for event in M2.all_events(base, item["runId"]) if event["type"] == "TOOL_UPDATED"]
                 require(any(event.get("exitCode") == 0 and "M7_ACTUAL_VERIFIER_OK" in event.get("output", "") for event in updates),
                         "Persisted run evidence lacks actual successful verifier output")
-            saved = successful(base, f"/api/v1/workflows/{identifier}/evidence", {})
+            saved = capture(base, identifier)
             require("CONFLICT_REVIEW_REQUIRED" in saved["content"] and "result.txt" in saved["content"], "Actual native overlap missing from captured report")
             require("run\\_command" in saved["content"] and "Output SHA-256" in saved["content"], "Report lacks actual tool verification references")
             require(not (source / "result.txt").exists(), "Evidence silently integrated a task branch")
@@ -361,4 +382,5 @@ if __name__ == "__main__":
         main()
     except (AssertionError, OSError, subprocess.SubprocessError, ValueError, KeyError) as error:
         print(f"M7 local scheduling acceptance FAILED: {error}", file=sys.stderr)
+        traceback.print_exc()
         sys.exit(1)

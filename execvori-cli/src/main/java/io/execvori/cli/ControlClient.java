@@ -72,8 +72,13 @@ final class ControlClient implements AutoCloseable {
 
     int request(String method, String path, String json, boolean rawText, String idempotencyKey,
                 PrintWriter out, PrintWriter err) throws IOException, InterruptedException {
+        // Capturing every worktree twice has a 120-second server observation budget.
+        // Keep ordinary commands short while allowing that bounded operation to finish.
+        Duration timeout = "POST".equals(method)
+                && path.matches("/api/v1/workflows/[0-9a-f-]{36}/evidence")
+                ? Duration.ofSeconds(150) : Duration.ofSeconds(30);
         HttpRequest.Builder request = HttpRequest.newBuilder(server.resolve(path))
-                .timeout(Duration.ofSeconds(30)).header("Accept", rawText ? "text/plain, application/json;q=0.5" : "application/json");
+                .timeout(timeout).header("Accept", rawText ? "text/plain, application/json;q=0.5" : "application/json");
         if (idempotencyKey != null) request.header("Idempotency-Key", idempotencyKey);
         if (json == null) {
             request.method(method, HttpRequest.BodyPublishers.noBody());
