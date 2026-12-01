@@ -217,3 +217,24 @@ Live catalog compatibility is checked after the child obtains fresh startup appr
 provider/tool work. A completed final checkpoint requires no new MCP process. The same SQLite V004
 schema stores these opaque images; v1 images are deliberately refused. Full contracts and limits are
 in [extensions.md](extensions.md); acceptance evidence is in [M6 verification](verification/m6.md).
+
+
+## Durable local task graphs (M7)
+
+Migration V005 binds one immutable run to each workflow node. The complete DAG, runs, dependency
+edges and caller submission identity commit atomically. The existing dispatcher selects eligible
+nodes after dependency/capacity filtering; the store repeats those checks at claim. The server-wide
+worker pool and per-workflow active counts jointly bound concurrency. Active graphs reserve all
+node workspaces and preserve each independently granted canonical Git checkout.
+
+Graph cancellation freezes future dispatch before canceling queued nodes and cleaning up active
+workers. Failed/paused/canceled nodes never satisfy prerequisites. Started work remains uncertain
+after a crash, and ordinary retry/resume refuses a graph node instead of detaching its attempt.
+All-successful graphs enter REVIEW_REQUIRED, preserving the distinction between execution and
+verification. Dependencies transfer neither code nor tool authority.
+
+Workflow evidence combines bounded actual Git snapshots with committed artifact/tool identities.
+The execution gate excludes local dispatch/submission/grant changes while snapshots are inspected
+and rechecked. Checksummed reports are append-only historical captures. Conservative changed-path
+overlaps select no winner and perform no merge. [The workflow guide](multi-agent.md) defines the
+exact profile, limits, APIs and operator recovery/integration steps.

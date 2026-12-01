@@ -10,14 +10,17 @@
 
 Execvori EX 是本地优先的 AI Agent 管理与执行平台，长期采用第三方运行时适配与自研 Harness 并行发展的路线。
 
-## 当前范围：M6 本地扩展候选版本
+## 当前范围：M7 本地多 Agent 候选版本
+
+M7 新增持久化依赖图、独立 Git worktree 内的有限并发、整组取消和带 SHA-256 的真实文件重叠与工具执行证据。
+任务组全部运行成功后进入“需要审查”，保留人工整合与独立验收步骤。详见[多 Agent 指南](docs/multi-agent.md)和[M7 验收记录](docs/verification/m7.md)。
 
 Execvori 已具备 SQLite 项目、会话、任务、有序事件、审批与产物存储，以及本地 WebFlux API、
 CLI、Vue 控制台和 Tauri 桌面端。可选 Codex、Claude Code、OpenCode 适配器与新增 `native-api`
 共用工作区授权、持久化事件、取消和恢复流程。原生 Harness 提供直连流式模型 HTTP、类型化文件工具、
 逐次审批的固定命令、上下文压缩及显式检查点续跑。M6 新增可选本地 MCP 工具、版本与 SHA-256
 固定的 Skills，以及按目录生效的仓库指令优先级，继续保留持久化操作日志和 HTTP/CLI 提交去重。
-**所有模型运行时和本地扩展默认关闭。** 确定性 stub 和 M4/M5/M6 本地验收无需供应商账号。
+**所有模型运行时和本地扩展默认关闭。** 确定性 stub 和 M4/M5/M6/M7 本地验收无需供应商账号。
 
 | 已实现 | 后续阶段 |
 | --- | --- |
@@ -27,7 +30,7 @@ CLI、Vue 控制台和 Tauri 桌面端。可选 Codex、Claude Code、OpenCode �
 | 本地上下文压缩、检查点暂停和原生续跑 | 供应商内部会话与检查点恢复 |
 | 可选 Codex app-server、Claude Code stdio、OpenCode ACP 接入 | 更多供应商适配 |
 | 限定范围的文件变更审批、取消和关联重试 | 更广的工具执行与审批策略 |
-| Git 工作树创建、会话关联、安全清理与恢复 | 多 Agent 调度与自动合并 |
+| Git 工作树、持久化多 Agent 依赖图、并发和真实冲突证据 | 自动分支整合和节点替换尝试 |
 | 本地 Web 控制台与自带 Java 的原生桌面包 | 有认证的远程 Worker 和移动控制 |
 | 中英文、系统语言与四种主题 | 签名发布、升级和更多语言 |
 
@@ -77,6 +80,15 @@ shell 或文件系统 IPC。
 新目录必须单独授权执行。“移除工作树”会拒绝存在修改、未跟踪、被忽略内容或运行占用的目录，
 并保留分支和执行历史。中断操作需要先核实原操作进程已停止，再显式恢复检查。
 详见[工作树指南](docs/managed-worktrees.md)。
+
+## 多 Agent 任务组
+
+在父项目中选择各自已经授权的独立 worktree 会话，填写任务、依赖与并发数。每个节点继续使用原有运行详情、
+工具审批、事件回放和产物查看。前置任务失败或暂停会阻止新节点调度；整组取消先冻结所有排队节点，再处理运行中的任务。
+
+全部任务停止后，可采集真实 Git 改动、同路径或文件/目录重叠、文件及产物摘要、命令退出结果的验收报告，并查看历史版本。
+依赖仅控制先后顺序，代码整合和整合后验证需要明确操作。任务组节点禁止使用脱离依赖图的普通重试或检查点续跑。
+详见[多 Agent 工作流指南](docs/multi-agent.md)。
 
 ## 原生模型 API 与工具
 
@@ -146,6 +158,7 @@ python3 scripts/m2-smoke.py
 python3 scripts/m4-smoke.py
 python3 scripts/m5-smoke.py
 python3 scripts/m6-smoke.py
+python3 scripts/m7-smoke.py
 ```
 
 Windows 将 `./mvnw` 换为 `mvnw.cmd`，Python 使用 `python` 或 `py -3`。打包后的冒烟测试使用临时数据库和工作区。普通 CI 使用模拟协议进程，无需供应商登录；真实供应商结果必须独立记录，并注明平台和供应商版本。Node 工具边界测试与浏览器验收见[开发指南](docs/development.md)。

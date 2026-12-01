@@ -54,7 +54,7 @@ public final class ExecvoriCli {
                 }
                 case "version", "--version", "-V" -> {
                     requireSingleArgument(args);
-                    out.println("Execvori EX " + VERSION + " (M5 candidate)");
+                    out.println("Execvori EX " + VERSION + " (M7 candidate)");
                 }
                 case "runtimes" -> {
                     if (args.length == 2 && "status".equals(args[1])) {
@@ -74,7 +74,7 @@ public final class ExecvoriCli {
                 }
                 case "doctor" -> {
                     requireSingleArgument(args);
-                    out.println("Execvori EX " + VERSION + " (M5 candidate)");
+                    out.println("Execvori EX " + VERSION + " (M7 candidate)");
                     out.println("Java: " + Runtime.version());
                     out.println("Local demo storage: IN_MEMORY (not persisted)");
                     out.println("Persistent commands: local HTTP control server backed by SQLite.");
@@ -83,7 +83,7 @@ public final class ExecvoriCli {
                     out.println("External runtime availability: use 'runtimes status' with the running server.");
                     out.println("Codex is optional and requires an authorized project workspace before execution.");
                 }
-                case "projects", "sessions", "runs", "approvals" -> {
+                case "projects", "sessions", "runs", "approvals", "workflows" -> {
                     return new PersistentCommands(server).run(args, out, err);
                 }
                 default -> throw new IllegalArgumentException("Unknown command: " + args[0]);
@@ -134,7 +134,7 @@ public final class ExecvoriCli {
     }
 
     private static void printHelp(PrintWriter out) {
-        out.println("Execvori EX " + VERSION + " — local M5 candidate command line");
+        out.println("Execvori EX " + VERSION + " — local M7 candidate command line");
         out.println("Usage: java -jar execvori-cli-" + VERSION + ".jar [--server URL] <command>");
         out.println();
         out.println("Commands:");
@@ -156,6 +156,14 @@ public final class ExecvoriCli {
         out.println("  projects reconcile ID --run RUN_ID --confirm-stopped");
         out.println("  sessions list --project ID [--limit N] [--offset N]");
         out.println("  sessions create --project ID [--runtime stub|codex|claude-code|opencode|native-api]");
+        out.println("  workflows list --project ID [--limit N] [--offset N]");
+        out.println("  workflows create --file PLAN.json --idempotency-key KEY");
+        out.println("  workflows show ID");
+        out.println("  workflows cancel ID");
+        out.println("  workflows capture ID          Capture actual Git overlap and run evidence after all tasks stop");
+        out.println("  workflows evidence ID         Read the latest saved evidence metadata and report");
+        out.println("  workflows report ID           Read the saved UTF-8 report text");
+        out.println("  workflows history ID          Read retained evidence captures");
         out.println("  runs list [--session ID] [--limit N] [--offset N]");
         out.println("  runs start --session ID --prompt TEXT [--scenario normal|approval|wait] [--idempotency-key KEY]");
         out.println("  runs show|cancel|pause|checkpoint ID");

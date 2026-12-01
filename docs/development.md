@@ -141,7 +141,7 @@ The base URL is `http://127.0.0.1:7820`. Identifiers are UUID strings. Creation 
 | Method and path | Body/query and result |
 | --- | --- |
 | `GET /actuator/health` | Basic application health |
-| `GET /api/v1/system` | M6 implementation candidate / SQLITE / external-runtime preflight availability report |
+| `GET /api/v1/system` | M7 implementation candidate / SQLITE / external-runtime preflight availability report |
 | `GET /api/v1/runtimes` | Available runtime descriptors and implemented capabilities |
 | `GET /api/v1/runtimes/status` | `{id, available, version, message}` entries, including unavailable runtimes |
 | `GET /api/v1/projects` | Optional `limit`, `offset`; project array |
@@ -344,3 +344,17 @@ continued by this profile, although existing records remain readable. Windows/ma
 run generic control/storage and the standalone stdio protocol tests; the native execution/source
 profile explicitly refuses unsupported Java 21 secure-directory filesystems. Exact accepted
 platform evidence is recorded in [verification/m6.md](verification/m6.md).
+
+
+## M7 local workflow development
+
+Read [multi-agent workflows](multi-agent.md) before extending graph scheduling or result integration.
+The controller is `WorkflowController`; domain graph snapshots and V005 storage preserve immutable
+run bindings, dependencies, idempotent submissions and append-only evidence. Queue filtering and
+transactional claiming both enforce graph capacity/dependencies. The same execution gate protects
+submission, grants and actual Git evidence capture.
+
+Run `python3 scripts/m7-smoke.py` after packaging, plus the workflow browser flow through `npm test`
+in `apps/web`. Existing M1–M6 lifecycle tests and packaged gates remain required because graph runs
+reuse the dispatcher, cancellation and workspace guard paths. Actual observed scope belongs in
+[verification/m7.md](verification/m7.md), including explicit unsupported native-profile results.

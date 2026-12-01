@@ -20,6 +20,12 @@ requires reviewed startup and every call requires its own approval, including re
 Bind sources/configuration and the discovered catalog into recovery; never silently rediscover
 changed tools and continue. Native checkpoints now use v2; earlier v1 images are explicitly refused.
 
+M7 adds durable local DAGs with atomic node/run creation, dependency and concurrency checks both
+before selection and at claim, and independent authorized managed worktrees at one common base.
+Freeze a graph before canceling its children. Never release failed/paused dependencies, detach a
+workflow retry/resume or claim that all-successful runs establish verification. Keep append-only
+Git/tool evidence historical; path overlaps require review, and code integration is explicit.
+
 ## Architecture
 
 - Use Java 21 and the checked-in Maven Wrapper. Keep dependency and plugin versions in the parent POM.
@@ -51,6 +57,10 @@ or permission risks; avoid repeating checks with no remaining risk to resolve.
 M6 adds `python3 scripts/m6-smoke.py` with actual owned stdio processes, pinned instruction/skill
 sources, approval denial, catalog mutation, checkpoint continuation and JVM-loss uncertainty.
 Its deterministic loopback model does not establish real-provider quality or broad MCP compatibility.
+
+M7 additionally runs `python3 scripts/m7-smoke.py`: actual isolated Git worktrees, concurrent approvals,
+dependency gating, durable cancellation/JVM-loss handling, evidence history and native fixture tools.
+Its loopback model does not complete any pending real-provider gate.
 
 Update the English and Chinese READMEs together when user-facing behavior changes. Record
 actual commands, outcomes and remaining limitations in the milestone evidence and handoff.

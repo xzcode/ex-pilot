@@ -24,6 +24,20 @@ export interface RuntimeContextView {
   precedence: string[]; boundary: string
 }
 export interface Guard { runId: string; workspace: string; acquiredAt: string }
+export type WorkflowState = 'RUNNING'|'PAUSED'|'FAILED'|'CANCELING'|'CANCELED'|'REVIEW_REQUIRED'
+export interface WorkflowNodeInput {
+  key: string; sessionId: string; prompt: string; scenario: 'normal'|'approval'|'wait'; dependsOn: string[]
+}
+export interface WorkflowInput { projectId: string; name: string; maxConcurrency: number; nodes: WorkflowNodeInput[] }
+export interface WorkflowNode {
+  key: string; sessionId: string; projectId: string; runId: string; dependsOn: string[];
+  workspace: string; branch: string; baseCommit: string; runState: string; runtimeId: string
+}
+export interface Workflow {
+  id: string; projectId: string; name: string; maxConcurrency: number; state: WorkflowState;
+  nodes: WorkflowNode[]; createdAt: string; updatedAt: string; problem: string | null
+}
+export interface WorkflowEvidence { workflowId: string; content: string; sha256: string; createdAt: string }
 export interface CheckpointStatus {
   runId: string;
   checkpoint: {revision: number; format: string; sha256: string; summary: string; createdAt: string} | null;

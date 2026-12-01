@@ -4,6 +4,8 @@ import { get, post, artifactText, stream, terminal, EVENT_TYPES, ApiError } from
 import type { Project, Session, Runtime, RuntimeDescriptor, ManagedRun, Approval, Artifact, ExecutionEvent, Grant, Guard, SystemInfo, Worktree, ManagedWorktree, CheckpointStatus, RuntimeContextView } from './api'
 import { loadSubmission, saveSubmission, clearSubmission, type RunSubmission } from './runSubmissions'
 import { usePreferences } from './preferences'
+import WorkflowPanel from './WorkflowPanel.vue'
+import type { Workflow, WorkflowNode } from './api'
 import brandIcon from '../../../assets/ex-brand/icon.png'
 
 const { locale, theme, t } = usePreferences()
@@ -13,6 +15,8 @@ const runtimes = ref<Runtime[]>([]), system = ref<SystemInfo>()
 const runtimeDescriptors = ref<RuntimeDescriptor[]>([])
 const project = ref<Project>(), session = ref<Session>(), selected = ref<ManagedRun>()
 const grant = ref<Grant>(), guard = ref<Guard | null>(null)
+const workflowContext = ref<Workflow>(), workflowReturnProject = ref<Project>()
+const isWorkflowRun = computed(() => !!selected.value && !!workflowContext.value?.nodes.some(node => node.runId === selected.value!.run.id))
 const runtimeContext = ref<RuntimeContextView>(), contextLoading = ref(false), contextError = ref('')
 let contextEpoch = 0
 const checkpoint = ref<CheckpointStatus>(), confirmedStopped = ref(false), workspaceReviewed = ref(false)
@@ -318,6 +322,31 @@ async function revoke() {
   const g = await action(() => post<Grant>('/projects/' + p.id + '/execution-authorization/revoke'))
   if (g && project.value?.id === p.id) { clearContext(); ++worktreeEpoch; worktrees.value = null; managedWorktrees.value = []; worktreeLoading.value = false; grant.value = g; showGrant.value = false; showWorktree.value = false; removingWorktree.value = undefined }
 }
+async function openWorkflowNode(workflow: Workflow, node: WorkflowNode) {
+  const epoch = projectEpoch
+  const location = await action(async () => {
+    const [p, s, r] = await Promise.all([get<Project>('/projects/' + node.projectId), get<Session>('/sessions/' + node.sessionId), get<ManagedRun>('/runs/' + node.runId)])
+    return {p, s, r}
+  })
+  if (!location || disposed || epoch !== projectEpoch) return
+  workflowContext.value = workflow; workflowReturnProject.value = project.value
+  await chooseProject(location.p); await chooseSession(location.s); await chooseRun(location.r)
+}
+async function openWorkflowWorkspace(item: ManagedWorktree) {
+  workflowReturnProject.value = project.value
+  await openManagedWorktree(item)
+}
+async function openWorkflow(workflow: Workflow) {
+  const p = await action(() => get<Project>('/projects/' + workflow.projectId))
+  if (!p || disposed) return
+  workflowContext.value = workflow; workflowReturnProject.value = p
+  await chooseProject(p)
+}
+async function returnToWorkflow() {
+  const p = workflowReturnProject.value
+  if (!p) return
+  await chooseProject(p)
+}
 async function openManagedWorktree(item: ManagedWorktree) {
   const epoch = projectEpoch
   const result = await action(async () => {
@@ -488,6 +517,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
       <main class="workspace">
         <div v-if="!project" class="placeholder"><span class="placeholder-icon">▣</span><h2>{{t('selectProject')}}</h2><button class="primary" @click="showProject=true">{{t('newProject')}}</button></div>
         <template v-else>
+          <div v-if="workflowReturnProject && workflowReturnProject.id!==project.id" class="workflow-return notice"><span>{{workflowContext?.projectId===workflowReturnProject.id?workflowContext.name:workflowReturnProject.name}}</span><button :disabled="busy" @click="returnToWorkflow">{{t('workflowReturn')}}</button></div>
           <section class="project-head">
             <div><h2>{{project.name}}</h2><code>{{project.workspace}}</code></div>
             <div class="actions"><span :class="['pill',grant?.authorized?'success':'neutral']">{{grant?.authorized?t('authorized'):grant?t('notAuthorized'):t('unknown')}}</span>
@@ -571,6 +601,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
               </template>
             </template>
           </section>
+          <WorkflowPanel :key="project.id" :project="project" :authorized="!!grant?.authorized" :parent-busy="busy" :t="t" :focus-id="workflowContext?.projectId===project.id?workflowContext.id:undefined" @selected="workflowContext=$event" @open-node="openWorkflowNode" @open-workspace="openWorkflowWorkspace" @open-workflow="openWorkflow" />
           <div v-if="!session" class="placeholder"><span class="placeholder-icon">◈</span><h2>{{t('selectSession')}}</h2><button :disabled="busy" class="primary" @click="showSession=true">{{t('newSession')}}</button></div>
           <template v-else>
             <section class="composer">
@@ -598,11 +629,12 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
                 <div class="section-title"><h2>{{t('runDetails')}}</h2><span :class="['pill',selected.run.state.toLowerCase()]">{{stateLabel(selected.run.state)}}</span></div>
                 <div class="detail-meta"><code>{{selected.run.id}}</code><span>{{date(selected.run.createdAt)}}</span></div>
                 <p class="task-prompt">{{selected.prompt}}</p>
+                <p v-if="isWorkflowRun" class="notice">{{t('workflowRecoveryNote')}}</p>
                 <div v-if="selected.previousRunId" class="muted">↳ {{selected.previousRunId}}</div>
                 <div v-if="selected.cancellationRequestedAt && !terminal(selected.run.state)" class="notice">{{t('cancellation')}}</div>
                 <div class="actions">
                   <button :disabled="busy || terminal(selected.run.state) || !!selected.cancellationRequestedAt || (selected.run.state==='PAUSED' && guard?.runId===selected.run.id)" @click="cancelRun">{{t('cancelRun')}}</button>
-                  <button :disabled="busy || !!pendingSubmission || !['FAILED','CANCELED','PAUSED'].includes(selected.run.state) || !!guard" @click="retry">{{t('retry')}}</button>
+                  <button :disabled="busy || isWorkflowRun || !!pendingSubmission || !['FAILED','CANCELED','PAUSED'].includes(selected.run.state) || !!guard" @click="retry">{{t('retry')}}</button>
                   <button v-if="session.runtimeId==='native-api'" :disabled="busy || !['RUNNING','WAITING_APPROVAL'].includes(selected.run.state) || !!selected.cancellationRequestedAt || !!checkpoint?.pauseRequested" @click="pauseRun">{{t('pauseAtCheckpoint')}}</button>
                 </div>
                 <section v-if="session.runtimeId==='native-api' && checkpoint" class="detail-section checkpoint-panel">
@@ -616,7 +648,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
                     <label class="checkbox-label"><input v-model="confirmedStopped" type="checkbox">{{t('executionStopped')}}</label>
                     <button :disabled="busy || !confirmedStopped">{{t('reconcileExecution')}}</button>
                   </form>
-                  <form v-if="selected.run.state==='PAUSED' && !checkpoint.resumedRunId" class="form-stack checkpoint-resume" @submit.prevent="resumeRun">
+                  <form v-if="!isWorkflowRun && selected.run.state==='PAUSED' && !checkpoint.resumedRunId" class="form-stack checkpoint-resume" @submit.prevent="resumeRun">
                     <p class="muted">{{t('resumeNote')}}</p>
                     <label class="checkbox-label"><input v-model="workspaceReviewed" type="checkbox" :disabled="!checkpoint.recoverable || !!guard">{{t('workspaceReviewed')}}</label>
                     <button class="primary" :disabled="busy || !!pendingSubmission || !checkpoint.recoverable || !!guard || !workspaceReviewed">{{t('resumeCheckpoint')}}</button>

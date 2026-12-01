@@ -2,6 +2,7 @@ package io.execvori.server;
 
 import io.execvori.control.DemoService;
 import io.execvori.control.ExecutionService;
+import io.execvori.control.WorkflowEvidenceService;
 import io.execvori.control.store.ExecutionStore;
 import io.execvori.runtime.codex.CodexRuntime;
 import io.execvori.runtime.external.ClaudeCodeRuntime;
@@ -48,5 +49,10 @@ public class ExecvoriServer {
                         new ClaudeCodeRuntime(providers.claude().options("claude")),
                         new OpenCodeRuntime(providers.opencode().options("opencode")),
                         new NativeRuntime(nativeApi.options())));
+    }
+
+    @Bean
+    WorkflowEvidenceService workflowEvidenceService(ExecutionService executions, ExecutionStore store) {
+        return new WorkflowEvidenceService(executions, store);
     }
 }

@@ -18,6 +18,9 @@ import io.execvori.domain.Session;
 import io.execvori.domain.WorkspaceAuthorization;
 import io.execvori.domain.WorkspaceExecutionGuard;
 import io.execvori.domain.RunArtifact;
+import io.execvori.domain.Workflow;
+import io.execvori.domain.WorkflowNode;
+import io.execvori.domain.WorkflowNodeInput;
 import io.execvori.runtime.spi.AgentRuntime;
 import io.execvori.runtime.spi.RuntimeAvailability;
 import io.execvori.runtime.spi.RuntimeApproval;
@@ -49,6 +52,8 @@ import java.util.LinkedHashMap;
 import java.util.Collections;
 import java.time.Instant;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -272,7 +277,7 @@ public final class ExecutionService implements AutoCloseable {
     }
 
     private void requireWorktreeIdle(UUID projectId) {
-        if (store.findWorkspaceGuard(projectId).isPresent() || store.hasUnfinishedRuns(projectId)
+        if (store.findWorkspaceGuard(projectId).isPresent() || store.hasUnfinishedRuns(projectId) || store.hasActiveWorkflow(projectId)
                 || activeWorkspaceProjects.containsKey(projectId)
                 || activeSessions.keySet().stream().map(store::findSession)
                     .anyMatch(session -> session.isPresent() && session.get().projectId().equals(projectId))) {
@@ -433,8 +438,170 @@ public final class ExecutionService implements AutoCloseable {
         var existing = store.findIdempotentRun(request);
         if (existing.isPresent()) return existing.get();
         Session session = session(sessionId);
-        validateExecution(session, selected);
-        return newAttempt(sessionId, prompt, selected, null, request);
+        AgentRuntime runtime = requiredRuntime(session.runtimeId());
+        requireAvailable(runtime);
+        synchronized (dispatchGate) {
+            ensureOpen();
+            if (store.workflowOwnsSession(sessionId) || store.hasActiveWorkflow(session.projectId())) {
+                throw new StoreConflictException("This session or workspace belongs to a workflow; use its graph controls and a new session for later independent work");
+            }
+            validateWorkspaceExecution(session, selected, runtime);
+            return newAttempt(sessionId, prompt, selected, null, request);
+        }
+    }
+
+    /** Creates all graph attempts and their dependency bindings in one storage transaction. */
+    public Workflow createWorkflow(UUID projectId, String name, int maxConcurrency,
+                                   List<WorkflowNodeInput> input, String idempotencyKey) {
+        ensureOpen();
+        List<WorkflowNodeInput> nodes = List.copyOf(input);
+        Workflow.validateInputs(name, maxConcurrency, nodes);
+        String fingerprint = workflowFingerprint(projectId, name, maxConcurrency, nodes);
+        var replay = store.findIdempotentWorkflow(projectId, idempotencyKey, fingerprint);
+        if (replay.isPresent()) return replay.get();
+        // Runtime installation probes can block and do not hold the dispatch/approval gate.
+        for (WorkflowNodeInput node : nodes) requireAvailable(requiredRuntime(session(node.sessionId()).runtimeId()));
+        synchronized (dispatchGate) {
+            ensureOpen();
+            replay = store.findIdempotentWorkflow(projectId, idempotencyKey, fingerprint);
+            if (replay.isPresent()) return replay.get();
+            Path root = authorizedRepository(projectId);
+            requireWorktreeIdle(projectId);
+            Instant now = Instant.now();
+            List<WorkflowNode> bound = new ArrayList<>();
+            List<ManagedRun> attempts = new ArrayList<>();
+            Set<UUID> projects = new HashSet<>();
+            List<Path> paths = new ArrayList<>();
+            String common = null, base = null;
+            Map<UUID, WorkspaceAuthorization> grants = new LinkedHashMap<>();
+            grants.put(projectId, workspaceAuthorization(projectId));
+            for (WorkflowNodeInput node : nodes) {
+                Session session = session(node.sessionId());
+                ManagedWorktree worktree = store.findManagedWorktreeForProject(session.projectId())
+                        .orElseThrow(() -> new WorktreeConflictException("Each workflow node requires an existing managed worktree"));
+                if (!worktree.parentProjectId().equals(projectId) || worktree.state() != ManagedWorktree.State.READY
+                        || !projects.add(session.projectId())) {
+                    throw new WorktreeConflictException("Nodes must use distinct READY managed worktrees of the selected parent project");
+                }
+                requireWorktreeIdle(session.projectId());
+                Path path = canonicalWorkspace(project(session.projectId()));
+                WorkspaceAuthorization grant = workspaceAuthorization(session.projectId());
+                if (!grant.authorized() || !grant.workspace().equals(path.toString()) || !worktree.workspace().equals(path.toString())) {
+                    throw new WorkspaceAuthorizationException("Each node needs independent authorization for its exact canonical managed worktree");
+                }
+                grants.put(session.projectId(), grant);
+                if (paths.stream().anyMatch(old -> path.startsWith(old) || old.startsWith(path))) {
+                    throw new WorktreeConflictException("Workflow workspaces must be distinct and must not overlap");
+                }
+                paths.add(path);
+                ManagedGitWorktrees.verifyOwned(root, worktree);
+                String observedCommon = WorkflowGitEvidence.requireCleanBase(path, worktree.baseCommit());
+                if (!observedCommon.equals(worktree.commonDirectory())) {
+                    throw new WorktreeConflictException("The recorded worktree repository identity changed");
+                }
+                if (common == null) { common = observedCommon; base = worktree.baseCommit(); }
+                if (!common.equals(observedCommon) || !base.equals(worktree.baseCommit())) {
+                    throw new WorktreeConflictException("All workflow nodes require the same repository and exact base commit");
+                }
+                validateWorkspaceExecution(session, node.scenario(), requiredRuntime(session.runtimeId()));
+                Run run = Run.queued(UUID.randomUUID(), session.id(), now);
+                attempts.add(new ManagedRun(run, node.prompt(), node.scenario(), null));
+                bound.add(new WorkflowNode(node.key(), session.id(), session.projectId(), run.id(), node.dependsOn(),
+                        path.toString(), worktree.branch(), worktree.baseCommit(), RunState.QUEUED, session.runtimeId()));
+            }
+            for (var grant : grants.entrySet()) {
+                if (!workspaceAuthorization(grant.getKey()).equals(grant.getValue())) {
+                    throw new WorkspaceAuthorizationException("Workspace authorization changed during graph review");
+                }
+            }
+            Workflow workflow = new Workflow(UUID.randomUUID(), projectId, name, maxConcurrency, Workflow.State.RUNNING,
+                    bound, now, now, null);
+            return store.createWorkflow(workflow, attempts, idempotencyKey, fingerprint);
+        }
+    }
+
+    public List<Workflow> workflows(UUID projectId, int limit, long offset) {
+        ensureOpen();
+        if (projectId != null) project(projectId);
+        return store.listWorkflows(projectId, limit, offset);
+    }
+
+    public Workflow workflow(UUID id) {
+        ensureOpen();
+        return store.findWorkflow(id).orElseThrow(() -> new StoreNotFoundException("Workflow not found"));
+    }
+
+    /** A durable graph freeze precedes cancellation of any owned node process. */
+    public Workflow cancelWorkflow(UUID id) {
+        ensureOpen();
+        synchronized (dispatchGate) {
+            Workflow frozen = store.requestWorkflowCancellation(id, Instant.now());
+            for (WorkflowNode node : frozen.nodes()) {
+                ManagedRun attempt = requiredRun(node.runId());
+                if (attempt.run().state().isTerminal()) continue;
+                if (attempt.run().state() == RunState.PAUSED && store.findWorkspaceGuard(node.projectId()).isPresent()) {
+                    // Uncertain process effects remain guarded until explicit stopped-process reconciliation.
+                    continue;
+                }
+                cancel(node.runId());
+            }
+            return workflow(id);
+        }
+    }
+
+    /** Serializes evidence with new dispatch, starts and grants; external filesystem edits are rechecked by the capture helper. */
+    public <T> T withWorkflowEvidence(UUID id, java.util.function.Function<Workflow, T> capture) {
+        Objects.requireNonNull(capture, "capture");
+        synchronized (dispatchGate) {
+            ensureOpen();
+            Workflow workflow = workflow(id);
+            Map<UUID, WorkspaceAuthorization> grants = reviewWorkflowEvidenceWorkspaces(workflow);
+            T result = capture.apply(workflow);
+            if (!reviewWorkflowEvidenceWorkspaces(workflow).equals(grants)) {
+                throw new WorkspaceAuthorizationException("Workspace authorization changed while evidence was captured");
+            }
+            return result;
+        }
+    }
+
+    private Map<UUID, WorkspaceAuthorization> reviewWorkflowEvidenceWorkspaces(Workflow workflow) {
+        Path root = authorizedRepository(workflow.projectId());
+        requireWorktreeIdle(workflow.projectId());
+        Map<UUID, WorkspaceAuthorization> grants = new LinkedHashMap<>();
+        grants.put(workflow.projectId(), workspaceAuthorization(workflow.projectId()));
+        for (WorkflowNode node : workflow.nodes()) {
+            if (!requiredRun(node.runId()).run().state().isTerminal()) {
+                throw new StoreConflictException("Every node must end before capturing verification evidence");
+            }
+            requireWorktreeIdle(node.projectId());
+            Path canonical = canonicalWorkspace(project(node.projectId()));
+            if (activeWorkspacePaths.values().stream().anyMatch(path -> path.startsWith(canonical) || canonical.startsWith(path))) {
+                throw new StoreConflictException("A worker still owns a related workspace");
+            }
+            WorkspaceAuthorization grant = workspaceAuthorization(node.projectId());
+            if (!grant.authorized() || !grant.workspace().equals(canonical.toString()) || !node.workspace().equals(canonical.toString())) {
+                throw new WorkspaceAuthorizationException("Evidence requires unchanged authorized workspace identities");
+            }
+            ManagedWorktree worktree = store.findManagedWorktreeForProject(node.projectId()).orElseThrow();
+            if (!worktree.parentProjectId().equals(workflow.projectId()) || worktree.state() != ManagedWorktree.State.READY
+                    || !worktree.workspace().equals(node.workspace()) || !worktree.branch().equals(node.branch())
+                    || !worktree.baseCommit().equals(node.baseCommit())) {
+                throw new WorktreeConflictException("The node's recorded managed worktree identity changed");
+            }
+            ManagedGitWorktrees.verifyOwned(root, worktree);
+            grants.put(node.projectId(), grant);
+        }
+        return Map.copyOf(grants);
+    }
+
+    private static String workflowFingerprint(UUID projectId, String name, int maxConcurrency, List<WorkflowNodeInput> nodes) {
+        List<String> parts = new ArrayList<>(List.of("workflow-v1", projectId.toString(), name, Integer.toString(maxConcurrency), Integer.toString(nodes.size())));
+        for (WorkflowNodeInput node : nodes) {
+            parts.addAll(List.of(node.key(), node.sessionId().toString(), node.prompt(), node.scenario(), Integer.toString(node.dependsOn().size())));
+            parts.addAll(node.dependsOn());
+        }
+        // Reuse the canonical length-prefixed UTF-8 encoder; the action is not persisted in run_idempotency.
+        return IdempotencyRequest.of("start", projectId, "workflow-fingerprint", parts.toArray(String[]::new)).fingerprint();
     }
 
     public ManagedRun run(UUID id) {
@@ -455,7 +622,7 @@ public final class ExecutionService implements AutoCloseable {
         synchronized (dispatchGate) {
             ManagedRun current = requiredRun(id);
             AgentRuntime runtime = requiredRuntime(session(current.run().sessionId()).runtimeId());
-            if (requiresWorkspace(runtime) && current.run().state() == RunState.PAUSED
+            if ((requiresWorkspace(runtime) || store.workflowForRun(id).isPresent()) && current.run().state() == RunState.PAUSED
                     && store.findWorkspaceGuard(session(current.run().sessionId()).projectId()).isPresent()) {
                 throw new StoreConflictException("Reconcile the interrupted workspace before canceling its paused attempt");
             }
@@ -479,6 +646,7 @@ public final class ExecutionService implements AutoCloseable {
 
     public ManagedRun retry(UUID id, String idempotencyKey) {
         ensureOpen();
+        requireIndependentAttempt(id);
         IdempotencyRequest request = IdempotencyRequest.of("retry", id, idempotencyKey);
         var existing = store.findIdempotentRun(request);
         if (existing.isPresent()) return existing.get();
@@ -486,8 +654,14 @@ public final class ExecutionService implements AutoCloseable {
         if (!previous.run().state().isTerminal() && previous.run().state() != RunState.PAUSED) {
             throw new StoreConflictException("Only a terminal or paused attempt can be retried");
         }
-        validateExecution(session(previous.run().sessionId()), previous.scenario());
-        return newAttempt(previous.run().sessionId(), previous.prompt(), previous.scenario(), id, request);
+        Session session = session(previous.run().sessionId());
+        AgentRuntime runtime = requiredRuntime(session.runtimeId());
+        requireAvailable(runtime);
+        synchronized (dispatchGate) {
+            ensureOpen();
+            validateWorkspaceExecution(session, previous.scenario(), runtime);
+            return newAttempt(previous.run().sessionId(), previous.prompt(), previous.scenario(), id, request);
+        }
     }
 
     /** Requests a cooperative stop only after the runtime has committed its next safe checkpoint. */
@@ -514,7 +688,9 @@ public final class ExecutionService implements AutoCloseable {
             RunOperation pending = store.pendingOperation(id).orElse(null);
             UUID continuation = store.resumedRunId(id).orElse(null);
             String reason = null;
-            if (!runtime.descriptor().capabilities().contains(RuntimeCapability.RESUME)) {
+            if (store.workflowForRun(id).isPresent()) {
+                reason = "Workflow nodes retain checkpoint evidence but cannot create a detached continuation. Inspect and cancel the graph before submitting a new graph.";
+            } else if (!runtime.descriptor().capabilities().contains(RuntimeCapability.RESUME)) {
                 reason = "This runtime does not support checkpoint recovery.";
             } else if (continuation != null) {
                 reason = "This checkpoint already has a continuation; open that attempt.";
@@ -551,6 +727,7 @@ public final class ExecutionService implements AutoCloseable {
     /** Explicit continuation creates a new linked attempt and atomically consumes the source checkpoint. */
     public ManagedRun resume(UUID id, boolean confirmWorkspaceReviewed, String idempotencyKey) {
         ensureOpen();
+        requireIndependentAttempt(id);
         if (!confirmWorkspaceReviewed) {
             throw new IllegalArgumentException("confirmWorkspaceReviewed must be true after reviewing the current workspace and interrupted work");
         }
@@ -612,12 +789,37 @@ public final class ExecutionService implements AutoCloseable {
         }
     }
 
+    private void requireIndependentAttempt(UUID runId) {
+        if (store.workflowForRun(runId).isPresent()) {
+            throw new RecoveryConflictException("A workflow node cannot be retried or resumed outside its graph. Inspect and reconcile its workspace, cancel the graph, then submit an explicit new graph.");
+        }
+    }
+
+    private Path validateWorkflowNodeWorkspace(ManagedRun run, Session session, Path defaultWorkspace) {
+        var workflowId = store.workflowForRun(run.run().id());
+        if (workflowId.isEmpty()) return defaultWorkspace;
+        Workflow graph = workflow(workflowId.get());
+        WorkflowNode node = graph.nodes().stream().filter(item -> item.runId().equals(run.run().id())).findFirst().orElseThrow();
+        Path canonical = canonicalWorkspace(project(session.projectId()));
+        WorkspaceAuthorization grant = workspaceAuthorization(session.projectId());
+        if (!grant.authorized() || !grant.workspace().equals(canonical.toString()) || !node.workspace().equals(canonical.toString())) {
+            throw new WorkspaceAuthorizationException("The workflow node workspace authorization or identity changed before dispatch");
+        }
+        Path root = authorizedRepository(graph.projectId());
+        ManagedWorktree worktree = store.findManagedWorktreeForProject(node.projectId()).orElseThrow();
+        ManagedGitWorktrees.verifyOwned(root, worktree);
+        if (!WorkflowGitEvidence.requireCleanBase(canonical, node.baseCommit()).equals(worktree.commonDirectory())) {
+            throw new WorktreeConflictException("Workflow repository identity changed before execution");
+        }
+        return canonical;
+    }
+
     private void dispatchSafely() {
         if (closing.get() || slots.availablePermits() == 0) {
             return;
         }
         try {
-            for (ManagedRun candidate : store.queuedRuns(slots.availablePermits(), Set.copyOf(activeWorkspaceProjects.keySet()))) {
+            for (ManagedRun candidate : store.queuedRuns(slots.availablePermits(), dispatchBlockedProjects())) {
                 UUID id = candidate.run().id();
                 UUID sessionId = candidate.run().sessionId();
                 Session metadata = store.findSession(sessionId).orElseThrow();
@@ -634,12 +836,25 @@ public final class ExecutionService implements AutoCloseable {
                 // Closing and claim/submission cannot cross: once shutdown starts, no queued
                 // attempt can be claimed after the shutdown recovery pass.
                 synchronized (dispatchGate) {
+                    var workflowId = store.workflowForRun(id);
+                    if (workflowId.isPresent()) {
+                        Workflow graph = workflow(workflowId.get());
+                        // A terminal event can precede RuntimeSession.close(). Retain the graph
+                        // slot until the actual worker finally releases all of its local ownership.
+                        long owned = graph.nodes().stream().filter(node -> active.containsKey(node.runId())).count();
+                        if (owned >= graph.maxConcurrency()) continue;
+                        WorkflowNode scheduled = graph.nodes().stream().filter(node -> node.runId().equals(id)).findFirst().orElseThrow();
+                        if (graph.nodes().stream().anyMatch(node -> scheduled.dependsOn().contains(node.key()) && active.containsKey(node.runId()))) {
+                            continue;
+                        }
+                    }
                     if (closing.get() || !slots.tryAcquire()) {
                         break;
                     }
                     Path workspace = null;
                     try {
-                        workspace = validateWorkspaceExecution(metadata, candidate.scenario(), runtime);
+                        workspace = validateWorkflowNodeWorkspace(candidate, metadata,
+                                validateWorkspaceExecution(metadata, candidate.scenario(), runtime));
                     } catch (RuntimeException rejected) {
                         failAttempt(id, rejected);
                         slots.release();
@@ -687,6 +902,28 @@ public final class ExecutionService implements AutoCloseable {
                 LOG.log(System.Logger.Level.ERROR, "Persisted run dispatch failed; queued work is retained", error);
             }
         }
+    }
+
+    /** Exclude in-memory cleanup owners before the SQL page limit, so an old blocked node
+     * cannot repeatedly hide ready work belonging to a different graph. Claims still recheck. */
+    private Set<UUID> dispatchBlockedProjects() {
+        Set<UUID> owners = Set.copyOf(active.keySet());
+        Set<UUID> blocked = new HashSet<>(activeWorkspaceProjects.keySet());
+        Set<UUID> graphs = new HashSet<>();
+        for (UUID runId : owners) store.workflowForRun(runId).ifPresent(graphs::add);
+        for (UUID graphId : graphs) {
+            Workflow graph = workflow(graphId);
+            Set<String> ownedKeys = new HashSet<>();
+            for (WorkflowNode node : graph.nodes()) {
+                if (owners.contains(node.runId())) ownedKeys.add(node.key());
+            }
+            for (WorkflowNode node : graph.nodes()) {
+                if (ownedKeys.size() >= graph.maxConcurrency() || node.dependsOn().stream().anyMatch(ownedKeys::contains)) {
+                    blocked.add(node.projectId());
+                }
+            }
+        }
+        return Set.copyOf(blocked);
     }
 
     private void executeAttempt(ManagedRun attempt, Session metadata, AgentRuntime runtime, CancellationSource cancellation) {

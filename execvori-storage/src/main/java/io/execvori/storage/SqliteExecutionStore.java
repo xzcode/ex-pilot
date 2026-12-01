@@ -5,6 +5,7 @@ import io.execvori.control.store.ExecutionStore;
 import io.execvori.control.store.IdempotencyRequest;
 import io.execvori.control.store.RunCheckpoint;
 import io.execvori.control.store.RunOperation;
+import io.execvori.control.store.WorkflowEvidence;
 import io.execvori.control.store.StoreConflictException;
 import io.execvori.control.store.StoreException;
 import io.execvori.control.store.StoreNotFoundException;
@@ -18,6 +19,8 @@ import io.execvori.domain.RunState;
 import io.execvori.domain.Session;
 import io.execvori.domain.WorkspaceAuthorization;
 import io.execvori.domain.WorkspaceExecutionGuard;
+import io.execvori.domain.Workflow;
+import io.execvori.domain.WorkflowNode;
 import io.execvori.runtime.spi.EventPayload;
 import io.execvori.runtime.spi.EventType;
 import io.execvori.runtime.spi.RuntimeEvent;
@@ -47,6 +50,20 @@ import java.util.HexFormat;
  */
 public final class SqliteExecutionStore implements ExecutionStore {
     private static final String CONTROL_SOURCE = "control";
+    private static final java.time.format.DateTimeFormatter EVIDENCE_TIME = new java.time.format.DateTimeFormatterBuilder().appendInstant(9).toFormatter();
+    private static final String WORKFLOW_RUN_ELIGIBLE = """
+            AND (NOT EXISTS (SELECT 1 FROM workflow_nodes own WHERE own.run_id=r.id)
+              OR EXISTS (SELECT 1 FROM workflow_nodes n JOIN workflows w ON w.id=n.workflow_id WHERE n.run_id=r.id
+                AND w.cancellation_requested_at IS NULL
+                AND NOT EXISTS (SELECT 1 FROM workflow_nodes peer JOIN runs pr ON pr.id=peer.run_id
+                    WHERE peer.workflow_id=w.id AND pr.state IN ('FAILED','CANCELED','PAUSED'))
+                AND NOT EXISTS (SELECT 1 FROM workflow_dependencies d
+                    JOIN workflow_nodes prerequisite ON prerequisite.workflow_id=d.workflow_id AND prerequisite.node_key=d.dependency_key
+                    JOIN runs dependency_run ON dependency_run.id=prerequisite.run_id
+                    WHERE d.workflow_id=n.workflow_id AND d.node_key=n.node_key AND dependency_run.state<>'SUCCEEDED')
+                AND (SELECT COUNT(*) FROM workflow_nodes active_node JOIN runs ar ON ar.id=active_node.run_id
+                    WHERE active_node.workflow_id=w.id AND ar.state IN ('RUNNING','WAITING_APPROVAL','RECOVERING')) < w.max_concurrency))
+            """;
     private final DatabaseLease lease;
     private final Connection connection;
     private final EventCodec codec = new EventCodec();
@@ -97,6 +114,215 @@ public final class SqliteExecutionStore implements ExecutionStore {
     public synchronized List<Project> listProjects(int limit, long offset) {
         validatePage(limit, offset);
         return read(() -> rows("SELECT * FROM projects ORDER BY rowid LIMIT ? OFFSET ?", this::projectRow, limit, offset));
+    }
+
+    @Override
+    public synchronized Workflow createWorkflow(Workflow workflow, List<ManagedRun> runs,
+                                                 String idempotencyKey, String fingerprint) {
+        Objects.requireNonNull(workflow, "workflow");
+        List<ManagedRun> attempts = List.copyOf(runs);
+        validateWorkflowKey(idempotencyKey, fingerprint);
+        if (workflow.state() != Workflow.State.RUNNING || attempts.size() != workflow.nodes().size()) {
+            throw new IllegalArgumentException("New workflow requires one queued attempt per node");
+        }
+        return transaction(() -> {
+            Optional<Workflow> previous = idempotentWorkflow(workflow.projectId(), idempotencyKey, fingerprint);
+            if (previous.isPresent()) return previous.get();
+            if (one("SELECT * FROM projects WHERE id=?", this::projectRow, workflow.projectId()).isEmpty()) {
+                throw new StoreNotFoundException("Parent project does not exist");
+            }
+            String common = null, base = null;
+            var paths = new ArrayList<Path>();
+            for (int index = 0; index < workflow.nodes().size(); index++) {
+                WorkflowNode node = workflow.nodes().get(index);
+                ManagedRun attempt = attempts.get(index);
+                if (!node.runId().equals(attempt.run().id()) || !node.sessionId().equals(attempt.run().sessionId())
+                        || node.runState() != RunState.QUEUED || attempt.previousRunId() != null) {
+                    throw new IllegalArgumentException("Workflow node attempt metadata does not match");
+                }
+                Session session = one("SELECT * FROM sessions WHERE id=?", this::sessionRow, node.sessionId())
+                        .orElseThrow(() -> new StoreNotFoundException("Node session does not exist"));
+                ManagedWorktree worktree = one("SELECT * FROM managed_worktrees WHERE project_id=?", this::worktreeRow, node.projectId())
+                        .orElseThrow(() -> new StoreConflictException("Every node requires a managed worktree"));
+                WorkspaceAuthorization grant = one("SELECT * FROM workspace_authorizations WHERE project_id=?", this::authorizationRow, node.projectId())
+                        .orElseThrow(() -> new StoreConflictException("Every node requires independent workspace authorization"));
+                if (!session.projectId().equals(node.projectId()) || !session.runtimeId().equals(node.runtimeId())
+                        || !worktree.parentProjectId().equals(workflow.projectId()) || worktree.state() != ManagedWorktree.State.READY
+                        || !worktree.workspace().equals(node.workspace()) || !worktree.branch().equals(node.branch())
+                        || !worktree.baseCommit().equals(node.baseCommit()) || !grant.authorized() || !grant.workspace().equals(node.workspace())) {
+                    throw new StoreConflictException("Node workspace identity or authorization changed before graph creation");
+                }
+                if (common == null) { common = worktree.commonDirectory(); base = worktree.baseCommit(); }
+                if (!common.equals(worktree.commonDirectory()) || !base.equals(worktree.baseCommit())) {
+                    throw new StoreConflictException("Workflow nodes require one repository and exact common base commit");
+                }
+                if (unfinishedRuns(node.projectId()) || activeWorkflow(node.projectId())
+                        || one("SELECT * FROM workspace_execution_guards WHERE project_id=?", this::guardRow, node.projectId()).isPresent()) {
+                    throw new StoreConflictException("Node workspace is reserved by unfinished work or an execution guard");
+                }
+                Path path = Path.of(node.workspace());
+                if (paths.stream().anyMatch(old -> path.startsWith(old) || old.startsWith(path))) {
+                    throw new StoreConflictException("Workflow node workspaces must not overlap");
+                }
+                paths.add(path);
+                for (Path owned : activeWorkflowWorkspaces()) {
+                    if (path.startsWith(owned) || owned.startsWith(path)) throw new StoreConflictException("Node workspace overlaps an active workflow");
+                }
+            }
+            update("INSERT INTO workflows(id,project_id,name,max_concurrency,created_at,updated_at) VALUES(?,?,?,?,?,?)",
+                    workflow.id(), workflow.projectId(), workflow.name(), workflow.maxConcurrency(), workflow.createdAt(), workflow.updatedAt());
+            for (int index = 0; index < workflow.nodes().size(); index++) {
+                WorkflowNode node = workflow.nodes().get(index);
+                insertRun(attempts.get(index), true);
+                update("INSERT INTO workflow_nodes(workflow_id,node_key,position,session_id,project_id,run_id,workspace,branch,base_commit,runtime_id) "
+                                + "VALUES(?,?,?,?,?,?,?,?,?,?)", workflow.id(), node.key(), index, node.sessionId(), node.projectId(), node.runId(),
+                        node.workspace(), node.branch(), node.baseCommit(), node.runtimeId());
+            }
+            for (WorkflowNode node : workflow.nodes()) {
+                for (int index = 0; index < node.dependsOn().size(); index++) {
+                    update("INSERT INTO workflow_dependencies(workflow_id,node_key,dependency_key,position) VALUES(?,?,?,?)",
+                            workflow.id(), node.key(), node.dependsOn().get(index), index);
+                }
+            }
+            if (idempotencyKey != null) update("INSERT INTO workflow_idempotency(project_id,request_key,fingerprint,workflow_id) VALUES(?,?,?,?)",
+                    workflow.projectId(), idempotencyKey, fingerprint, workflow.id());
+            return requireWorkflow(workflow.id());
+        });
+    }
+
+    @Override
+    public synchronized Optional<Workflow> findIdempotentWorkflow(UUID projectId, String key, String fingerprint) {
+        validateWorkflowKey(key, fingerprint);
+        return read(() -> idempotentWorkflow(projectId, key, fingerprint));
+    }
+
+    private static void validateWorkflowKey(String key, String fingerprint) {
+        if (key != null && !key.matches("[A-Za-z0-9._:-]{1,128}")) throw new IllegalArgumentException("Invalid workflow Idempotency-Key");
+        if (fingerprint == null || !fingerprint.matches("[a-f0-9]{64}")) throw new IllegalArgumentException("Workflow fingerprint must be SHA-256");
+    }
+
+    private Optional<Workflow> idempotentWorkflow(UUID projectId, String key, String fingerprint) throws SQLException {
+        if (key == null) return Optional.empty();
+        return one("SELECT workflow_id,fingerprint FROM workflow_idempotency WHERE project_id=? AND request_key=?", row -> {
+            if (!fingerprint.equals(row.getString("fingerprint"))) throw new StoreConflictException("Idempotency-Key is already bound to a different workflow input");
+            return requireWorkflow(UUID.fromString(row.getString("workflow_id")));
+        }, projectId, key);
+    }
+
+    @Override
+    public synchronized Optional<Workflow> findWorkflow(UUID id) {
+        return read(() -> one("SELECT * FROM workflows WHERE id=?", this::workflowRow, id));
+    }
+
+    @Override
+    public synchronized List<Workflow> listWorkflows(UUID projectId, int limit, long offset) {
+        validatePage(limit, offset);
+        return read(() -> projectId == null
+                ? rows("SELECT * FROM workflows ORDER BY rowid DESC LIMIT ? OFFSET ?", this::workflowRow, limit, offset)
+                : rows("SELECT * FROM workflows WHERE project_id=? ORDER BY rowid DESC LIMIT ? OFFSET ?", this::workflowRow, projectId, limit, offset));
+    }
+
+    @Override
+    public synchronized Optional<UUID> workflowForRun(UUID runId) {
+        return read(() -> one("SELECT workflow_id FROM workflow_nodes WHERE run_id=?", row -> UUID.fromString(row.getString(1)), runId));
+    }
+
+    @Override
+    public synchronized boolean workflowOwnsSession(UUID sessionId) {
+        return read(() -> scalarLong("SELECT COUNT(*) FROM workflow_nodes WHERE session_id=?", sessionId) != 0);
+    }
+
+    @Override
+    public synchronized boolean hasActiveWorkflow(UUID projectId) {
+        return read(() -> activeWorkflow(projectId));
+    }
+
+    private boolean activeWorkflow(UUID projectId) throws SQLException {
+        return scalarLong("SELECT COUNT(*) FROM workflow_nodes n WHERE n.project_id=? AND EXISTS "
+                + "(SELECT 1 FROM workflow_nodes all_nodes JOIN runs r ON r.id=all_nodes.run_id "
+                + "WHERE all_nodes.workflow_id=n.workflow_id AND r.state NOT IN ('SUCCEEDED','FAILED','CANCELED'))", projectId) != 0;
+    }
+
+    private List<Path> activeWorkflowWorkspaces() throws SQLException {
+        return rows("SELECT DISTINCT n.workspace FROM workflow_nodes n WHERE EXISTS "
+                + "(SELECT 1 FROM workflow_nodes all_nodes JOIN runs r ON r.id=all_nodes.run_id "
+                + "WHERE all_nodes.workflow_id=n.workflow_id AND r.state NOT IN ('SUCCEEDED','FAILED','CANCELED'))",
+                row -> Path.of(row.getString(1)));
+    }
+
+    private boolean reservedByWorkflow(Path requested, UUID allowedProject) throws SQLException {
+        List<Path> reserved = rows("SELECT DISTINCT n.workspace FROM workflow_nodes n WHERE "
+                + (allowedProject == null ? "" : "n.project_id<>? AND ")
+                + "EXISTS (SELECT 1 FROM workflow_nodes all_nodes JOIN runs r ON r.id=all_nodes.run_id "
+                + "WHERE all_nodes.workflow_id=n.workflow_id AND r.state NOT IN ('SUCCEEDED','FAILED','CANCELED'))",
+                row -> Path.of(row.getString(1)), allowedProject == null ? new Object[0] : new Object[] { allowedProject });
+        return reserved.stream().anyMatch(owned -> requested.startsWith(owned) || owned.startsWith(requested));
+    }
+
+    @Override
+    public synchronized Workflow requestWorkflowCancellation(UUID workflowId, Instant now) {
+        return transaction(() -> {
+            Workflow current = requireWorkflow(workflowId);
+            if (current.state() == Workflow.State.CANCELED) return current;
+            Instant time = now.isBefore(current.updatedAt()) ? current.updatedAt() : now;
+            update("UPDATE workflows SET cancellation_requested_at=COALESCE(cancellation_requested_at,?),updated_at=? WHERE id=?", time, time, workflowId);
+            // Freeze and remove every not-yet-started node atomically. A crash after this commit
+            // cannot leave queued successors runnable or accidentally restart canceled work.
+            for (WorkflowNode node : current.nodes()) {
+                ManagedRun run = requireRun(node.runId());
+                if (run.run().state().isTerminal()) continue;
+                if (run.cancellationRequestedAt() == null) {
+                    update("UPDATE runs SET cancellation_requested_at=? WHERE id=?", time, node.runId());
+                    appendInternal(node.runId(), UUID.randomUUID(), CONTROL_SOURCE, EventType.CANCELLATION_REQUESTED,
+                            new EventPayload.CancellationRequested("Workflow cancellation requested; dependent dispatch is frozen."),
+                            run.run().state(), run.run().state(), time);
+                }
+                if (run.run().state() == RunState.QUEUED) {
+                    appendInternal(node.runId(), UUID.randomUUID(), CONTROL_SOURCE, EventType.RUN_FINISHED,
+                            new EventPayload.RunFinished(RunState.CANCELED, "Workflow canceled before this node started."),
+                            RunState.QUEUED, RunState.CANCELED, time);
+                }
+            }
+            return requireWorkflow(workflowId);
+        });
+    }
+
+    @Override
+    public synchronized WorkflowEvidence saveWorkflowEvidence(UUID workflowId, String content, String sha256, Instant now) {
+        if (content == null || content.getBytes(StandardCharsets.UTF_8).length > 4 * 1024 * 1024 || !checksum(content).equals(sha256)) {
+            throw new IllegalArgumentException("Evidence must be bounded UTF-8 content with its exact SHA-256");
+        }
+        return transaction(() -> {
+            Workflow workflow = requireWorkflow(workflowId);
+            for (WorkflowNode node : workflow.nodes()) {
+                if (!node.runState().isTerminal() || unfinishedRuns(node.projectId())
+                        || one("SELECT * FROM workspace_execution_guards WHERE project_id=?", this::guardRow, node.projectId()).isPresent()) {
+                    throw new StoreConflictException("Verification evidence requires ended attempts and idle reconciled workspaces");
+                }
+            }
+            update("INSERT INTO workflow_evidence(workflow_id,content,sha256,created_at) VALUES(?,?,?,?) "
+                    + "ON CONFLICT(workflow_id,sha256) DO NOTHING",
+                    workflowId, content, sha256, EVIDENCE_TIME.format(now));
+            return one("SELECT * FROM workflow_evidence WHERE workflow_id=? AND sha256=?", this::workflowEvidenceRow, workflowId, sha256).orElseThrow();
+        });
+    }
+
+    @Override
+    public synchronized Optional<WorkflowEvidence> findWorkflowEvidence(UUID workflowId) {
+        return read(() -> {
+            requireWorkflow(workflowId);
+            return one("SELECT * FROM workflow_evidence WHERE workflow_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1", this::workflowEvidenceRow, workflowId);
+        });
+    }
+
+    @Override
+    public synchronized List<WorkflowEvidence> listWorkflowEvidence(UUID workflowId, int limit, long offset) {
+        validatePage(limit, offset);
+        return read(() -> {
+            requireWorkflow(workflowId);
+            return rows("SELECT * FROM workflow_evidence WHERE workflow_id=? ORDER BY created_at DESC,rowid DESC LIMIT ? OFFSET ?",
+                    this::workflowEvidenceRow, workflowId, limit, offset);
+        });
     }
 
     @Override
@@ -229,6 +455,9 @@ public final class SqliteExecutionStore implements ExecutionStore {
                 requireManagedWorktreeReady(authorization.projectId());
                 Path requested = Path.of(authorization.workspace());
                 if (!requested.isAbsolute()) throw new StoreConflictException("Workspace grant must be absolute");
+                if (reservedByWorkflow(requested, authorization.projectId())) {
+                    throw new StoreConflictException("An active workflow reserves this canonical workspace, including its completed nodes; another project cannot authorize it");
+                }
                 for (WorkspaceExecutionGuard guard : rows("SELECT * FROM workspace_execution_guards", this::guardRow)) {
                     Path guarded = Path.of(guard.workspace());
                     if ((requested.startsWith(guarded) || guarded.startsWith(requested))
@@ -362,15 +591,32 @@ public final class SqliteExecutionStore implements ExecutionStore {
     }
 
     private void insertRun(ManagedRun managed) throws SQLException {
+        insertRun(managed, false);
+    }
+
+    private void insertRun(ManagedRun managed, boolean graphCreation) throws SQLException {
         Run run = managed.run();
         if (run.state() != RunState.QUEUED || managed.cancellationRequestedAt() != null) {
             throw new StoreConflictException("A new attempt must be queued");
         }
         Session owner = one("SELECT * FROM sessions WHERE id=?", this::sessionRow, run.sessionId())
                 .orElseThrow(() -> new StoreNotFoundException("Session does not exist"));
+        if (!graphCreation && (scalarLong("SELECT COUNT(*) FROM workflow_nodes WHERE session_id=?", owner.id()) != 0
+                || activeWorkflow(owner.projectId()))) {
+            throw new StoreConflictException("Workflow sessions and active workflow workspaces cannot start independent attempts");
+        }
+        if (!graphCreation) {
+            Project project = one("SELECT * FROM projects WHERE id=?", this::projectRow, owner.projectId()).orElseThrow();
+            Path requested = one("SELECT workspace FROM workspace_authorizations WHERE project_id=? AND authorized=1",
+                    row -> Path.of(row.getString(1)), owner.projectId()).orElse(project.workspace());
+            if (reservedByWorkflow(requested, null)) throw new StoreConflictException("An active workflow reserves this workspace, even through another project alias");
+        }
         requireManagedWorktreeReady(owner.projectId());
         if (managed.previousRunId() != null) {
             ManagedRun previous = requireRun(managed.previousRunId());
+            if (scalarLong("SELECT COUNT(*) FROM workflow_nodes WHERE run_id=?", managed.previousRunId()) != 0) {
+                throw new StoreConflictException("Workflow attempts cannot be retried or resumed outside their graph; inspect and cancel the graph before creating a new one");
+            }
             if (!previous.run().sessionId().equals(run.sessionId())) {
                 throw new StoreConflictException("A linked attempt must belong to the previous attempt's session");
             }
@@ -620,7 +866,7 @@ public final class SqliteExecutionStore implements ExecutionStore {
                   AND r.rowid=(SELECT MIN(q.rowid) FROM runs q WHERE q.session_id=r.session_id AND q.state='QUEUED')
                   AND NOT EXISTS (SELECT 1 FROM runs active WHERE active.session_id=r.session_id
                     AND active.state IN ('RUNNING','WAITING_APPROVAL','RECOVERING'))
-                """ + excluded + " ORDER BY r.rowid LIMIT ?", this::runRow, parameters.toArray()));
+                """ + WORKFLOW_RUN_ELIGIBLE + excluded + " ORDER BY r.rowid LIMIT ?", this::runRow, parameters.toArray()));
     }
 
     @Override
@@ -628,6 +874,22 @@ public final class SqliteExecutionStore implements ExecutionStore {
         transaction(() -> {
             ManagedRun current = requireRun(runId);
             Session owner = one("SELECT * FROM sessions WHERE id=?", this::sessionRow, current.run().sessionId()).orElseThrow();
+            Optional<WorkflowNode> workflowNode = one("SELECT n.*,r.state AS run_state FROM workflow_nodes n JOIN runs r ON r.id=n.run_id WHERE n.run_id=?",
+                    this::workflowNodeRow, runId);
+            if (workflowNode.isPresent()) {
+                if (scalarLong("SELECT COUNT(*) FROM runs r WHERE r.id=? " + WORKFLOW_RUN_ELIGIBLE, runId) == 0) {
+                    throw new StoreConflictException("Workflow dependencies, cancellation, or concurrency changed before dispatch");
+                }
+                WorkflowNode node = workflowNode.get();
+                WorkspaceAuthorization grant = one("SELECT * FROM workspace_authorizations WHERE project_id=?", this::authorizationRow, node.projectId())
+                        .orElseThrow(() -> new StoreConflictException("Workflow workspace authorization is missing"));
+                if (!grant.authorized() || !grant.workspace().equals(node.workspace())
+                        || canonicalWorkspace == null || !canonicalWorkspace.equals(node.workspace())) {
+                    throw new StoreConflictException("Workflow workspace authorization or canonical identity changed");
+                }
+            } else if (activeWorkflow(owner.projectId()) || (canonicalWorkspace != null && reservedByWorkflow(Path.of(canonicalWorkspace), null))) {
+                throw new StoreConflictException("An active workflow owns this workspace");
+            }
             requireManagedWorktreeReady(owner.projectId());
             if (canonicalWorkspace != null) {
                 Session session = one("SELECT * FROM sessions WHERE id=?", this::sessionRow,
@@ -942,6 +1204,58 @@ public final class SqliteExecutionStore implements ExecutionStore {
     private ManagedRun requireRun(UUID id) throws SQLException {
         return one("SELECT * FROM runs WHERE id=?", this::runRow, id)
                 .orElseThrow(() -> new StoreNotFoundException("Attempt does not exist"));
+    }
+
+    private Workflow requireWorkflow(UUID id) throws SQLException {
+        return one("SELECT * FROM workflows WHERE id=?", this::workflowRow, id)
+                .orElseThrow(() -> new StoreNotFoundException("Workflow not found"));
+    }
+
+    private Workflow workflowRow(ResultSet row) throws SQLException {
+        UUID id = UUID.fromString(row.getString("id"));
+        List<WorkflowNode> nodes = rows("SELECT n.*,r.state AS run_state FROM workflow_nodes n JOIN runs r ON r.id=n.run_id "
+                + "WHERE n.workflow_id=? ORDER BY n.position", this::workflowNodeRow, id);
+        boolean allEnded = nodes.stream().allMatch(node -> node.runState().isTerminal());
+        Workflow.State state;
+        String problem = null;
+        if (row.getString("cancellation_requested_at") != null) {
+            state = allEnded ? Workflow.State.CANCELED : Workflow.State.CANCELING;
+            if (!allEnded) problem = "Cancellation is durable. Waiting for owned cleanup or explicit reconciliation of paused nodes.";
+        } else if (nodes.stream().anyMatch(node -> node.runState() == RunState.PAUSED)) {
+            state = Workflow.State.PAUSED;
+            problem = "A node is paused with an interrupted or checkpointed outcome. No new nodes will start; inspect and reconcile before canceling this graph.";
+        } else if (nodes.stream().anyMatch(node -> node.runState() == RunState.FAILED || node.runState() == RunState.CANCELED)) {
+            state = Workflow.State.FAILED;
+            problem = "A node failed or was canceled. New dispatch is stopped; inspect the node evidence and cancel outstanding nodes.";
+        } else if (allEnded) {
+            state = Workflow.State.REVIEW_REQUIRED;
+            problem = "All node attempts ended successfully. Changes remain in separate workspaces and require conflict and verification review.";
+        } else {
+            state = Workflow.State.RUNNING;
+        }
+        Instant updated = Instant.parse(row.getString("updated_at"));
+        for (WorkflowNode node : nodes) {
+            Instant time = requireRun(node.runId()).run().updatedAt();
+            if (time.isAfter(updated)) updated = time;
+        }
+        return new Workflow(id, UUID.fromString(row.getString("project_id")), row.getString("name"), row.getInt("max_concurrency"),
+                state, nodes, Instant.parse(row.getString("created_at")), updated, problem);
+    }
+
+    private WorkflowNode workflowNodeRow(ResultSet row) throws SQLException {
+        UUID workflowId = UUID.fromString(row.getString("workflow_id"));
+        String key = row.getString("node_key");
+        List<String> dependencies = rows("SELECT dependency_key FROM workflow_dependencies WHERE workflow_id=? AND node_key=? ORDER BY position",
+                dependency -> dependency.getString(1), workflowId, key);
+        return new WorkflowNode(key, UUID.fromString(row.getString("session_id")), UUID.fromString(row.getString("project_id")),
+                UUID.fromString(row.getString("run_id")), dependencies, row.getString("workspace"), row.getString("branch"),
+                row.getString("base_commit"), RunState.valueOf(row.getString("run_state")), row.getString("runtime_id"));
+    }
+
+    private WorkflowEvidence workflowEvidenceRow(ResultSet row) throws SQLException {
+        String content = row.getString("content"), sha256 = row.getString("sha256");
+        if (!checksum(content).equals(sha256)) throw new StoreException("Stored workflow evidence checksum does not match its content");
+        return new WorkflowEvidence(UUID.fromString(row.getString("workflow_id")), content, sha256, Instant.parse(row.getString("created_at")));
     }
 
     private Approval requireApproval(UUID id) throws SQLException {

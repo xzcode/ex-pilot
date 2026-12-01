@@ -3,6 +3,12 @@ package io.execvori.cli;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.net.URI;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -29,7 +35,7 @@ final class PersistentCommands {
         } catch (IOException exception) {
             err.println("Local server request failed: " + exception.getClass().getSimpleName());
             if (request.idempotencyKey() != null) {
-                err.println("The response is unconfirmed. Repeat the same command with the same --idempotency-key to retrieve its attempt.");
+                err.println("The response is unconfirmed. Repeat the same command with the same --idempotency-key to retrieve its result.");
             }
             return 1;
         }
@@ -50,6 +56,7 @@ final class PersistentCommands {
             case "projects" -> projects(args);
             case "sessions" -> sessions(args);
             case "runs" -> runs(args);
+            case "workflows" -> workflows(args);
             case "approvals" -> approvals(args);
             default -> throw new IllegalArgumentException("Unknown command");
         };
@@ -201,6 +208,51 @@ final class PersistentCommands {
             }
             default -> throw new IllegalArgumentException("Unknown approvals subcommand");
         };
+    }
+
+    private static Request workflows(String[] args) {
+        return switch (args[1]) {
+            case "list" -> {
+                Map<String, String> options = options(args, 2, Set.of("--project", "--limit", "--offset"));
+                yield get("/api/v1/workflows?projectId=" + uuid(required(options, "--project")) + "&" + pagination(options));
+            }
+            case "create" -> {
+                Map<String, String> options = options(args, 2, Set.of("--file", "--idempotency-key"));
+                required(options, "--idempotency-key");
+                String key = idempotencyKey(options);
+                yield post("/api/v1/workflows", workflowFile(required(options, "--file")), key);
+            }
+            case "show", "cancel", "evidence", "capture", "report", "history" -> {
+                requireLength(args, 3);
+                String path = "/api/v1/workflows/" + uuid(args[2]);
+                yield switch (args[1]) {
+                    case "show" -> get(path);
+                    case "cancel" -> post(path + "/cancel", "{}");
+                    case "capture" -> post(path + "/evidence", "{}");
+                    case "report" -> new Request("GET", path + "/evidence/content", null, false, true);
+                    case "history" -> get(path + "/evidence/history");
+                    default -> get(path + "/evidence");
+                };
+            }
+            default -> throw new IllegalArgumentException("Unknown workflows subcommand");
+        };
+    }
+
+    private static String workflowFile(String filename) {
+        try (var input = Files.newInputStream(Path.of(filename))) {
+            byte[] bytes = input.readNBytes(65_537);
+            if (bytes.length == 0 || bytes.length > 65_536) {
+                throw new IllegalArgumentException("The workflow JSON file must contain 1..65536 UTF-8 bytes");
+            }
+            String body = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
+            if (body.isBlank()) throw new IllegalArgumentException("The workflow JSON file is empty");
+            return body;
+        } catch (CharacterCodingException invalid) {
+            throw new IllegalArgumentException("The workflow JSON file must use valid UTF-8");
+        } catch (IOException unreadable) {
+            throw new IllegalArgumentException("The workflow JSON file could not be read");
+        }
     }
 
     private static Request get(String path) {

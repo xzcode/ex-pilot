@@ -2,6 +2,30 @@ import { computed, ref, watchEffect } from 'vue'
 
 export const messages = {
   en: {
+    workflows:'Agent workflows', workflowNote:'Run related tasks in separate worktrees. Dependencies set execution order; code is not copied or merged between worktrees.',
+    newWorkflow:'New workflow', workflowName:'Workflow name', workflowConcurrency:'Maximum parallel agents', workflowAgents:'Agent tasks',
+    workflowNode:'Task key', workflowNodeHint:'Letters, numbers, dots, underscores and hyphens; up to 64 characters.',
+    workflowAssignment:'Worktree and session', workflowSelectAssignment:'Choose an independent worktree session',
+    workflowDependencies:'Wait for tasks', workflowNoDependencies:'Starts when a slot is available', addWorkflowNode:'Add agent task', removeWorkflowNode:'Remove task',
+    workflowTaskPrompt:'Task instructions', createWorkflow:'Create and run', workflowWorkspaceNote:'Use clean, separately authorized managed worktrees from this project, all starting from the same commit.',
+    workflowNoWorkspaces:'Create managed worktrees above, open each one to authorize it, then return here and refresh the choices.',
+    workflowRefreshWorkspaces:'Refresh worktree choices', workflowOpenWorkspace:'Open workspace to authorize', workflowBase:'Starting commit',
+    workflowInvalidKeys:'Each task needs a unique valid key.', workflowMissingAssignment:'Select a different authorized worktree session for every task.',
+    workflowMissingPrompt:'Enter instructions for every task.', workflowCycle:'Dependencies must not form a cycle.',
+    workflowDifferentBase:'All selected worktrees must start from the same commit.', workflowParallelLimit:'Parallel agents must be a whole number between 1 and 256.',
+    workflowReviewRequired:'Ready for review', workflowCanceling:'Canceling', cancelWorkflow:'Cancel workflow',
+    workflowQueued:'Waiting for an available slot', workflowBlocked:'Waiting for successful dependencies', workflowStopped:'Workflow needs attention before further execution',
+    workflowProgress:'Tasks succeeded', workflowActive:'Active agents', workflowOpenNode:'Open task', workflowReturn:'Back to workflow',
+    workflowReviewNote:'Finished runs still need review. Check the actual changes and verification evidence before integrating the branches.',
+    workflowRecoveryNote:'Inspect paused or failed tasks and reconcile retained guards. Workflow attempts cannot be retried or resumed independently; use an explicitly reviewed new workflow.',
+    workflowEvidence:'Conflict and verification evidence', workflowCaptureEvidence:'Capture evidence', workflowEvidenceNote:'Captures actual Git changes and overlapping paths from all idle task worktrees. It does not merge branches or independently run tests.',
+    workflowEvidenceUnavailable:'Evidence capture becomes available when every task is finished. Paused work must be reconciled and canceled first.',
+    workflowEvidenceSnapshot:'Saved snapshot · later file changes are not included', workflowNoEvidence:'No evidence snapshot has been captured.',
+    workflowEvidenceHistory:'Saved reports', workflowReportHistoryNote:'Choose a captured report to inspect its original evidence.',
+    copyEvidence:'Copy report', evidenceCopied:'Report copied', workflowSubmissionUnconfirmed:'Workflow submission unconfirmed',
+    workflowSubmissionNote:'The exact graph and request key are retained in this tab. Check this submission to recover its result without starting duplicate tasks.',
+    workflowPendingProject:'Pending project', workflowNewTask:'agent', workflowDraft:'Configure agents', workflowEmpty:'No workflows yet',
+    workflowSelected:'Selected workflow', workflowNodeCount:'Tasks', workflowOpenSelected:'Open workflow',
     subtitle:'Local agent control', projects:'Projects', sessions:'Sessions', runs:'Runs', refresh:'Refresh', newProject:'New project',
     projectName:'Project name', workspace:'Absolute workspace path', create:'Create', cancel:'Cancel', newSession:'New session',
     selectProject:'Select or create a project', selectSession:'Select or create a session', selectRun:'Select or start a run',
@@ -50,6 +74,30 @@ export const messages = {
     waiting:'Waiting approval', succeeded:'Succeeded', failed:'Failed', canceled:'Canceled', recovering:'Recovering'
   },
   zh: {
+    workflows:'多 Agent 工作流', workflowNote:'将关联任务放在独立工作树中执行。依赖决定执行顺序，代码不会自动在工作树之间复制或合并。',
+    newWorkflow:'新建工作流', workflowName:'工作流名称', workflowConcurrency:'最大并行 Agent 数', workflowAgents:'Agent 任务',
+    workflowNode:'任务标识', workflowNodeHint:'使用字母、数字、点、下划线或连字符，最多 64 个字符。',
+    workflowAssignment:'工作树与会话', workflowSelectAssignment:'选择独立工作树中的会话',
+    workflowDependencies:'等待前置任务', workflowNoDependencies:'有空闲名额后即可开始', addWorkflowNode:'添加 Agent 任务', removeWorkflowNode:'移除任务',
+    workflowTaskPrompt:'任务说明', createWorkflow:'创建并运行', workflowWorkspaceNote:'选择当前项目下干净且分别授权的受管理工作树；所有工作树须从同一提交开始。',
+    workflowNoWorkspaces:'请先在上方创建受管理工作树，分别打开并授权，再回到此处刷新选项。',
+    workflowRefreshWorkspaces:'刷新工作树选项', workflowOpenWorkspace:'打开工作区并授权', workflowBase:'起始提交',
+    workflowInvalidKeys:'每个任务需要唯一且符合格式的标识。', workflowMissingAssignment:'请为每个任务选择不同且已授权的工作树会话。',
+    workflowMissingPrompt:'请填写每个任务的说明。', workflowCycle:'任务依赖不能形成循环。',
+    workflowDifferentBase:'所有选定工作树须从同一提交开始。', workflowParallelLimit:'并行 Agent 数须为 1 至 256 的整数。',
+    workflowReviewRequired:'等待验收', workflowCanceling:'取消中', cancelWorkflow:'取消工作流',
+    workflowQueued:'等待空闲执行名额', workflowBlocked:'等待前置任务成功', workflowStopped:'工作流需要检查后再处理',
+    workflowProgress:'已成功任务', workflowActive:'正在执行', workflowOpenNode:'打开任务', workflowReturn:'返回工作流',
+    workflowReviewNote:'任务执行结束后仍需验收。整合分支前，请检查实际改动和验证证据。',
+    workflowRecoveryNote:'检查暂停或失败的任务，并核对遗留占用。工作流内的尝试不能单独重试或恢复；检查后可明确创建新的工作流。',
+    workflowEvidence:'冲突与验证证据', workflowCaptureEvidence:'采集证据', workflowEvidenceNote:'从全部已空闲的任务工作树采集实际 Git 改动及重叠路径。此操作不合并分支，也不单独执行测试。',
+    workflowEvidenceUnavailable:'所有任务结束后才能采集证据。暂停的任务须先核对占用并取消。',
+    workflowEvidenceSnapshot:'已保存快照 · 不包含后续文件改动', workflowNoEvidence:'尚未采集证据快照。',
+    workflowEvidenceHistory:'历史报告', workflowReportHistoryNote:'选择已保存的报告，查看当次采集的原始证据。',
+    copyEvidence:'复制报告', evidenceCopied:'报告已复制', workflowSubmissionUnconfirmed:'尚未确认工作流提交结果',
+    workflowSubmissionNote:'当前标签页保留了完整任务图和提交标识。查询原提交即可取得结果，不会重复启动任务。',
+    workflowPendingProject:'待确认项目', workflowNewTask:'agent', workflowDraft:'配置 Agent', workflowEmpty:'暂无工作流',
+    workflowSelected:'当前工作流', workflowNodeCount:'任务数', workflowOpenSelected:'打开工作流',
     subtitle:'本地智能体控制台', projects:'项目', sessions:'会话', runs:'任务', refresh:'刷新', newProject:'新建项目',
     projectName:'项目名称', workspace:'工作区绝对路径', create:'创建', cancel:'取消', newSession:'新建会话',
     selectProject:'选择或创建一个项目', selectSession:'选择或创建一个会话', selectRun:'选择或启动一个任务',
@@ -98,7 +146,7 @@ export const messages = {
     waiting:'等待审批', succeeded:'成功', failed:'失败', canceled:'已取消', recovering:'恢复中'
   }
 } as const
-type Key = keyof typeof messages.en
+export type MessageKey = keyof typeof messages.en
 function stored<T extends string>(key: string, options: readonly T[], fallback: T): T {
   try { const value = localStorage.getItem(key); return options.includes(value as T) ? value as T : fallback }
   catch { return fallback }
@@ -107,7 +155,7 @@ export function usePreferences() {
   const locale = ref(stored('execvori.locale', ['system','en','zh'] as const, 'system'))
   const theme = ref(stored('execvori.theme', ['system','black','gray','soft','white'] as const, 'system'))
   const effective = computed(() => locale.value === 'system' ? (navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en') : locale.value)
-  function t(key: Key) { return messages[effective.value][key] }
+  function t(key: MessageKey) { return messages[effective.value][key] }
   watchEffect(() => {
     document.documentElement.lang = effective.value === 'zh' ? 'zh-CN' : 'en'
     document.documentElement.dataset.theme = theme.value

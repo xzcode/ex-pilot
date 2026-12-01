@@ -10,7 +10,7 @@
 
 Execvori EX is a local-first platform for running and coordinating AI agents across projects and execution environments. Its long-term direction combines adapters for existing agent runtimes with an independently developed harness.
 
-## Current scope: M6 local extensions candidate
+## Current scope: M7 local multi-agent candidate
 
 Execvori has SQLite-backed projects, sessions, runs, ordered events and approvals, with a local
 WebFlux API, CLI, Vue console and Tauri desktop shell. Optional Codex, Claude Code and OpenCode
@@ -20,7 +20,9 @@ reviewed named host commands, bounded context compaction and explicit checkpoint
 M6 adds optional local MCP tools, version/SHA-256-pinned Skills and scoped repository instruction
 precedence, preserving the durable operation journal and idempotent HTTP/CLI submissions.
 **All model runtimes and local extensions are disabled by default.** The deterministic stub and
-local M4/M5/M6 acceptance need no provider account.
+local M4/M5/M6/M7 acceptance need no provider account.
+M7 adds durable dependency graphs, bounded parallel tasks in independent managed worktrees,
+whole-group cancellation and checksummed Git-overlap/tool-evidence reports.
 
 | Implemented | Later milestones |
 | --- | --- |
@@ -30,9 +32,13 @@ local M4/M5/M6 acceptance need no provider account.
 | Local context compaction, checkpoint pause and explicit native continuation | Provider-native session/checkpoint resume |
 | Optional Codex app-server, Claude Code stdio and OpenCode ACP adapters | Additional provider profiles |
 | Scoped file-change review, cancellation and linked retries | Broader tool execution and approval policies |
-| Managed Git worktree creation, session association, safe removal and recovery | Multi-agent scheduling and merge automation |
+| Managed Git worktrees, durable multi-agent DAGs, concurrency and actual conflict evidence | Automatic branch integration and replacement node attempts |
 | Local Web console and native desktop packages with bundled Java | Authenticated remote workers and mobile control |
 | English/Chinese, system locale and four themes | Signed releases, updates and wider localization |
+
+The [multi-agent guide](docs/multi-agent.md) covers task groups, worktree prerequisites, dependency
+semantics, crash handling and reviewable evidence; [M7 verification](docs/verification/m7.md) records
+its actual gates.
 
 The [native guide](docs/native-harness.md) covers operator configuration, tool scope and budgets.
 [M6 extensions](docs/extensions.md) explains MCP startup/call approvals, pinned Skills and source
@@ -88,6 +94,18 @@ and initial session. The new workspace requires its own execution grant. **Remov
 refuses changed, untracked, ignored or occupied checkouts, and retains the branch and execution
 history. Interrupted operations require explicit stopped-process verification and reconciliation.
 See the [managed worktree guide](docs/managed-worktrees.md).
+
+## Multi-agent task groups
+
+In the parent project, select separately authorized managed worktree sessions, add task prompts and
+dependencies, and choose a concurrency limit. Nodes use the existing run approvals, durable events
+and artifacts. A failed or paused node blocks new dispatch; canceling the group freezes its queued
+work before cleaning up active tasks. All successful nodes lead to **Review required**.
+
+Capture evidence to inspect actual changed paths, conservative overlaps, file/artifact digests and
+committed command results. Reports retain their timestamp and history. Dependencies control execution
+order; code is integrated and independently verified through an explicit operator step. Graph nodes
+cannot use an ordinary detached retry/resume. See [multi-agent workflows](docs/multi-agent.md).
 
 ## Native model API and tools
 
@@ -167,6 +185,7 @@ python3 scripts/m2-smoke.py
 python3 scripts/m4-smoke.py
 python3 scripts/m5-smoke.py
 python3 scripts/m6-smoke.py
+python3 scripts/m7-smoke.py
 ```
 
 On Windows, use `mvnw.cmd` instead of `./mvnw`, and `python` or `py -3` for Python scripts. Packaged smoke scripts use temporary databases and workspaces. Ordinary CI uses simulated peers and needs no provider login. Real-provider results must be recorded separately, including their platform and provider version. The Node guard and browser gates are documented in [development.md](docs/development.md).
