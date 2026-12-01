@@ -3,7 +3,8 @@
 Development application/package version: `0.3.0-SNAPSHOT` / `0.3.0`; remote Worker profile:
 `0.8.0`. Branch: `milestone/m9-remote-supervision`, based on M8 final documentation source
 `8f1eff81511f1fc2dbe7b0c808ebbda775171e3c` / draft
-[PR #7](https://github.com/xzcode/execvori-ex/pull/7). M9 implementation and local core/packaged
+[PR #7](https://github.com/xzcode/execvori-ex/pull/7). M9 is published in stacked draft
+[PR #8](https://github.com/xzcode/execvori-ex/pull/8). M9 implementation and local core/packaged
 and browser acceptance are complete; exact-source three-platform CI is being finalized.
 These development candidates remain unmerged. No release or public network deployment is performed.
 
@@ -48,7 +49,10 @@ boundary checks pass. The complete browser run passed the seven existing flows a
 client-state checks; the new M9 flow passes its corrected focused rerun, with English/Chinese
 390-pixel overflow assertions and visual inspection. An accessible-label correction and a test
 interception repair are recorded in the verification document. CI will run all eleven cases
-together at the published source. No pending CI result is counted as a pass.
+together at the published source. The initial Linux CI does pass all eleven together. Its Windows
+job exposes a wait-before-output-drain deadlock in the existing CLI UTF-8 help test; a temporary-file
+capture repair passes all six focused CLI tests locally, retaining the original assertions and
+deadline. Final-source CI remains required; no pending result is counted as a pass.
 
 M9 packaged evidence uses actual HTTPS, hostname/certificate verification, separate device
 identities, a controlled file-edit subprocess and its observed cancellation, a real separate M8
