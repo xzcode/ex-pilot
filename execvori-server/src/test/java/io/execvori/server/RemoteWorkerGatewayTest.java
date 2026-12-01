@@ -5,7 +5,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.execvori.control.remote.RemoteCoordinator;
 import io.execvori.storage.SqliteExecutionStore;
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -118,8 +122,8 @@ class RemoteWorkerGatewayTest {
                         "{\"bootId\":\"" + bootId + "\",\"bootId\":\"" + bootId + "\"}", credential).statusCode());
                 assertEquals(400, send(client, base, "/worker/v1/poll",
                         "{\"bootId\":\"" + bootId + "\"} {}", credential).statusCode());
-                assertEquals(413, send(client, base, "/worker/v1/hello", "x".repeat(65_537), credential).statusCode());
-                assertEquals(413, send(client, base, "/worker/v1/frame", "x".repeat(1_048_577), credential).statusCode());
+                assertEquals(413, declaredSizeStatus(base, "/worker/v1/hello", 65_537, credential));
+                assertEquals(413, declaredSizeStatus(base, "/worker/v1/frame", 1_048_577, credential));
                 HttpRequest browser = HttpRequest.newBuilder(base.resolve("/worker/v1/poll"))
                         .timeout(Duration.ofSeconds(5)).header("Content-Type", "application/json")
                         .header("Authorization", "Bearer " + credential).header("Origin", base.toString())
@@ -200,6 +204,26 @@ class RemoteWorkerGatewayTest {
 
     private static String json(Object value) throws IOException {
         return RemoteWorkerJson.MAPPER.writeValueAsString(value);
+    }
+
+    private static int declaredSizeStatus(URI base, String path, long bytes, String credential) throws IOException {
+        // The listener rejects an oversized declared body immediately, without draining it.
+        // Sending that body concurrently can reset the socket before a client reads the 413.
+        // Headers alone prove rejection occurs before any request-body bytes are required.
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(base.getHost(), base.getPort()), 3000);
+            socket.setSoTimeout(5000);
+            String headers = "POST " + path + " HTTP/1.1\r\nHost: " + base.getHost() + ":" + base.getPort()
+                    + "\r\nContent-Type: application/json\r\nAuthorization: Bearer " + credential
+                    + "\r\nContent-Length: " + bytes + "\r\nConnection: close\r\n\r\n";
+            socket.getOutputStream().write(headers.getBytes(StandardCharsets.US_ASCII));
+            socket.getOutputStream().flush();
+            String status = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII)).readLine();
+            assertNotNull(status, "The listener must respond before reading the declared oversized body");
+            String[] fields = status.split(" ", 3);
+            assertTrue(fields.length >= 2 && fields[0].equals("HTTP/1.1"), "Expected an HTTP status line");
+            return Integer.parseInt(fields[1]);
+        }
     }
 
     private static HttpResponse<String> send(HttpClient client, URI base, String path, String body,
