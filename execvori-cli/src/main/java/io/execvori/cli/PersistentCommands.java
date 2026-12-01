@@ -71,6 +71,15 @@ final class PersistentCommands {
                 String path = "/api/v1/projects/" + uuid(args[2]) + "/execution-authorization";
                 yield "revoke".equals(args[1]) ? post(path + "/revoke", "{}") : get(path);
             }
+            case "context" -> {
+                if (args.length < 3) throw new IllegalArgumentException("A project ID is required");
+                Map<String, String> options = options(args, 3, Set.of("--runtime"));
+                String runtime = options.getOrDefault("--runtime", "native-api");
+                if (!runtime.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,99}")) {
+                    throw new IllegalArgumentException("--runtime must be a bounded runtime identifier");
+                }
+                yield get("/api/v1/projects/" + uuid(args[2]) + "/runtime-context?runtimeId=" + runtime);
+            }
             case "authorize" -> {
                 if (args.length < 3) {
                     throw new IllegalArgumentException("A project ID is required");

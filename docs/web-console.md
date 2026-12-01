@@ -115,3 +115,21 @@ The server checks ownership and repository state and never resets user files or 
 execution grant automatically. API routes and detailed conflict cases are documented in the
 [managed worktree guide](managed-worktrees.md). Existing unmanaged inventory paths are never
 adopted or removed automatically.
+
+## M6 source inspection and MCP approvals
+
+After granting the selected project's exact workspace, choose **Inspect context** to read the
+configured native sources. The bilingual panel shows instruction paths and scopes, selected skill
+versions/digests, configured MCP tool/environment-name allowlists and precedence. It returns
+metadata only and never starts a program or model. Source bodies, argv and environment values
+are absent. Preview also works when native model execution is disabled or no key is available,
+provided the secure-directory source profile is supported. Switching project or revoking the
+grant clears the displayed snapshot; choosing **Inspect context** again reads a new digest explicitly.
+
+Configured MCP execution uses the existing durable approval panel. A server start shows exact
+argv, workspace, executable digest, environment names and host authority. Each later call shows
+its precise arguments and tool-definition digest and requires a separate decision. A read-only
+hint does not suppress the gate. The run's artifacts include source and frozen catalog provenance.
+Recovery can refuse changed local sources before creating a child, or fail a newly created child
+when its freshly approved MCP discovery differs. See [extensions.md](extensions.md) and
+[M6 verification](verification/m6.md) for observed coverage and limitations.

@@ -37,6 +37,9 @@ class NativePropertiesTest {
             assertThat(options.maxFileBytes()).isEqualTo(16384);
             assertThat(options.maxContextBytes()).isEqualTo(262144);
             assertThat(options.commands()).isEmpty();
+            assertThat(options.context().repositoryInstructions()).isFalse();
+            assertThat(options.context().skills()).isEmpty();
+            assertThat(options.mcp().servers()).isEmpty();
         });
     }
 
@@ -63,6 +66,45 @@ class NativePropertiesTest {
                     assertThat(options.maxTurns()).isEqualTo(3);
                     assertThat(options.maxToolCalls()).isEqualTo(4);
                 });
+    }
+
+    @Test
+    void explicitSourcesPinSkillVersionAndDigestAndMcpUsesFixedArgvAndEnvironmentNames() {
+        String java = Path.of(System.getProperty("java.home"), "bin",
+                System.getProperty("os.name").toLowerCase().contains("win") ? "java.exe" : "java").toString();
+        context.withPropertyValues("execvori.native-api.context.repository-instructions=true",
+                "execvori.native-api.context.skills.review.version=1.2.3",
+                "execvori.native-api.context.skills.review.sha256=" + "a".repeat(64),
+                "execvori.native-api.mcp.servers.local.argv[0]=" + java,
+                "execvori.native-api.mcp.servers.local.argv[1]=/fixture with spaces/Mcp.java",
+                "execvori.native-api.mcp.servers.local.allowed-tools[0]=inspect_file",
+                "execvori.native-api.mcp.servers.local.environment[0]=EX_FIXTURE_VALUE",
+                "execvori.native-api.mcp.request-timeout-seconds=17")
+                .run(application -> {
+                    assertThat(application).hasNotFailed();
+                    var options = application.getBean(NativeProperties.class).options();
+                    assertThat(options.enabled()).isFalse();
+                    assertThat(options.context().repositoryInstructions()).isTrue();
+                    assertThat(options.context().skills().get("review").version()).isEqualTo("1.2.3");
+                    assertThat(options.context().skills().get("review").sha256()).isEqualTo("a".repeat(64));
+                    assertThat(options.mcp().requestTimeout()).isEqualTo(Duration.ofSeconds(17));
+                    var server = options.mcp().servers().get("local");
+                    assertThat(server.argv()).isEqualTo(List.of(java, "/fixture with spaces/Mcp.java"));
+                    assertThat(server.allowedTools()).containsExactly("inspect_file");
+                    assertThat(server.environment()).containsExactly("EX_FIXTURE_VALUE");
+                });
+    }
+
+    @Test
+    void extensionTrustLimitsAreValidatedEvenWhenNativeExecutionIsDisabled() {
+        for (String property : List.of("context.max-source-bytes=0", "context.max-total-bytes=0",
+                "context.max-instruction-files=0", "context.max-directories=0", "context.max-entries=0",
+                "context.skills.review.sha256=not-a-digest", "mcp.request-timeout-seconds=0",
+                "mcp.max-message-bytes=0", "mcp.max-tools=0", "mcp.max-pages=0", "mcp.max-output-chars=0",
+                "mcp.servers.local.argv[0]=relative-executable")) {
+            context.withPropertyValues("execvori.native-api." + property)
+                    .run(application -> assertThat(application).hasFailed());
+        }
     }
 
     @Test

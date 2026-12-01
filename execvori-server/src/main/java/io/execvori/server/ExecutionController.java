@@ -70,6 +70,12 @@ class ExecutionController {
         return blocking(() -> executions.workspaceAuthorization(id));
     }
 
+    @GetMapping("/projects/{id}/runtime-context")
+    Mono<io.execvori.runtime.spi.RuntimeContextView> runtimeContext(@PathVariable UUID id,
+            @RequestParam(defaultValue = "native-api") String runtimeId) {
+        return blocking(() -> executions.runtimeContext(id, runtimeId));
+    }
+
     @PostMapping(value = "/projects/{id}/execution-authorization", consumes = MediaType.APPLICATION_JSON_VALUE)
     Mono<WorkspaceAuthorization> authorizeWorkspace(@PathVariable UUID id, @RequestBody JsonNode body) {
         String workspace = requiredString(body, "workspace", 4096);

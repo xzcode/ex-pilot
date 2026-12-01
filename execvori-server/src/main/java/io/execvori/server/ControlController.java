@@ -35,7 +35,7 @@ class ControlController {
             boolean externalAvailable = executions.runtimeStatuses().stream()
                     .anyMatch(status -> !"stub".equals(status.id()) && status.available());
             return new SystemInfo("Execvori EX", version == null ? "0.3.0-SNAPSHOT" : version,
-                    "M5 implementation candidate", "SQLITE", externalAvailable);
+                    "M6 implementation candidate", "SQLITE", externalAvailable);
         }).subscribeOn(Schedulers.boundedElastic());
     }
 

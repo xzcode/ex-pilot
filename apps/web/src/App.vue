@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { get, post, artifactText, stream, terminal, EVENT_TYPES, ApiError } from './api'
-import type { Project, Session, Runtime, RuntimeDescriptor, ManagedRun, Approval, Artifact, ExecutionEvent, Grant, Guard, SystemInfo, Worktree, ManagedWorktree, CheckpointStatus } from './api'
+import type { Project, Session, Runtime, RuntimeDescriptor, ManagedRun, Approval, Artifact, ExecutionEvent, Grant, Guard, SystemInfo, Worktree, ManagedWorktree, CheckpointStatus, RuntimeContextView } from './api'
 import { loadSubmission, saveSubmission, clearSubmission, type RunSubmission } from './runSubmissions'
 import { usePreferences } from './preferences'
 import brandIcon from '../../../assets/ex-brand/icon.png'
@@ -13,6 +13,8 @@ const runtimes = ref<Runtime[]>([]), system = ref<SystemInfo>()
 const runtimeDescriptors = ref<RuntimeDescriptor[]>([])
 const project = ref<Project>(), session = ref<Session>(), selected = ref<ManagedRun>()
 const grant = ref<Grant>(), guard = ref<Guard | null>(null)
+const runtimeContext = ref<RuntimeContextView>(), contextLoading = ref(false), contextError = ref('')
+let contextEpoch = 0
 const checkpoint = ref<CheckpointStatus>(), confirmedStopped = ref(false), workspaceReviewed = ref(false)
 const pendingSubmission = ref<RunSubmission | undefined>(loadSubmission())
 const worktrees = ref<Worktree[] | null>(null), worktreeLoading = ref(false)
@@ -42,6 +44,29 @@ function message(e: unknown) { return e instanceof Error ? e.message : String(e)
 function report(e: unknown) { error.value = message(e) }
 function short(id: string) { return id.slice(0, 8) }
 function capabilities(id: string) { return runtimeDescriptors.value.find(r => r.id === id)?.capabilities ?? [] }
+function precedenceLabel(value: string) {
+  switch (value) {
+    case 'runtime-policy': return t('precedenceRuntime')
+    case 'user-task': return t('precedenceUser')
+    case 'repository-nearest-scope': return t('precedenceRepository')
+    case 'selected-skills': return t('precedenceSkills')
+    case 'tool-results': return t('precedenceResults')
+    default: return value
+  }
+}
+function clearContext() { ++contextEpoch; runtimeContext.value = undefined; contextLoading.value = false; contextError.value = '' }
+async function inspectContext() {
+  const id = project.value?.id
+  if (!id || !grant.value?.authorized) return
+  const epoch = ++contextEpoch
+  contextLoading.value = true; contextError.value = ''; runtimeContext.value = undefined
+  try {
+    const value = await get<RuntimeContextView>('/projects/' + id + '/runtime-context?runtimeId=native-api')
+    if (epoch === contextEpoch && project.value?.id === id && grant.value?.authorized && !disposed) runtimeContext.value = value
+  } catch(e) {
+    if (epoch === contextEpoch && project.value?.id === id && !disposed) contextError.value = message(e)
+  } finally { if (epoch === contextEpoch) contextLoading.value = false }
+}
 function capabilityLabel(value: string) {
   switch (value) {
     case 'STREAMING_TEXT': return t('capStreaming')
@@ -50,6 +75,9 @@ function capabilityLabel(value: string) {
     case 'APPROVALS': return t('capApprovals')
     case 'TOOL_EVENTS': return t('capTools')
     case 'WORKSPACE_EXECUTION': return t('capWorkspace')
+    case 'MCP_TOOLS': return t('capMcp')
+    case 'SKILLS': return t('capSkills')
+    case 'REPOSITORY_INSTRUCTIONS': return t('capRepository')
     default: return value
   }
 }
@@ -107,7 +135,7 @@ async function loadGrant() {
   const p = project.value?.id, epoch = projectEpoch
   if (!p) return
   const [g, lock] = await Promise.all([get<Grant>('/projects/' + p + '/execution-authorization'), get<Guard|null>('/projects/' + p + '/execution-guard')])
-  if (epoch === projectEpoch && !disposed) { grant.value = g; if (guard.value?.runId !== lock?.runId) { confirmedStopped.value = false; workspaceReviewed.value = false } guard.value = lock; if (!g.authorized) { ++worktreeEpoch; worktrees.value = null; managedWorktrees.value = []; worktreeLoading.value = false; showWorktree.value = false; removingWorktree.value = undefined } }
+  if (epoch === projectEpoch && !disposed) { grant.value = g; if (guard.value?.runId !== lock?.runId) { confirmedStopped.value = false; workspaceReviewed.value = false } guard.value = lock; if (!g.authorized) { clearContext(); ++worktreeEpoch; worktrees.value = null; managedWorktrees.value = []; worktreeLoading.value = false; showWorktree.value = false; removingWorktree.value = undefined } }
 }
 async function inspectWorktrees(offset = managedOffset.value) {
   const id = project.value?.id, seq = ++worktreeEpoch
@@ -126,6 +154,7 @@ async function inspectWorktrees(offset = managedOffset.value) {
 async function chooseProject(p: Project) {
   if (busy.value) return
   const epoch = ++projectEpoch
+  clearContext()
   ++sessionListEpoch
   ++worktreeEpoch; worktrees.value = null; worktreeLoading.value = false
   managedWorktrees.value = []; managedOffset.value = 0; showWorktree.value = false; removingWorktree.value = undefined; removePath.value = ''; confirmedGitStopped.value = false
@@ -287,7 +316,7 @@ async function revoke() {
   const p = project.value
   if (!p || !window.confirm(t('revokeConfirm'))) return
   const g = await action(() => post<Grant>('/projects/' + p.id + '/execution-authorization/revoke'))
-  if (g && project.value?.id === p.id) { ++worktreeEpoch; worktrees.value = null; managedWorktrees.value = []; worktreeLoading.value = false; grant.value = g; showGrant.value = false; showWorktree.value = false; removingWorktree.value = undefined }
+  if (g && project.value?.id === p.id) { clearContext(); ++worktreeEpoch; worktrees.value = null; managedWorktrees.value = []; worktreeLoading.value = false; grant.value = g; showGrant.value = false; showWorktree.value = false; removingWorktree.value = undefined }
 }
 async function openManagedWorktree(item: ManagedWorktree) {
   const epoch = projectEpoch
@@ -507,6 +536,41 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
             </section>
           </section>
           <div v-if="guard" class="notice"><b>{{t('guard')}} · {{short(guard.runId)}}</b><p>{{guard.workspace}}</p><p>{{t('guardNote')}}</p></div>
+          <section v-if="grant?.authorized" class="context-panel" :aria-label="t('contextTitle')">
+            <div class="section-title"><h2>{{t('contextTitle')}}</h2><button :disabled="contextLoading || busy" @click="inspectContext">{{contextLoading?t('busy'):t('inspectContext')}}</button></div>
+            <p class="muted">{{t('contextNote')}}</p>
+            <p v-if="contextError" class="context-error" role="alert">{{contextError}}</p>
+            <template v-if="runtimeContext">
+              <p v-if="!runtimeContext.supported" class="muted">{{runtimeContext.boundary}}</p>
+              <template v-else>
+                <div class="context-snapshot"><span class="muted">{{t('contextSnapshot')}}</span><code>{{runtimeContext.snapshotSha256}}</code></div>
+                <div class="context-columns">
+                  <section><h3>{{t('repositoryInstructions')}} · {{runtimeContext.instructions.length}}</h3>
+                    <p v-if="!runtimeContext.instructions.length" class="muted">{{t('noContextSources')}}</p>
+                    <article v-for="source in runtimeContext.instructions" :key="source.path" class="context-source">
+                      <b>{{source.path}}</b><span class="muted">{{t('instructionScope')}}: {{source.scope}}</span><code>{{source.sha256}}</code>
+                    </article>
+                  </section>
+                  <section><h3>{{t('versionedSkills')}} · {{runtimeContext.skills.length}}</h3>
+                    <p v-if="!runtimeContext.skills.length" class="muted">{{t('noContextSources')}}</p>
+                    <article v-for="skill in runtimeContext.skills" :key="skill.name" class="context-source">
+                      <b>{{skill.name}} · {{skill.version}}</b><p>{{skill.description}}</p><span class="muted">{{skill.path}}</span><code>{{skill.sha256}}</code>
+                    </article>
+                  </section>
+                  <section><h3>{{t('configuredMcp')}} · {{runtimeContext.mcpServers.length}}</h3>
+                    <p v-if="!runtimeContext.mcpServers.length" class="muted">{{t('noContextSources')}}</p>
+                    <article v-for="server in runtimeContext.mcpServers" :key="server.id" class="context-source">
+                      <b>{{server.id}} · {{server.transport}}</b><span>{{t('allowedTools')}}: {{server.allowedTools.join(', ')}}</span>
+                      <span class="muted">{{t('environmentNames')}}: {{server.environmentNames.join(', ') || '—'}}</span>
+                    </article>
+                  </section>
+                </div>
+                <div v-if="runtimeContext.precedence.length" class="context-precedence"><h3>{{t('instructionPrecedence')}}</h3><ol><li v-for="(entry, index) in runtimeContext.precedence" :key="index">{{precedenceLabel(entry)}}</li></ol></div>
+                <p class="muted">{{t('contextTrust')}}</p>
+                <details v-if="runtimeContext.boundary"><summary>{{t('contextBoundary')}}</summary><p class="muted">{{runtimeContext.boundary}}</p></details>
+              </template>
+            </template>
+          </section>
           <div v-if="!session" class="placeholder"><span class="placeholder-icon">◈</span><h2>{{t('selectSession')}}</h2><button :disabled="busy" class="primary" @click="showSession=true">{{t('newSession')}}</button></div>
           <template v-else>
             <section class="composer">

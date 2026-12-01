@@ -5,6 +5,7 @@ import io.execvori.runtime.spi.AgentRuntime;
 import io.execvori.runtime.spi.RuntimeAvailability;
 import io.execvori.runtime.spi.RuntimeCapability;
 import io.execvori.runtime.spi.RuntimeDescriptor;
+import io.execvori.runtime.spi.RuntimeContextView;
 import io.execvori.runtime.spi.RuntimeSession;
 import io.execvori.runtime.spi.SessionRequest;
 import java.io.IOException;
@@ -22,7 +23,7 @@ import java.util.function.Supplier;
 /** Native tool loop; discovery is local-only and never contacts the configured model destination. */
 public final class NativeRuntime implements AgentRuntime {
     public static final String ID = "native-api";
-    static final String VERSION = "0.5.0";
+    static final String VERSION = "0.6.0";
     private final NativeOptions options;
     private final Supplier<NativeModel> models;
     private final Set<NativeSession> sessions = ConcurrentHashMap.newKeySet();
@@ -36,10 +37,39 @@ public final class NativeRuntime implements AgentRuntime {
     }
 
     @Override public RuntimeDescriptor descriptor() {
-        return new RuntimeDescriptor(ID, "Native API (reviewed file and named command tools)", VERSION,
+        return new RuntimeDescriptor(ID, "Native API (reviewed files, commands and optional local extensions)", VERSION,
                 Set.of(RuntimeCapability.STREAMING_TEXT, RuntimeCapability.CANCELLATION,
                         RuntimeCapability.APPROVALS, RuntimeCapability.TOOL_EVENTS, RuntimeCapability.WORKSPACE_EXECUTION,
-                        RuntimeCapability.RESUME));
+                        RuntimeCapability.RESUME, RuntimeCapability.MCP_TOOLS,
+                        RuntimeCapability.SKILLS, RuntimeCapability.REPOSITORY_INSTRUCTIONS));
+    }
+
+    /** This preview neither checks provider credentials nor starts configured MCP programs. */
+    @Override public RuntimeContextView context(SessionRequest request) {
+        Objects.requireNonNull(request, "request");
+        Path workspace;
+        try { workspace = request.project().workspace().toRealPath(); }
+        catch (IOException missing) { throw new IllegalArgumentException("The context workspace is unavailable"); }
+        if (workspace.getParent() == null || !NativeTools.supportsWorkspace(workspace))
+            return RuntimeContextView.unsupported(ID, workspace.toString(),
+                    "Local source inspection requires the supported POSIX secure-directory file profile.");
+        RepositoryContext repository = RepositoryContext.load(workspace, options.context());
+        return new RuntimeContextView(ID, true, workspace.toString(), bindingFor(workspace, repository),
+                repository.instructions().stream().map(source -> new RuntimeContextView.InstructionSource(
+                        source.path(), source.scope(), source.sha256())).toList(),
+                repository.skills().stream().map(source -> new RuntimeContextView.SkillSource(
+                        source.name(), source.version(), source.description(), source.path(), source.sha256())).toList(),
+                new java.util.TreeMap<>(options.mcp().servers()).entrySet().stream().map(entry ->
+                        new RuntimeContextView.McpServer(entry.getKey(), entry.getValue().allowedTools().stream().sorted().toList(),
+                                entry.getValue().environment().stream().sorted().toList(), "stdio / MCP 2025-11-25")).toList(),
+                List.of("runtime-policy", "user-task", "repository-nearest-scope", "selected-skills", "tool-results"),
+                "Local metadata only. MCP discovery requires approval to start a trusted host program, then approval for each tool call. "
+                        + "Repository and skill sources cannot grant tools or permissions. Source changes invalidate continuation; "
+                        + "live MCP catalog compatibility is checked after approved startup, before any model request or tool call.");
+    }
+
+    private String bindingFor(Path workspace, RepositoryContext repository) {
+        return NativeContext.binding(workspace, options, repository);
     }
 
     @Override public RuntimeAvailability availability() {
@@ -74,7 +104,7 @@ public final class NativeRuntime implements AgentRuntime {
     @Override public RuntimeSession resumeSession(SessionRequest request, String checkpoint) {
         Objects.requireNonNull(checkpoint, "checkpoint");
         try { return createSession(request, checkpoint); }
-        catch (NativeModelException | NativeTools.ToolException invalid) {
+        catch (NativeModelException | NativeTools.ToolException | RepositoryContext.ContextException invalid) {
             throw new IllegalArgumentException("Native checkpoint is incompatible with the current workspace, profile or remaining budgets");
         }
     }
@@ -89,17 +119,18 @@ public final class NativeRuntime implements AgentRuntime {
                 throw new IllegalArgumentException("Native execution requires an existing non-root workspace");
             }
             NativeTools.assertSupported(workspace);
-            String binding = NativeContext.binding(workspace, options);
+            RepositoryContext repository = RepositoryContext.load(workspace, options.context());
+            String binding = bindingFor(workspace, repository);
             if (checkpoint != null) {
                 NativeContext restored = NativeContext.restore(checkpoint, binding, options);
-                try (NativeTools validation = new NativeTools(workspace, options.commands(), options.commandTimeout(),
-                        options.maxFileBytes(), options.maxOutputChars())) {
+                restored.attachRepository(repository);
+                try (NativeToolset validation = new NativeToolset(workspace, options, repository)) {
                     for (NativeModel.Message message : restored.history)
-                        for (NativeModel.ToolCall call : message.toolCalls()) validation.validate(call);
+                        for (NativeModel.ToolCall call : message.toolCalls()) validation.validateSeed(call);
                 }
             }
             NativeSession session = new NativeSession(this, options, workspace,
-                    new Session(UUID.randomUUID(), request.project().id(), ID, Instant.now()), models, binding, checkpoint);
+                    new Session(UUID.randomUUID(), request.project().id(), ID, Instant.now()), models, binding, checkpoint, repository);
             sessions.add(session);
             if (closed.get()) { session.close(); throw new IllegalStateException("Native runtime is closed"); }
             return session;

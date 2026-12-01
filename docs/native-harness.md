@@ -1,4 +1,4 @@
-# Native harness (M4 foundation, M5 context/recovery)
+# Native harness (M4 foundation, M5 recovery, M6 extensions)
 
 The `native-api` runtime runs the model/tool loop inside Execvori. It uses direct HTTP model
 requests, typed tool calls and the existing durable control plane. It is disabled by default.
@@ -18,7 +18,9 @@ complete usage and `[DONE]`. It rejects unknown output types, truncated streams,
 invalid UTF-8, duplicate JSON keys, malformed arguments, duplicate call IDs and unsupported
 tools. It never executes a partially received tool. There is no automatic retry, redirect,
 endpoint/model fallback or provider-side tool. Responses API, legacy `function_call`, reasoning
-content extensions, MCP and provider checkpoint resume are outside this profile.
+content extensions and provider-managed checkpoint resume are outside this model transport profile.
+M6 adds a separate opt-in local [MCP, Skills and instruction layer](extensions.md); it does not
+expand the model transport or the third-party adapters.
 
 The protocol follows the official [creation request](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
 and [streaming event](https://developers.openai.com/api/reference/resources/chat/subresources/completions/streaming-events/)
@@ -73,7 +75,8 @@ the HTTP transport and the explicit unsupported-profile behavior.
 All argument objects reject extra or duplicate fields. File tools reject absolute/traversing
 paths, symlinks, hard links, protected metadata/credential paths, environment files, unsupported
 encodings and binary files. Instruction files can be inspected as data but cannot be written by
-this profile; M6 will handle instruction discovery and precedence. New files require an existing
+this file profile. M6 optionally discovers scoped AGENTS.md and pinned Skills through a separate
+read-only source loader; see [extensions](extensions.md). New files require an existing
 parent directory. Replacements use a sibling temporary file and an atomic directory-relative move;
 existing POSIX permission bits are preserved. The complete reviewed snapshots and SHA-256 values
 are retained as a change artifact. These checks do not provide an OS sandbox against a hostile

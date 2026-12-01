@@ -1,6 +1,6 @@
 # Execvori EX architecture
 
-This document describes the local execution implementation through the M5 candidate and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) defines the adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records durable control and [ADR 0006](adr/0006-optional-codex-app-server.md) records the optional Codex process boundary. Implementation status and observed real-provider acceptance are tracked separately in [M2 verification](verification/m2.md) and [M3 verification](verification/m3.md).
+This document describes the local execution implementation through the M6 candidate and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) defines the adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records durable control and [ADR 0006](adr/0006-optional-codex-app-server.md) records the optional Codex process boundary. Implementation status and observed real-provider acceptance are tracked separately in [M2 verification](verification/m2.md) and [M3 verification](verification/m3.md).
 
 ## Module boundaries
 
@@ -31,7 +31,7 @@ flowchart TD
 | `execvori-runtime-stub` | Deterministic runtime without model or workspace side effects |
 | `execvori-runtime-codex` | Bounded JSON-RPC transport, policy validation, scoped file approvals and process cleanup |
 | `execvori-runtime-external` | Claude stdio/OpenCode ACP, file-tool scope, account/policy preflight and owned processes |
-| `execvori-runtime-native` | Direct model HTTP, reviewed tools, local compaction, checkpoints and cumulative budgets |
+| `execvori-runtime-native` | Direct model HTTP, reviewed tools, local compaction/checkpoints, scoped sources and approved MCP stdio |
 | `execvori-control` | Background orchestration, approval/cancel/retry behavior and storage interface |
 | `execvori-storage` | SQLite migrations, transactions, durable queries and database ownership |
 | `execvori-server` | HTTP validation, composition, bounded offloading and SSE transport |
@@ -189,3 +189,31 @@ submission and its original key in tab session storage, then offers explicit re-
 same key. This prevents duplicate tasks after a lost response without introducing automatic provider
 retries. The CLI supports caller-supplied keys. See [context-recovery.md](context-recovery.md) for
 exact contracts and limitations and [M5 verification](verification/m5.md) for observed outcomes.
+
+## Explicit local extensions (M6)
+
+The native module additionally owns the bounded repository source loader, skill activation and
+MCP 2025-11-25 stdio client. These remain disabled until configured by the operator. No new storage
+module, network listener, credential store or scheduling layer is introduced. Other adapters retain
+their earlier integration restrictions. The JDK-only SPI exposes a metadata-only `RuntimeContextView`;
+the control service checks the canonical workspace grant before and after inspection. Preview never
+constructs a provider session or launches an MCP program, even when execution is disabled.
+
+Scoped AGENTS.md files and exact-version/SHA-256 skill sources form an immutable bounded snapshot.
+They enter model context as subordinate data. Selected skill bodies load through `load_skill` and
+remain present after compaction and continuation. File-tool writes cannot modify instruction files
+or the protected skill directory; an instruction-enabled file tool cannot enter an excluded scan scope.
+
+Each MCP server is an explicitly reviewed fixed-argv host process. Startup itself receives approval
+and a durable operation intent. Bounded paginated discovery freezes the allowlisted definitions,
+server version and reviewed executable digest. Every call receives separate exact-argument approval;
+untrusted annotations never remove it. The existing operation journal records uncertainty after
+process loss, malformed replies or catalog mutation. The client offers no remote transport or
+server-initiated sampling, roots, elicitation, resources or script activation.
+
+Native v2 images bind the source snapshot and operator extension settings, persist activated skills
+and freeze the discovered catalog. Local source changes fail resume preflight before child creation.
+Live catalog compatibility is checked after the child obtains fresh startup approval and before any
+provider/tool work. A completed final checkpoint requires no new MCP process. The same SQLite V004
+schema stores these opaque images; v1 images are deliberately refused. Full contracts and limits are
+in [extensions.md](extensions.md); acceptance evidence is in [M6 verification](verification/m6.md).

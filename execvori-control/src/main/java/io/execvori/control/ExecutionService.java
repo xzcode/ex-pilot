@@ -32,6 +32,7 @@ import io.execvori.runtime.spi.EventPayload;
 import io.execvori.runtime.spi.EventType;
 import io.execvori.runtime.spi.RunRequest;
 import io.execvori.runtime.spi.RuntimeDescriptor;
+import io.execvori.runtime.spi.RuntimeContextView;
 import io.execvori.runtime.spi.RuntimeEvent;
 import io.execvori.runtime.spi.RuntimeSession;
 import io.execvori.runtime.spi.SessionRequest;
@@ -115,6 +116,26 @@ public final class ExecutionService implements AutoCloseable {
 
     public List<RuntimeAvailability> runtimeStatuses() {
         return registry.values().stream().map(AgentRuntime::availability).toList();
+    }
+
+    public RuntimeContextView runtimeContext(UUID projectId, String runtimeId) {
+        ensureOpen();
+        AgentRuntime runtime = requiredRuntime(runtimeId);
+        Project project = project(projectId);
+        requireManagedWorktreeReady(projectId);
+        WorkspaceAuthorization grant = workspaceAuthorization(projectId);
+        if (!grant.authorized()) throw new WorkspaceAuthorizationException("Authorize the workspace before inspecting runtime context");
+        Path canonical = canonicalWorkspace(project);
+        if (!Path.of(grant.workspace()).equals(canonical)) {
+            throw new WorkspaceAuthorizationException("Workspace authorization no longer matches the canonical directory");
+        }
+        // Configuration can be inspected while a model account is unavailable. No execution is requested.
+        Project scoped = new Project(project.id(), project.name(), canonical, project.createdAt());
+        RuntimeContextView view = runtime.context(new SessionRequest(scoped));
+        if (!workspaceAuthorization(projectId).equals(grant) || !canonicalWorkspace(project).equals(canonical)) {
+            throw new WorkspaceAuthorizationException("Workspace authorization changed during inspection");
+        }
+        return view;
     }
 
     public WorkspaceAuthorization workspaceAuthorization(UUID projectId) {

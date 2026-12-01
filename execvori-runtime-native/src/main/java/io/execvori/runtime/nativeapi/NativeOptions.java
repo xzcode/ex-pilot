@@ -13,8 +13,11 @@ public record NativeOptions(boolean enabled, URI endpoint, String model, String 
                             boolean allowLoopbackHttp, Duration requestTimeout, Duration runTimeout,
                             int maxTurns, int maxToolCalls, long maxReportedTokens, int maxCompletionTokens,
                             int maxRequestBytes, int maxResponseBytes, int maxOutputChars, int maxFileBytes,
-                            Duration commandTimeout, Map<String, List<String>> commands, int maxContextBytes) {
+                            Duration commandTimeout, Map<String, List<String>> commands, int maxContextBytes,
+                            NativeContextOptions context, McpOptions mcp) {
     public NativeOptions {
+        context = context == null ? NativeContextOptions.defaults() : context;
+        mcp = mcp == null ? McpOptions.defaults() : mcp;
         Objects.requireNonNull(endpoint, "endpoint");
         String host = endpoint.getHost();
         boolean loopback = isNumericLoopback(host);
@@ -70,6 +73,18 @@ public record NativeOptions(boolean enabled, URI endpoint, String model, String 
         });
         if (copied.size() > 32) throw new IllegalArgumentException("At most 32 named commands can be configured");
         commands = Map.copyOf(copied);
+    }
+
+    /** M5 callers retain the original, extension-free authority unless explicitly configured. */
+    public NativeOptions(boolean enabled, URI endpoint, String model, String apiKeyEnvironment,
+                         boolean allowLoopbackHttp, Duration requestTimeout, Duration runTimeout,
+                         int maxTurns, int maxToolCalls, long maxReportedTokens, int maxCompletionTokens,
+                         int maxRequestBytes, int maxResponseBytes, int maxOutputChars, int maxFileBytes,
+                         Duration commandTimeout, Map<String, List<String>> commands, int maxContextBytes) {
+        this(enabled, endpoint, model, apiKeyEnvironment, allowLoopbackHttp, requestTimeout, runTimeout,
+                maxTurns, maxToolCalls, maxReportedTokens, maxCompletionTokens, maxRequestBytes,
+                maxResponseBytes, maxOutputChars, maxFileBytes, commandTimeout, commands, maxContextBytes,
+                NativeContextOptions.defaults(), McpOptions.defaults());
     }
 
     /** Source-compatible M4 settings receive a bounded deterministic compaction budget. */

@@ -11,12 +11,15 @@ import io.execvori.runtime.spi.RunRequest;
 import io.execvori.runtime.spi.RuntimeCleanupException;
 import io.execvori.runtime.spi.RuntimeEvent;
 import io.execvori.runtime.spi.RuntimeJournal;
+import io.execvori.runtime.spi.RuntimeApproval;
 import io.execvori.runtime.spi.RuntimePauseException;
 import io.execvori.runtime.spi.RuntimeSession;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.TreeMap;
+import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -32,14 +35,16 @@ final class NativeSession implements RuntimeSession {
     private final Supplier<NativeModel> models;
     private final String binding;
     private final String resumeImage;
+    private final RepositoryContext repository;
     private final AtomicBoolean resumed = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicReference<Execution> active = new AtomicReference<>();
 
     NativeSession(NativeRuntime owner, NativeOptions options, Path workspace, Session metadata,
-                  Supplier<NativeModel> models, String binding, String resumeImage) {
+                  Supplier<NativeModel> models, String binding, String resumeImage, RepositoryContext repository) {
         this.owner = owner; this.options = options; this.workspace = workspace; this.metadata = metadata;
         this.models = models; this.binding = binding; this.resumeImage = resumeImage;
+        this.repository = repository;
     }
 
     @Override public Session session() { return metadata; }
@@ -85,7 +90,7 @@ final class NativeSession implements RuntimeSession {
         private final RuntimeJournal journal;
         private final AtomicBoolean canceled = new AtomicBoolean();
         private final AtomicReference<NativeModel> model = new AtomicReference<>();
-        private final AtomicReference<NativeTools> tools = new AtomicReference<>();
+        private final AtomicReference<NativeToolset> tools = new AtomicReference<>();
         private final NativeContext context;
         private Run run;
         private long sequence;
@@ -100,6 +105,7 @@ final class NativeSession implements RuntimeSession {
             this.request = request; this.observer = observer; this.caller = caller; this.approvals = approvals; this.journal = journal;
             context = resumeImage == null ? NativeContext.fresh(request.prompt(), binding, options)
                     : NativeContext.restore(resumeImage, binding, options);
+            context.attachRepository(repository);
             if (!context.prompt.equals(request.prompt())) throw new IllegalArgumentException("A native continuation must retain its original prompt");
             remainingNanos = options.runTimeout().toNanos() - context.elapsedNanos;
             this.run = Run.queued(request.runId(), metadata.id(), timestamp);
@@ -115,13 +121,14 @@ final class NativeSession implements RuntimeSession {
                     throw new NativeModelException("The native workspace identity changed before execution");
                 run = run.transitionTo(RunState.RUNNING, now());
                 emit(EventType.STATE_CHANGED, new EventPayload.StateChanged(RunState.QUEUED, RunState.RUNNING));
-                NativeTools activeTools = new NativeTools(workspace, options.commands(), options.commandTimeout(),
-                        options.maxFileBytes(), options.maxOutputChars());
+                NativeToolset activeTools = new NativeToolset(workspace, options, repository);
                 tools.set(activeTools);
-                List<NativeModel.ToolDefinition> definitions = activeTools.definitions();
                 save();
+                if (context.phase != NativeContext.Phase.COMPLETE) prepareExtensions(activeTools);
+                List<NativeModel.ToolDefinition> definitions = activeTools.definitions();
                 while (true) {
                     checkStop();
+                    activeTools.assertCurrent();
                     if (context.phase == NativeContext.Phase.COMPLETE) {
                         result = RunState.SUCCEEDED;
                         summary = "Native model completed after " + context.modelTurns + " model turns and "
@@ -146,6 +153,8 @@ final class NativeSession implements RuntimeSession {
                                     retained, outcome.exitCode(), truncated));
                             if (truncated) throw new BudgetExceeded("Tool output was truncated; no further model request or tool was executed.");
                             context.appendToolResult(call, outcome);
+                            if (call.name().equals("load_skill") && !outcome.error())
+                                context.activateSkill(activeTools.skillName(call));
                             complete("tool-" + call.id());
                         }
                         continue;
@@ -171,6 +180,7 @@ final class NativeSession implements RuntimeSession {
                     }
                     NativeModel.Turn turn = activeModel.stream(context.messages(), definitions, completion, this::text, this::stopped);
                     checkStop();
+                    activeTools.assertCurrent();
                     if (turn.usage().totalTokens() > Long.MAX_VALUE - context.totalTokens)
                         throw new NativeModelException("Native model usage exceeds the accounting range");
                     context.modelTurns = turnNumber;
@@ -208,14 +218,15 @@ final class NativeSession implements RuntimeSession {
                     summary = "Native execution canceled; local HTTP activity and owned commands were stopped. Remote provider generation or billing is not acknowledged.";
                 } else if (expired()) summary = "The native execution wall-time budget expired.";
                 else if (failure instanceof BudgetExceeded || failure instanceof NativeModelException
-                        || failure instanceof NativeTools.ToolException) summary = failure.getMessage();
+                        || failure instanceof NativeTools.ToolException || failure instanceof RepositoryContext.ContextException)
+                    summary = failure.getMessage();
                 else summary = "Native execution or the approval callback failed.";
             } finally {
                 RuntimeException cleanupFailure = null;
                 NativeModel activeModel = model.getAndSet(null);
                 try { if (activeModel != null) activeModel.close(); }
                 catch (RuntimeException uncertain) { cleanupFailure = uncertain; }
-                NativeTools activeTools = tools.getAndSet(null);
+                NativeToolset activeTools = tools.getAndSet(null);
                 try { if (activeTools != null) activeTools.close(); }
                 catch (RuntimeException uncertain) { cleanupFailure = uncertain; }
                 if (cleanupFailure != null) throw new RuntimeCleanupException("Native local activity cleanup could not be confirmed; workspace execution remains blocked.");
@@ -236,6 +247,54 @@ final class NativeSession implements RuntimeSession {
             run = run.transitionTo(result, now());
             emit(EventType.RUN_FINISHED, new EventPayload.RunFinished(result, summary));
             return run;
+        }
+
+        private void prepareExtensions(NativeToolset activeTools) {
+            for (var entry : new TreeMap<>(options.mcp().servers()).entrySet()) {
+                checkStop(); activeTools.assertCurrent();
+                String id = entry.getKey(); McpOptions.Server server = entry.getValue();
+                String executableSha256 = McpClient.executableSha256(server);
+                String operation = "mcp-start-" + UUID.randomUUID();
+                var json = new com.fasterxml.jackson.databind.ObjectMapper();
+                String description = "Start configured MCP server: " + id + "\nWorkspace: " + workspace
+                        + "\nExact argv (JSON): " + json.valueToTree(server.argv())
+                        + "\nExecutable SHA-256: " + executableSha256
+                        + "\nAllowed tools: " + json.valueToTree(server.allowedTools().stream().sorted().toList())
+                        + "\nForwarded environment variable names: " + json.valueToTree(server.environment().stream().sorted().toList())
+                        + "\nProtocol: stdio / MCP 2025-11-25"
+                        + "\n\nThis is a trusted host program, not an OS sandbox. Startup can itself read or change host files,"
+                        + " access the network or use its own credentials. Its dependencies and startup effects cannot be inferred"
+                        + " from the tool list. Approve only a program and workspace you trust. Every later tool call needs separate approval.";
+                if (description.length() > 65_536)
+                    throw new NativeTools.ToolException("The MCP server start cannot fit in an approval");
+                boolean approved = approvals.approve(new RuntimeApproval(operation, "mcpServerStart", description), this::stopped);
+                checkStop(); activeTools.assertCurrent();
+                if (!approved) throw new NativeTools.ToolException("The MCP server start was denied; no program was launched");
+                begin(operation, "mcp", "Start and discover explicitly reviewed MCP server " + id);
+                activeTools.openServer(id, executableSha256, this::stopped, this::toolEvent);
+                complete(operation);
+            }
+            String catalog = activeTools.catalogSha256();
+            if (!context.mcpCatalogSha256.isEmpty() && !context.mcpCatalogSha256.equals(catalog))
+                throw new NativeTools.ToolException("The discovered MCP catalog changed; no model request or tool call was executed");
+            context.mcpCatalogSha256 = catalog;
+            if (!catalog.isEmpty()) {
+                emit(EventType.ARTIFACT, new EventPayload.Artifact("native-mcp-catalog.json", "application/json",
+                        activeTools.catalogEvidence(), false, "Approved MCP startup; discovered allowlisted tool identities and definition hashes"));
+                save();
+            }
+            if (options.context().enabled()) {
+                var manifest = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode()
+                        .put("snapshotSha256", repository.digest());
+                var sources = manifest.putArray("instructions");
+                repository.instructions().forEach(source -> sources.addObject().put("path", source.path())
+                        .put("scope", source.scope()).put("sha256", source.sha256()));
+                var skills = manifest.putArray("skills");
+                repository.skills().forEach(source -> skills.addObject().put("name", source.name()).put("version", source.version())
+                        .put("path", source.path()).put("sha256", source.sha256()));
+                emit(EventType.ARTIFACT, new EventPayload.Artifact("native-source-manifest.json", "application/json", manifest.toString(),
+                        false, "Pinned local source identities; instruction text remains subordinate to runtime policy and the user task"));
+            }
         }
 
         private void save() {

@@ -10,20 +10,23 @@
 
 Execvori EX is a local-first platform for running and coordinating AI agents across projects and execution environments. Its long-term direction combines adapters for existing agent runtimes with an independently developed harness.
 
-## Current scope: M5 context and recovery candidate
+## Current scope: M6 local extensions candidate
 
 Execvori has SQLite-backed projects, sessions, runs, ordered events and approvals, with a local
 WebFlux API, CLI, Vue console and Tauri desktop shell. Optional Codex, Claude Code and OpenCode
 adapters and the new `native-api` harness share workspace grants, durable events, cancellation and
 recovery. The native harness adds direct streaming model HTTP, typed file tools, individually
 reviewed named host commands, bounded context compaction and explicit checkpoint continuation.
-M5 adds a durable operation journal and idempotent HTTP/CLI submissions. **All model runtimes are
-disabled by default.** The deterministic stub and local M4/M5 acceptance need no provider account.
+M6 adds optional local MCP tools, version/SHA-256-pinned Skills and scoped repository instruction
+precedence, preserving the durable operation journal and idempotent HTTP/CLI submissions.
+**All model runtimes and local extensions are disabled by default.** The deterministic stub and
+local M4/M5/M6 acceptance need no provider account.
 
 | Implemented | Later milestones |
 | --- | --- |
 | Durable projects, sessions, runs, approvals, artifacts and idempotent submissions | Broader verification and engineering automation |
-| Native model API, typed tool loop, reviewed file/command tools and budgets | MCP, Skills and repository instruction precedence (M6) |
+| Native model API, typed tool loop, reviewed file/command tools and budgets | Broader supported tool profiles |
+| Approved local MCP discovery/calls, pinned Skills and scoped repository instructions | Remote MCP transports and wider extension compatibility |
 | Local context compaction, checkpoint pause and explicit native continuation | Provider-native session/checkpoint resume |
 | Optional Codex app-server, Claude Code stdio and OpenCode ACP adapters | Additional provider profiles |
 | Scoped file-change review, cancellation and linked retries | Broader tool execution and approval policies |
@@ -32,14 +35,16 @@ disabled by default.** The deterministic stub and local M4/M5 acceptance need no
 | English/Chinese, system locale and four themes | Signed releases, updates and wider localization |
 
 The [native guide](docs/native-harness.md) covers operator configuration, tool scope and budgets.
+[M6 extensions](docs/extensions.md) explains MCP startup/call approvals, pinned Skills and source
+precedence; [M6 verification](docs/verification/m6.md) records its scoped acceptance evidence.
 [M5 context and recovery](docs/context-recovery.md) explains safe continuation, compaction and request
-deduplication; [M5 verification](docs/verification/m5.md) records the current acceptance results.
+deduplication; [M5 verification](docs/verification/m5.md) records the accepted M5 baseline.
 The [M4 record](docs/verification/m4.md) retains the earlier account-independent baseline. Account-dependent
 gates were explicitly deferred while implementation proceeds. Implementation and live acceptance
 remain separate. The [M3 verification record](docs/verification/m3.md)
-records exact results and remaining provider-account/destination-authorization gates. Native
-installed-package checks have passed on Linux, Windows and macOS. A version probe, protocol fixture or
-CLI handshake alone does not prove a successful model task. The earlier
+records exact results and remaining provider-account/destination-authorization gates. Earlier native
+installed-package checks have passed on Linux, Windows and macOS; milestone records identify the
+tested source. A version probe, protocol fixture or CLI handshake alone does not prove a successful model task. The earlier
 [M2 real Codex gate](docs/verification/m2.md) remains independently tracked; M3 does not erase it.
 
 Prompts, workspace paths and retained output are stored in plaintext SQLite. Enabled providers can
@@ -54,6 +59,9 @@ availability and capabilities, follows durable SSE events, reviews approvals and
 requests cancellation, checkpoint pause/continuation or linked fresh retries. English and Simplified Chinese follow the system locale
 by default. Black, gray, soft white, white and system themes are retained locally. The console uses
 the pinned EX Brand V1.0 icon.
+
+For an authorized project, **Inspect context** shows instruction scopes, Skill versions/hashes and
+configured MCP tool allowlists. This metadata preview does not start an MCP program or contact a model.
 
 Build the frontend before Maven packaging (Node.js 24 is used in CI):
 
@@ -100,6 +108,25 @@ Run `python3 scripts/m4-smoke.py` against a packaged build to exercise actual fi
 command verification, approvals, cancellation and restart with a local model simulator. This
 requires no provider credentials and is recorded separately from real-model acceptance.
 
+## MCP, Skills and repository instructions
+
+The native runtime can opt into MCP **2025-11-25 stdio tools** using fixed operator-configured
+programs and explicit tool allowlists. Starting each trusted host program requires approval, and
+every tool call needs a separate approval showing its exact arguments and frozen definition hash,
+including tools advertised as read-only. A stdio program retains host filesystem/network permissions;
+there is no OS sandbox, remote MCP transport, OAuth flow or automatic operation retry.
+
+Repository guidance loads from bounded root/nested `AGENTS.md` sources with explicit scope and
+precedence below runtime policy and the original user task. Selected local Skills require both a
+declared version and an exact SHA-256 pin. Their metadata is available initially; `load_skill`
+explicitly loads the selected body and preserves it through compaction/continuation. Prose cannot
+grant tools or execute Skill scripts. Source/configuration changes refuse old checkpoint continuation;
+live MCP catalog changes are checked after newly approved process startup and before model/tool work.
+
+See the [M6 extension guide](docs/extensions.md) for precise configuration, supported formats,
+limits, metadata API/CLI and recovery boundaries. `python3 scripts/m6-smoke.py` exercises real local
+MCP processes, approvals, effects and recovery against synthetic peers without provider accounts.
+
 ## Enable Claude Code or OpenCode
 
 For Claude Code, install and authenticate with its supported CLI, then explicitly enable the adapter:
@@ -139,6 +166,7 @@ python3 scripts/m1-smoke.py
 python3 scripts/m2-smoke.py
 python3 scripts/m4-smoke.py
 python3 scripts/m5-smoke.py
+python3 scripts/m6-smoke.py
 ```
 
 On Windows, use `mvnw.cmd` instead of `./mvnw`, and `python` or `py -3` for Python scripts. Packaged smoke scripts use temporary databases and workspaces. Ordinary CI uses simulated peers and needs no provider login. Real-provider results must be recorded separately, including their platform and provider version. The Node guard and browser gates are documented in [development.md](docs/development.md).
@@ -228,13 +256,15 @@ Use a local filesystem for the database. The service enforces loopback binding, 
 | `execvori-runtime-stub` | Deterministic runtime without model or workspace tools |
 | `execvori-runtime-codex` | Optional app-server protocol, scoped approvals and owned process lifecycle |
 | `execvori-runtime-external` | Claude Code stdio and OpenCode ACP, scoped file tools and process ownership |
-| `execvori-runtime-native` | Direct model API, reviewed tools, context compaction, checkpoints and cumulative budgets |
+| `execvori-runtime-native` | Direct model API, reviewed local/MCP tools, scoped instructions, pinned Skills, compaction and checkpoints |
 | `execvori-control` | Execution orchestration and storage contracts |
 | `execvori-storage` | SQLite migrations, durable records/events and ownership |
 | `execvori-server` | Spring Boot 3.5.16 / WebFlux API and SSE |
 | `execvori-cli` | Local diagnostics plus HTTP control commands |
 
-The Web console and Tauri desktop share Vue 3 / TypeScript views, locales and themes. MCP/Skills/repository instructions (M6), multi-agent scheduling (M7), remote workers, mobile controls, additional providers and a general verification service remain later work.
+The Web console and Tauri desktop share Vue 3 / TypeScript views, locales and themes. Multi-agent
+scheduling (M7), remote workers, mobile controls, additional providers and a general verification
+service remain later work.
 
 There is no arbitrary product-level project, session or task-count cap. Active execution has a configurable concurrency bound (default `4`), and request, event-page and provider-output sizes are bounded. One attempt owns a session at a time; workspace execution is also serialized to avoid overlapping writes.
 

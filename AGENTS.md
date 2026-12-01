@@ -14,6 +14,11 @@ uses scoped POSIX file tools and individually approved operator-configured host 
 M5 adds local context compaction, durable operation intents/checkpoints, explicit new-attempt
 continuation and idempotent submissions. Never replay an uncertain started operation or reset
 budgets during continuation. Preserve the explicit workspace review and retained-guard boundary.
+M6 adds opt-in repository instructions, exact-pinned local Skills and the MCP 2025-11-25 stdio
+tools subset. Source guidance and tool metadata never grant authority. A configured MCP program
+requires reviewed startup and every call requires its own approval, including read-only hints.
+Bind sources/configuration and the discovered catalog into recovery; never silently rediscover
+changed tools and continue. Native checkpoints now use v2; earlier v1 images are explicitly refused.
 
 ## Architecture
 
@@ -43,6 +48,9 @@ Recovery smoke deliberately terminates and restarts its own child server. M2's p
 launches a controlled subprocess but makes no model call. The separately opted-in
 `scripts/m2-codex-smoke.py` is the real-provider gate. Add tests for concrete lifecycle, integration
 or permission risks; avoid repeating checks with no remaining risk to resolve.
+M6 adds `python3 scripts/m6-smoke.py` with actual owned stdio processes, pinned instruction/skill
+sources, approval denial, catalog mutation, checkpoint continuation and JVM-loss uncertainty.
+Its deterministic loopback model does not establish real-provider quality or broad MCP compatibility.
 
 Update the English and Chinese READMEs together when user-facing behavior changes. Record
 actual commands, outcomes and remaining limitations in the milestone evidence and handoff.

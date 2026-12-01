@@ -1,4 +1,4 @@
-# Runtime and durable control contracts, M5 candidate
+# Runtime and durable control contracts, M6 candidate
 
 Status: Java runtime SPI, deterministic stub, durable local control, optional Codex/Claude Code/OpenCode adapters and the native model/tool harness. This remains an early interface version. Protocol fixtures and real-provider gates have separate evidence; see [M2 verification](verification/m2.md), [M3 verification](verification/m3.md) and [M4 verification](verification/m4.md) for what has actually run.
 
@@ -31,7 +31,7 @@ There are two deliberate execution paths. `DemoService.run(prompt)` creates and 
 | `codex`, adapter version `0.3.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Explicitly enabled, executable/version and supported login probes pass |
 | `claude-code`, adapter version `0.3.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Explicitly enabled; supported executable and local authentication probe; protocol and model access remain run-time gates |
 | `opencode`, adapter version `0.3.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Explicitly enabled; reviewed CLI version and supported account/state mode; workspace/policy checks also run per attempt |
-| `native-api`, profile version `0.5.0` | `STREAMING_TEXT`, `CANCELLATION`, `RESUME`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Operator-enabled destination/model and local key/host checks; no network probe; checkpoint continuation additionally validates its policy/workspace binding |
+| `native-api`, profile version `0.6.0` | `STREAMING_TEXT`, `CANCELLATION`, `RESUME`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION`, `MCP_TOOLS`, `SKILLS`, `REPOSITORY_INSTRUCTIONS` | Operator-enabled destination/model and local key/host checks; no network probe; checkpoint continuation additionally validates its policy/workspace binding |
 
 An external availability version identifies the installed executable, while its descriptor version identifies the adapter. Status does not certify model access, quota or every run-specific policy check. Disabled/unavailable runtimes appear in `/api/v1/runtimes/status`; `/api/v1/runtimes` includes only currently available descriptors. Only the native adapter advertises `RESUME`, for its own committed local context images; it does not resume provider-managed threads.
 
@@ -232,3 +232,31 @@ The same key/input returns its original attempt across concurrency, completion a
 conflicting input returns 409. The checkpoint source can have only one continuation independently
 of keys. Exact byte budgets, compaction loss, active-time accounting, metadata shapes and CLI/UI
 workflow are documented in [context-recovery.md](context-recovery.md).
+
+## M6 source and MCP contract
+
+`AgentRuntime.context(SessionRequest)` returns `RuntimeContextView`; the default reports unsupported.
+The native override reads only current local source metadata. `ExecutionService.runtimeContext`
+requires a current canonical workspace grant, checks managed-worktree readiness, supplies that
+canonical project path and rechecks authorization after reading. HTTP
+`GET /api/v1/projects/{id}/runtime-context?runtimeId=native-api` and CLI
+`projects context ID [--runtime native-api]` expose paths/scopes/digests, selected skill versions,
+configured MCP allowlists/environment names and instruction precedence. They never return source
+bodies, argv or environment values, probe a model, or launch MCP. Runtime availability is not
+required for this preview; the supported secure filesystem profile still is.
+
+Native profile `0.6.0` implements `MCP_TOOLS`, `SKILLS` and `REPOSITORY_INSTRUCTIONS`. These flags
+describe implemented capabilities, not enabled integrations. Explicit host settings select sources
+and fixed-argv stdio servers; request bodies cannot alter them. MCP startup is an approved journaled
+operation of kind `mcp`; tool calls use the existing `tool` intent and event vocabulary. Source and
+catalog provenance is retained as bounded JSON artifacts. No new event payload or database migration
+is needed. All calls, including tools advertising read-only/idempotent hints, require a separate
+approval containing the complete arguments and definition digest.
+
+Checkpoint format `execvori-native-v2` retains active skill identities and a frozen MCP catalog hash.
+When MCP is configured, every image containing a model turn must contain a catalog hash. Resume
+locally verifies configuration and source identity; approved worker startup verifies the discovered
+catalog before model or pending-tool execution. A catalog change can fail the newly created child
+without reopening its historical source. Started operations with unknown outcomes cannot be replayed.
+M5 v1 images are not upgraded or interpreted as v2. See [extensions.md](extensions.md) for the exact
+schema subset, source limits and trust boundaries.

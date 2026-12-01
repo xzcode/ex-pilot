@@ -16,6 +16,34 @@ import org.junit.jupiter.api.Test;
 
 class PersistentCommandsTest {
     @Test
+    void runtimeContextUsesReadOnlyScopedEndpointAndRejectsQueryInjection() throws Exception {
+        String project = UUID.randomUUID().toString();
+        List<String> requests = new CopyOnWriteArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/projects/" + project + "/runtime-context", exchange -> {
+            requests.add(exchange.getRequestMethod() + " " + exchange.getRequestURI());
+            byte[] response = "{\"supported\":true,\"mcpServers\":[]}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody().write(response);
+            exchange.close();
+        });
+        server.start();
+        try {
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            assertEquals(2, execute("--server", base, "projects", "context").status());
+            assertEquals(2, execute("--server", base, "projects", "context", project, "--runtime", "native-api&other=true").status());
+            assertTrue(requests.isEmpty());
+            Result result = execute("--server", base, "projects", "context", project);
+            assertEquals(0, result.status());
+            assertTrue(result.stdout().contains("mcpServers"));
+            assertEquals(0, execute("--server", base, "projects", "context", project, "--runtime", "stub").status());
+            assertEquals(List.of("GET /api/v1/projects/" + project + "/runtime-context?runtimeId=native-api",
+                    "GET /api/v1/projects/" + project + "/runtime-context?runtimeId=stub"), requests);
+        } finally { server.stop(0); }
+    }
+
+    @Test
     void checkpointResumeRequiresReviewAndPreservesExplicitIdempotencyKey() throws Exception {
         String run = UUID.randomUUID().toString();
         String session = UUID.randomUUID().toString();

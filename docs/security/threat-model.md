@@ -1,4 +1,4 @@
-# Local execution threat model: M5 candidate
+# Local execution threat model: M6 candidate
 
 ## Supported deployment and stored assets
 
@@ -177,3 +177,38 @@ authorize execution. Original grants, origin checks, runtime validation and stat
 The Web console keeps uncertain request bodies/keys in per-tab session storage (plaintext), without
 API keys, and never automatically replays POST requests. No exactly-once external-effect claim is
 made. See [context-recovery.md](../context-recovery.md) for the complete recovery policy.
+
+## M6 source and MCP trust boundaries
+
+Repository instruction discovery and Skills are opt-in. The loader reads only bounded local
+AGENTS.md sources and explicitly selected version/SHA-256-pinned SKILL.md files, with secure
+directory access, strict UTF-8 and link/identity checks. An explicit source limit fails the run;
+it is not silent truncation. Scoped guidance and loaded skill bodies are subordinate model data.
+The precedence policy is supplied to the model, while actual execution authority is enforced by
+configured tools, argument validation, workspace grants and individual approvals. This distinction
+does not claim that a real model can never be influenced by hostile text. Skill scripts, references,
+`allowed-tools`, ancestor/global files and repository MCP configuration cannot enable execution.
+
+Configured MCP servers are trusted host programs, with startup effects before discovery is complete.
+The user reviews fixed argv, workspace, executable digest and explicit environment variable names
+before process creation. Host filesystem/network permissions remain available to the program; MCP
+tool schemas, a tool allowlist and annotations are not an OS sandbox. Every subsequent call requires
+approval for its full arguments and definition digest, regardless of read-only or idempotency hints.
+Do not put credentials in argv: it is deliberately visible in durable approval records. Explicit
+environment values are not stored or logged, but a trusted program can itself read credentials
+accessible to the host account or return sensitive data in tool output.
+
+The client implements a pinned stdio subset with correlated bounded JSON-RPC, strict schemas,
+bounded pagination, minimal environment and fixed deadlines. It refuses server-initiated capabilities
+such as sampling/roots/elicitation and does not follow URLs, icons or resource links. stderr is
+discarded under a bound. Canceled or malformed exchanges are not retried; unknown results remain
+unresolved operation intents. Cleanup confirms owned processes and pipes, including writers, or
+retains the existing workspace guard. Detached malicious processes are outside this host-process
+profile, as with the existing named command tools.
+
+Source/configuration changes fail local resume preflight; changed discovered metadata, executable
+bytes or tools/list_changed fail the approved active session. Catalog hashes do not freeze scripts,
+dependencies, external services or files used by a trusted MCP program. Source scanning is not a
+filesystem transaction against hostile concurrent host mutation; it checks identities while reading
+and revalidates at model/tool boundaries. Old native v1 checkpoints are refused rather than granted
+implicit M6 authority. See [extensions.md](../extensions.md) and [M6 evidence](../verification/m6.md).

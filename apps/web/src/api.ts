@@ -16,6 +16,13 @@ export interface ManagedWorktree {
   commonDirectory: string; problem: string | null; createdAt: string; updatedAt: string
 }
 export interface Grant { authorized: boolean; workspace: string }
+export interface RuntimeContextView {
+  runtimeId: string; supported: boolean; workspace: string; snapshotSha256: string;
+  instructions: {path: string; scope: string; sha256: string}[];
+  skills: {name: string; version: string; description: string; path: string; sha256: string}[];
+  mcpServers: {id: string; allowedTools: string[]; environmentNames: string[]; transport: string}[];
+  precedence: string[]; boundary: string
+}
 export interface Guard { runId: string; workspace: string; acquiredAt: string }
 export interface CheckpointStatus {
   runId: string;

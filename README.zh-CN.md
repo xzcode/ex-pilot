@@ -10,18 +10,20 @@
 
 Execvori EX 是本地优先的 AI Agent 管理与执行平台，长期采用第三方运行时适配与自研 Harness 并行发展的路线。
 
-## 当前范围：M5 上下文与恢复候选版本
+## 当前范围：M6 本地扩展候选版本
 
 Execvori 已具备 SQLite 项目、会话、任务、有序事件、审批与产物存储，以及本地 WebFlux API、
 CLI、Vue 控制台和 Tauri 桌面端。可选 Codex、Claude Code、OpenCode 适配器与新增 `native-api`
 共用工作区授权、持久化事件、取消和恢复流程。原生 Harness 提供直连流式模型 HTTP、类型化文件工具、
-逐次审批的固定命令、上下文压缩及显式检查点续跑。M5 新增持久化操作日志与 HTTP/CLI 提交去重。
-**所有模型运行时默认关闭。** 确定性 stub 和 M4/M5 本地验收无需供应商账号。
+逐次审批的固定命令、上下文压缩及显式检查点续跑。M6 新增可选本地 MCP 工具、版本与 SHA-256
+固定的 Skills，以及按目录生效的仓库指令优先级，继续保留持久化操作日志和 HTTP/CLI 提交去重。
+**所有模型运行时和本地扩展默认关闭。** 确定性 stub 和 M4/M5/M6 本地验收无需供应商账号。
 
 | 已实现 | 后续阶段 |
 | --- | --- |
 | 持久化项目、会话、任务、审批、产物和幂等提交 | 更广的成果验证与工程自动化 |
-| 原生模型 API、类型化工具循环、文件/命令审批和预算 | MCP、Skills 与仓库指令优先级（M6） |
+| 原生模型 API、类型化工具循环、文件/命令审批和预算 | 更多受支持的工具模式 |
+| 逐次审批的本地 MCP 发现与调用、固定 Skills 和分层仓库指令 | 远程 MCP 传输和更广的扩展兼容性 |
 | 本地上下文压缩、检查点暂停和原生续跑 | 供应商内部会话与检查点恢复 |
 | 可选 Codex app-server、Claude Code stdio、OpenCode ACP 接入 | 更多供应商适配 |
 | 限定范围的文件变更审批、取消和关联重试 | 更广的工具执行与审批策略 |
@@ -30,10 +32,12 @@ CLI、Vue 控制台和 Tauri 桌面端。可选 Codex、Claude Code、OpenCode �
 | 中英文、系统语言与四种主题 | 签名发布、升级和更多语言 |
 
 [原生运行时指南](docs/native-harness.md)说明配置、工具范围和预算；
+[M6 扩展指南](docs/extensions.md)说明 MCP 启动与调用审批、固定 Skills 和来源优先级，
+[M6 验收记录](docs/verification/m6.md)记录该范围的验收证据；
 [M5 上下文与恢复指南](docs/context-recovery.md)说明安全续跑、压缩和提交去重，
-[M5 验收记录](docs/verification/m5.md)记录本阶段结果。[M4 验收记录](docs/verification/m4.md)保留此前无需账号的测试基线。已按用户要求暂缓依赖账号的验收并继续开发。
+[M5 验收记录](docs/verification/m5.md)记录已验收的 M5 基线。[M4 验收记录](docs/verification/m4.md)保留更早的无需账号测试基线。已按用户要求暂缓依赖账号的验收并继续开发。
 实现与真实验收分开记录。[M3 验收记录](docs/verification/m3.md)列出实际结果与剩余账号、外发授权条件。
-Linux、Windows、macOS 的原生包安装后验收已经通过。
+此前 Linux、Windows、macOS 的原生包安装后验收已经通过，各里程碑记录注明了实际测试的源码版本。
 版本预检、协议模拟或 CLI 握手成功均不等于真实模型任务成功。
 此前的 [M2 Codex 真实验收](docs/verification/m2.md)继续独立跟踪，不会因 M3 推进而自动完成。
 
@@ -44,8 +48,11 @@ Linux、Windows、macOS 的原生包安装后验收已经通过。
 ## Web 与桌面工作流程
 
 Vue 3 / TypeScript 控制台可管理项目、会话和任务，显示实际运行时可用性与能力，订阅持久化 SSE
-事件，查看审批与产物，取消任务和创建关联重试。支持英文、简体中文、跟随系统语言，以及纯黑、灰色、
+事件，查看审批与产物，取消任务、请求检查点暂停与续跑或创建关联全新重试。支持英文、简体中文、跟随系统语言，以及纯黑、灰色、
 柔和白、白色和跟随系统主题，并保留外观偏好。界面使用已核准的 EX Brand V1.0 图标。
+
+在已授权项目中，“查看上下文”展示指令作用域、Skill 版本与摘要及配置的 MCP 工具白名单。
+该元数据预览不会启动 MCP 程序或联系模型。
 
 先构建前端，再构建 Maven 工程（CI 使用 Node.js 24）：
 
@@ -87,6 +94,23 @@ macOS 和 Windows 明确显示此模式不可用；实际能力检查会在发�
 构建后运行 `python3 scripts/m4-smoke.py`，可通过本地模型模拟服务检验实际文件修改、命令验证、
 审批、取消及重启。该验收无需供应商凭据，与真实模型验收分别记录。
 
+## MCP、Skills 与仓库指令
+
+原生运行时可显式启用 MCP **2025-11-25 stdio 工具**，使用操作者固定的程序参数和明确的工具
+白名单。每次启动可信宿主程序需要审批，每次工具调用还需单独展示完整参数和固定定义摘要并获得
+审批，包括声明为只读的工具。stdio 程序使用宿主文件系统和网络权限；当前没有操作系统沙箱、
+远程 MCP 传输、OAuth 流程或自动操作重试。
+
+仓库指令来自有数量和大小边界的根目录及嵌套 `AGENTS.md`，保留各自作用域，优先级低于运行时
+策略和原始用户任务。选定的本地 Skill 必须声明版本并固定完整 SHA-256；起初仅提供元数据，模型
+显式调用 `load_skill` 后才加载正文，且在压缩及续跑后继续保留。说明文字不能授予工具权限或执行
+Skill 脚本。来源或配置变化会拒绝旧检查点续跑；实时 MCP 目录在重新审批程序启动后核对，未通过
+时不会继续模型请求或工具调用。
+
+[M6 扩展指南](docs/extensions.md)列出准确配置、支持格式、限制、元数据 API/CLI 与恢复边界。
+`python3 scripts/m6-smoke.py` 使用合成协议端检验真实本地 MCP 进程、审批、实际效果及恢复，
+无需供应商账号。
+
 ## 启用 Claude Code 或 OpenCode
 
 Claude Code 先通过自己的受支持 CLI 安装和登录，再显式启用适配器：
@@ -121,6 +145,7 @@ python3 scripts/m1-smoke.py
 python3 scripts/m2-smoke.py
 python3 scripts/m4-smoke.py
 python3 scripts/m5-smoke.py
+python3 scripts/m6-smoke.py
 ```
 
 Windows 将 `./mvnw` 换为 `mvnw.cmd`，Python 使用 `python` 或 `py -3`。打包后的冒烟测试使用临时数据库和工作区。普通 CI 使用模拟协议进程，无需供应商登录；真实供应商结果必须独立记录，并注明平台和供应商版本。Node 工具边界测试与浏览器验收见[开发指南](docs/development.md)。
@@ -210,13 +235,14 @@ Codex 会话仅支持 `normal` 场景。每次尝试使用新的 app-server 进�
 | `execvori-runtime-stub` | 不调用模型、不操作工作区的演示运行时 |
 | `execvori-runtime-codex` | 可选 app-server 协议、限定范围审批和所属进程生命周期 |
 | `execvori-runtime-external` | Claude Code stdio、OpenCode ACP、受限文件工具和所属进程管理 |
-| `execvori-runtime-native` | 直连模型 API、工具审批、上下文压缩、检查点和累计预算 |
+| `execvori-runtime-native` | 直连模型 API、本地/MCP 工具审批、分层指令、固定 Skills、压缩和检查点 |
 | `execvori-control` | 执行编排与存储接口 |
 | `execvori-storage` | SQLite 迁移、持久化记录/事件和进程所有权 |
 | `execvori-server` | Spring Boot 3.5.16 / WebFlux API 与 SSE |
 | `execvori-cli` | 本地诊断与 HTTP 控制命令 |
 
-Web 控制台与 Tauri 桌面共享 Vue 3 / TypeScript 界面、语言和主题。MCP、Skills、仓库指令（M6）、多 Agent 调度（M7）、远程 Worker、移动控制、更多供应商和通用成果验证服务仍属于后续阶段。
+Web 控制台与 Tauri 桌面共享 Vue 3 / TypeScript 界面、语言和主题。多 Agent 调度（M7）、远程
+Worker、移动控制、更多供应商和通用成果验证服务仍属于后续阶段。
 
 产品不设置任意的项目、会话或任务总数上限；后台并发可配置，默认 `4`，请求、事件分页和供应商输出有明确大小边界。一个会话同时仅执行一个任务，工作区执行也会串行安排以避免重叠写入。
 

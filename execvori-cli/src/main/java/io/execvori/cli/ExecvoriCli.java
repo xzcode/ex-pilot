@@ -149,6 +149,7 @@ public final class ExecvoriCli {
         out.println("  projects list [--limit N] [--offset N]");
         out.println("  projects create --name NAME --workspace PATH");
         out.println("  projects authorization ID");
+        out.println("  projects context ID [--runtime native-api]");
         out.println("  projects authorize ID --workspace PATH");
         out.println("  projects revoke ID");
         out.println("  projects guard ID");
@@ -172,6 +173,7 @@ public final class ExecvoriCli {
         out.println("Artifact content is written exactly as UTF-8 text. Cancel requests may remain pending until process cleanup.");
         out.println("Reconcile a retained workspace guard only after verifying the provider and its child tools have stopped.");
         out.println("Pause stops native work at its next committed checkpoint; a pending approval still needs a decision.");
+        out.println("Context inspection requires a workspace grant and reads local metadata; MCP discovery starts only during approved execution.");
         out.println("Resume creates a linked continuation with retained budgets; retry starts fresh and may repeat earlier effects.");
         out.println("Reuse the same --idempotency-key and unchanged input when a run submission response is uncertain.");
         out.println("The local demo and stub scenarios are fixtures; external provider availability is reported by the server.");

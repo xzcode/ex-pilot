@@ -10,6 +10,12 @@ public interface AgentRuntime extends AutoCloseable {
 
     RuntimeSession openSession(SessionRequest request);
 
+    /** A local metadata view. Implementations must not start providers or contact a model/server. */
+    default RuntimeContextView context(SessionRequest request) {
+        return RuntimeContextView.unsupported(descriptor().id(), request.project().workspace().toString(),
+                "This runtime does not expose repository instructions, skills or MCP configuration.");
+    }
+
     default RuntimeSession resumeSession(SessionRequest request, String checkpoint) {
         throw new UnsupportedCapabilityException(descriptor().id(), RuntimeCapability.RESUME);
     }

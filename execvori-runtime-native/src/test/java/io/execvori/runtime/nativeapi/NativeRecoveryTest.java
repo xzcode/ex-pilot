@@ -188,9 +188,12 @@ class NativeRecoveryTest {
     }
 
     @Test void recoveryCanTrimOldSummaryExcerptsWithoutDiscardingTheLatestExchange() {
-        NativeOptions probeOptions = options(8, 1000, 6500, Map.of());
-        try (NativeTools tools = new NativeTools(workspace, Map.of(), probeOptions.commandTimeout(),
-                probeOptions.maxFileBytes(), probeOptions.maxOutputChars())) {
+        NativeOptions loose = options(8, 1000, 262144, Map.of());
+        try (NativeTools tools = new NativeTools(workspace, Map.of(), loose.commandTimeout(),
+                loose.maxFileBytes(), loose.maxOutputChars())) {
+            // Exercise the compaction boundary without depending on a particular system-policy length.
+            int fullBytes = OpenAiChatModel.requestBytes(loose, twoCompletedExchanges(loose).messages(), tools.definitions(), 976);
+            NativeOptions probeOptions = options(8, 1000, fullBytes - 1000, Map.of());
             NativeContext probe = twoCompletedExchanges(probeOptions);
             assertTrue(probe.compact(probeOptions, tools.definitions(), 976));
             assertFalse(probe.summaries.isEmpty());

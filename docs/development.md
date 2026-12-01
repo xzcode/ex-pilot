@@ -141,12 +141,13 @@ The base URL is `http://127.0.0.1:7820`. Identifiers are UUID strings. Creation 
 | Method and path | Body/query and result |
 | --- | --- |
 | `GET /actuator/health` | Basic application health |
-| `GET /api/v1/system` | M5 implementation candidate / SQLITE / external-runtime preflight availability report |
+| `GET /api/v1/system` | M6 implementation candidate / SQLITE / external-runtime preflight availability report |
 | `GET /api/v1/runtimes` | Available runtime descriptors and implemented capabilities |
 | `GET /api/v1/runtimes/status` | `{id, available, version, message}` entries, including unavailable runtimes |
 | `GET /api/v1/projects` | Optional `limit`, `offset`; project array |
 | `POST /api/v1/projects` | `{ "name": "Example", "workspace": "/absolute/path" }` |
 | `GET /api/v1/projects/{id}` | One project |
+| `GET /api/v1/projects/{id}/runtime-context` | Authorized local metadata preview; optional `runtimeId=native-api`, no MCP process/model request |
 | `GET /api/v1/projects/{id}/execution-authorization` | Current grant, default unauthorized with null update time |
 | `POST /api/v1/projects/{id}/execution-authorization` | `{ "workspace": "/absolute/path", "authorized": true }`; `false` revokes |
 | `POST /api/v1/projects/{id}/execution-authorization/revoke` | No body; revoke the stored workspace grant |
@@ -258,6 +259,7 @@ python3 scripts/m1-smoke.py
 python3 scripts/m2-smoke.py
 python3 scripts/m4-smoke.py
 python3 scripts/m5-smoke.py
+python3 scripts/m6-smoke.py
 ```
 
 Python 3 is required; the M2 script also requires Git. These use temporary workspace/database directories, ephemeral loopback ports and packaged JARs. M1 covers persistent CLI reads, SSE reconnect, approval, cancellation and true kill/restart recovery. M2 launches a deterministic Python protocol peer and covers runtime availability, authorization refusal/grant/revocation, correlated file approval, command denial, API/CLI artifact retention, process cancellation, unexpected exit and hard-kill/restart with an unreleased guard. It confirms its controlled peer stopped before explicitly reconciling that guard and permitting a new attempt. The peer's file change is simulated. Evidence goes under ignored `target/m1-smoke/` and `target/m2-smoke/`.
@@ -318,3 +320,27 @@ and records survive restart. Native context compaction is controlled by
 Read [context-recovery.md](context-recovery.md) before changing journal order or restore semantics.
 The packaged M5 smoke and expanded browser recovery test are account-free; their actual model
 responses are synthetic while files, commands, storage and process interruption are real.
+
+## M6 extension development
+
+The native module implements opt-in bounded AGENTS.md discovery, exact-pinned local Skills and
+MCP 2025-11-25 stdio tools. Configuration remains operator-owned; see [extensions.md](extensions.md)
+for properties, schema/source limits and complete trust boundaries. Inspect the authorized local
+configuration with `projects context PROJECT_ID [--runtime native-api]`; this never starts MCP or
+contacts a model and does not require model credentials.
+
+`python3 scripts/m6-smoke.py` exercises actual synthetic stdio processes, paginated allowlisted
+catalog discovery, startup/call denial, real file effects, partial-batch pause/continuation, source
+and catalog changes, cancellation and forced JVM loss. It uses a deterministic numeric-loopback
+model and deliberately owns/reaps its orphan fixture after killing its child JVM. The existing
+Java tests additionally cover malformed protocols, strict schema/Unicode validation, bounded
+blocked-pipe cleanup, source link/size constraints and loaded-skill retention across compaction.
+The new browser context flow uses actual files and verifies metadata inspection has no process
+side effect. Raw output stays under ignored build/test directories.
+
+Native images are now `execvori-native-v2`, profile `0.6.0`; app/package version remains
+`0.3.0-SNAPSHOT`/`0.3.0`. No new database migration is introduced. M5 v1 checkpoints cannot be
+continued by this profile, although existing records remain readable. Windows/macOS continue to
+run generic control/storage and the standalone stdio protocol tests; the native execution/source
+profile explicitly refuses unsupported Java 21 secure-directory filesystems. Exact accepted
+platform evidence is recorded in [verification/m6.md](verification/m6.md).

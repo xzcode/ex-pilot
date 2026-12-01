@@ -65,7 +65,7 @@ class ControlApiTest {
                 .expectBody().jsonPath("$.status").isEqualTo("UP");
         client.get().uri("/api/v1/system").exchange().expectStatus().isOk()
                 .expectBody().jsonPath("$.name").isEqualTo("Execvori EX")
-                .jsonPath("$.milestone").isEqualTo("M5 implementation candidate")
+                .jsonPath("$.milestone").isEqualTo("M6 implementation candidate")
                 .jsonPath("$.storageMode").isEqualTo("SQLITE")
                 .jsonPath("$.externalRuntimesAvailable").isEqualTo(false);
         client.get().uri("/api/v1/runtimes").exchange().expectStatus().isOk()
@@ -76,6 +76,28 @@ class ControlApiTest {
                 .jsonPath("$[?(@.id == 'claude-code')].available").isEqualTo(List.of(false))
                 .jsonPath("$[?(@.id == 'opencode')].available").isEqualTo(List.of(false))
                 .jsonPath("$[?(@.id == 'native-api')].available").isEqualTo(List.of(false));
+    }
+
+    @Test
+    void runtimeContextRequiresGrantAndDoesNotEnableDisabledExecution() throws Exception {
+        Path root = Files.createDirectory(directory.resolve("context-" + UUID.randomUUID())).toRealPath();
+        String id = post("/api/v1/projects", Map.of("name", "Context fixture", "workspace", root.toString()))
+                .path("id").asText();
+        String base = "/api/v1/projects/" + id;
+        client.get().uri(base + "/runtime-context").exchange().expectStatus().isForbidden().expectBody(Void.class);
+        post(base + "/execution-authorization", Map.of("workspace", root.toString(), "authorized", true));
+        client.get().uri(base + "/runtime-context?runtimeId=stub").exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.runtimeId").isEqualTo("stub")
+                .jsonPath("$.supported").isEqualTo(false).jsonPath("$.instructions.length()").isEqualTo(0);
+        client.get().uri(base + "/runtime-context").exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.runtimeId").isEqualTo("native-api")
+                .jsonPath("$.mcpServers.length()").isEqualTo(0)
+                .jsonPath("$.skills.length()").isEqualTo(0);
+        client.post().uri("/api/v1/sessions").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("projectId", id, "runtimeId", "native-api"))
+                .exchange().expectStatus().isEqualTo(503).expectBody(Void.class);
+        post(base + "/execution-authorization/revoke", Map.of());
+        client.get().uri(base + "/runtime-context?runtimeId=stub").exchange().expectStatus().isForbidden().expectBody(Void.class);
     }
 
     @Test
