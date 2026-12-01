@@ -197,8 +197,9 @@ EX requires the exact supported protocol revision and tools capability, sends
 Only explicitly allowlisted original tool names enter the model's catalog. All allowlisted names
 must be found. Duplicate names, repeating pagination cursors and over-budget discovery fail.
 Names are mapped to stable server-specific model names with collision checks. The frozen manifest
-binds server identity/version, executable digest and canonical tool descriptors/schemas. It is
-recorded as `native-mcp-catalog.json`; source metadata is recorded as `native-source-manifest.json`.
+binds server identity/version, executable digest and canonical tool descriptors/schemas. Its digest
+and tool-identity metadata are recorded as `native-mcp-catalog.json`; full descriptions and schemas
+are not copied into that artifact. Source metadata is recorded as `native-source-manifest.json`.
 Server-supplied initialization instructions are not adopted as execution policy.
 
 Discovery is dynamic at each approved startup; a running attempt uses a frozen catalog. A

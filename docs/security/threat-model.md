@@ -60,7 +60,7 @@ The ownership lock and WAL solve different problems: the lock prevents multiple 
 
 Loopback binding is not authentication. Local software able to reach the listener can read/create runs, change workspace grants and decide exposed approvals. Execvori does not distinguish separate OS users through an application login or provide team isolation. The authorization API prevents accidental execution of a merely registered path; it does not authenticate local callers. Do not expose the service through a reverse proxy, tunnel or public container port.
 
-The default stub never edits project files. Opting into Codex changes that boundary: the external runtime may execute sandboxed commands, modify the granted workspace and contact its configured model provider. Execvori does not sell tokens, bundle subscriptions, expose remote workers or implement a native model/tool harness. Tool networking being disabled does not disable the provider's own model connection.
+The default stub never edits project files. Opting into Codex changes that boundary: the external runtime may execute sandboxed commands, modify the granted workspace and contact its configured model provider. Execvori does not sell tokens, bundle subscriptions, or expose remote workers. Tool networking being disabled does not disable the provider's own model connection.
 
 The stub's `approval` and `wait` scenarios are control-plane fixtures and do not authorize tools. The Python app-server peer deliberately simulates protocol replies and file changes; its success cannot be presented as a real model result or OS sandbox validation. The real gate must retain an actual code diff and independently executed verifier results, and must remain unpassed if its environment blocks real execution.
 
@@ -206,8 +206,10 @@ unresolved operation intents. Cleanup confirms owned processes and pipes, includ
 retains the existing workspace guard. Detached malicious processes are outside this host-process
 profile, as with the existing named command tools.
 
-Source/configuration changes fail local resume preflight; changed discovered metadata, executable
-bytes or tools/list_changed fail the approved active session. Catalog hashes do not freeze scripts,
+Source/configuration changes fail local resume preflight. Executable bytes are checked around
+approved startup and included in the next discovered-catalog comparison; they are not continuously
+rehashed while the process runs. Changed discovered metadata fails continuation, and
+tools/list_changed invalidates an active session. Catalog hashes do not freeze scripts,
 dependencies, external services or files used by a trusted MCP program. Source scanning is not a
 filesystem transaction against hostile concurrent host mutation; it checks identities while reading
 and revalidates at model/tool boundaries. Old native v1 checkpoints are refused rather than granted

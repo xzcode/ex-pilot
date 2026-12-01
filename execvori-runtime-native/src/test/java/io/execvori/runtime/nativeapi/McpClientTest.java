@@ -52,7 +52,11 @@ class McpClientTest {
             JsonNode structured = JSON.readTree(result.content().substring(result.content().indexOf("Structured JSON: ") + 17));
             Set<String> names = new java.util.HashSet<>(); structured.path("environmentNames").forEach(name -> names.add(name.asText()));
             assertTrue(names.containsAll(Set.of("PATH", "LANG", "LC_ALL")));
-            assertTrue(Set.of("PATH", "LANG", "LC_ALL", "SystemRoot").containsAll(names), names.toString());
+            Set<String> expectedEnvironment = new java.util.HashSet<>(Set.of("PATH", "LANG", "LC_ALL", "SystemRoot"));
+            // CoreFoundation initializes its own encoding metadata after exec, even with a cleared launch environment.
+            // See apple-oss-distributions/CF: CFRuntime.c and _CFStringGetUserDefaultEncoding in CFStringEncodings.c.
+            if (System.getProperty("os.name").startsWith("Mac")) expectedEnvironment.add("__CF_USER_TEXT_ENCODING");
+            assertTrue(expectedEnvironment.containsAll(names), names.toString());
             manifest = client.manifest(); assertTrue(client.manifestSha256().matches("[a-f0-9]{64}"));
             assertFalse(manifest.contains("THIS_TEXT_MUST_NOT_BECOME_INSTRUCTIONS"));
             assertFalse(manifest.contains("fixture-only-stderr-secret"));

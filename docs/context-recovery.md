@@ -95,7 +95,7 @@ Operation identities cannot be reused within a run or any ancestor of its contin
 | Before an operation intent | The latest committed boundary may continue after reconciliation and review. |
 | After complete model response and checkpoint | Continue the already validated pending tool batch; do not request that model turn again. |
 | After a completed tool and checkpoint | Retain that result and continue with the next tool or model turn. |
-| During a request, approval or tool, before completion commits | Retain `STARTED` uncertainty and refuse checkpoint continuation. |
+| During a journaled model/tool/startup operation (including tool-call approval), before completion commits | Retain `STARTED` uncertainty and refuse checkpoint continuation. |
 | After the final response checkpoint, before terminal event | Finish locally from the complete image, with no new model request. |
 | Cancellation requested or terminal run | Checkpoint continuation is refused. |
 | Persistence or owned-resource cleanup cannot be confirmed | Pause and retain the workspace guard for inspection. |

@@ -206,8 +206,9 @@ See [native-harness.md](native-harness.md) and [M4 verification](verification/m4
 
 ## M5 checkpoint and submission contract
 
-`RuntimeCheckpoint(format, content, summary)` is a bounded, credential-free opaque image; the
-adapter validates its version, binding, conversation and counters. `RuntimeJournal.save`, `begin`
+`RuntimeCheckpoint(format, content, summary)` is a bounded opaque image. Configured provider-key
+values are not automatically copied into it, but retained prompt/tool data may contain sensitive
+content. The adapter validates its version, binding, conversation and counters. `RuntimeJournal.save`, `begin`
 and `complete` are synchronous durability boundaries supplied through the fifth `execute` argument.
 Adapters without `RESUME` reject that overload. The native direct-execution overload uses a
 transient journal and does not claim persisted recovery. `resumeSession` performs local-only image
