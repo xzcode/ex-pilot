@@ -29,6 +29,22 @@ owned-command cleanup and forced JVM restart are real. The [M4 evidence](verific
 records commands, corrections and platform coverage. Run `python3 scripts/m4-smoke.py` after
 packaging; CI runs the full file/command gate on supported POSIX hosts and explicit refusal on Java 21 macOS/Windows.
 
+Corrected implementation source `fa8ad667fa8cbc715245b41defa327e3b3487a2a` passed the
+[three-platform Build and smoke gate](https://github.com/xzcode/execvori-ex/actions/runs/46558366025).
+Linux passed all 161 Java tests, 5 Node checks, 26 packaged groups and 3 browser flows. Windows
+and macOS each passed 143 applicable Java tests and explicitly skipped 18 unsupported file/loop
+tests, plus 5 Node checks and 19 packaged/refusal groups. The separate capability/refusal and
+HTTP transport tests did execute on those platforms. Do not report skipped execution as passed.
+
+The [native package regression](https://github.com/xzcode/execvori-ex/actions/runs/46558365526)
+also passed on Linux, Windows and macOS at that same implementation source. Linux's first
+Tauri plugin download failed hash verification; the official bytes matched the pinned hash and
+one unchanged-source Linux-only retry passed. No verification was bypassed. The final candidates
+include actual installed-package restart/cleanup, plus Linux native WebView interaction. Exact
+jobs, artifacts and hashes are in the M4 evidence. The final documentation-only follow-up changes
+this handoff and that evidence document; all executable and workflow inputs remain the accepted
+source. Draft [PR #3](https://github.com/xzcode/execvori-ex/pull/3) is stacked on M3 PR #2.
+
 ## Preserved M3 baseline and open real gates
 
 **M1 is complete; M2's real Codex gate remains pending.**
