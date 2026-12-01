@@ -52,7 +52,10 @@ interception repair are recorded in the verification document. CI will run all e
 together at the published source. The initial Linux CI does pass all eleven together. Its Windows
 job exposes a wait-before-output-drain deadlock in the existing CLI UTF-8 help test; a temporary-file
 capture repair passes all six focused CLI tests locally, retaining the original assertions and
-deadline. Final-source CI remains required; no pending result is counted as a pass.
+deadline. The next Linux CI exposes a scope-test preparation race between startup text and direct
+fixture-artifact injection; waiting for both committed startup events repairs it, and all ten
+focused access lifecycle tests pass. Both follow-ups preserve production code and its invariants.
+Final-source CI remains required; no pending result is counted as a pass.
 
 M9 packaged evidence uses actual HTTPS, hostname/certificate verification, separate device
 identities, a controlled file-edit subprocess and its observed cancellation, a real separate M8

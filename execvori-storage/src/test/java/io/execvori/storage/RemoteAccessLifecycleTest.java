@@ -165,6 +165,12 @@ class RemoteAccessLifecycleTest {
             ManagedRun hiddenRun = f.executions.startRun(hiddenSession.id(), "Hidden fixture", "wait");
             await(() -> f.executions.run(allowedRun.run().id()).run().state() == RunState.RUNNING
                     && f.executions.run(hiddenRun.run().id()).run().state() == RunState.RUNNING);
+            // RUNNING is claimed before the wait fixture commits its initial text. Let both
+            // startup writes finish before injecting timestamped artifact events.
+            await(() -> f.executions.events(allowedRun.run().id(), 0, 100).events().stream()
+                    .anyMatch(event -> event.type() == EventType.TEXT_DELTA)
+                    && f.executions.events(hiddenRun.run().id(), 0, 100).events().stream()
+                    .anyMatch(event -> event.type() == EventType.TEXT_DELTA));
             UUID visibleArtifact = UUID.randomUUID(), hiddenArtifact = UUID.randomUUID();
             f.store.append(allowedRun.run().id(), visibleArtifact, "fixture", EventType.ARTIFACT,
                     new EventPayload.Artifact("visible.txt", "text/plain", "Reviewed output 中文", false, "fixture"),
