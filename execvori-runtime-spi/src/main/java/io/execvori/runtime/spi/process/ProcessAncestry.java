@@ -21,6 +21,19 @@ public final class ProcessAncestry {
     private final Map<Identity, ProcessHandle> descendants = new LinkedHashMap<>();
     private final Map<Identity, ProcessHandle> unconfirmed = new LinkedHashMap<>();
     private boolean unknownOwnership;
+    private UnknownOwnershipReason firstUnknownReason = UnknownOwnershipReason.NONE;
+
+    /** Fixed categories only: diagnostics never include process metadata or exception messages. */
+    public enum UnknownOwnershipReason {
+        NONE, ROOT_IDENTITY_UNAVAILABLE, PARENT_IDENTITY_UNAVAILABLE, PARENT_QUERY_FAILED,
+        CHILD_ENUMERATION_FAILED, CHILD_ENUMERATION_LIMIT, DESCENDANT_LIMIT,
+        CANDIDATE_IDENTITY_UNAVAILABLE, CANDIDATE_LIVENESS_UNAVAILABLE,
+        DESCENDANT_TERMINATION_FAILED, UNCERTAIN_CANDIDATE_LIMIT
+    }
+
+    /** Counts describe remembered instances, not a new OS liveness or ownership observation. */
+    public record Diagnostic(boolean unknownOwnership, UnknownOwnershipReason firstUnknownReason,
+                             int knownDescendants, int unconfirmedDescendants) { }
 
     public ProcessAncestry(Process rootProcess) {
         this.rootProcess = Objects.requireNonNull(rootProcess);
@@ -39,14 +52,14 @@ public final class ProcessAncestry {
             if (rootIdentity != null) parents.add(new Owned(rootIdentity, root));
             // Process.isAlive can lag behind the OS until the Java reaper callback runs.
             // A vanished root handle is an exit, not an unidentified live process.
-            else if (rootProcess.isAlive() && root.isAlive()) unknownOwnership = true;
+            else if (rootProcess.isAlive() && root.isAlive()) rememberUnknown(UnknownOwnershipReason.ROOT_IDENTITY_UNAVAILABLE);
         }
         descendants.forEach((identity, handle) -> parents.add(new Owned(identity, handle)));
         for (int index = 0; index < parents.size(); index++) {
             Owned parent = parents.get(index);
             for (Owned child : children(parent)) {
                 if (!descendants.containsKey(child.identity())) {
-                    if (descendants.size() >= MAX_OBSERVED) { unknownOwnership = true; return; }
+                    if (descendants.size() >= MAX_OBSERVED) { rememberUnknown(UnknownOwnershipReason.DESCENDANT_LIMIT); return; }
                     descendants.put(child.identity(), child.handle());
                     parents.add(child);
                 }
@@ -65,7 +78,7 @@ public final class ProcessAncestry {
             try {
                 if (forcibly) child.handle().destroyForcibly();
                 else child.handle().destroy();
-            } catch (RuntimeException unavailable) { unknownOwnership = true; }
+            } catch (RuntimeException unavailable) { rememberUnknown(UnknownOwnershipReason.DESCENDANT_TERMINATION_FAILED); }
         }
     }
 
@@ -82,29 +95,40 @@ public final class ProcessAncestry {
         return unknownOwnership || !unconfirmed.isEmpty();
     }
 
+    /** Returns the first permanent uncertainty and remembered counts without probing any process. */
+    public synchronized Diagnostic diagnostics() {
+        return new Diagnostic(unknownOwnership, firstUnknownReason, descendants.size(), unconfirmed.size());
+    }
+
+    private void rememberUnknown(UnknownOwnershipReason reason) {
+        unknownOwnership = true;
+        if (firstUnknownReason == UnknownOwnershipReason.NONE) firstUnknownReason = reason;
+    }
+
     private List<Owned> children(Owned parent) {
         State before = state(parent);
         if (before != State.ALIVE) {
-            if (before == State.UNKNOWN) unknownOwnership = true;
+            if (before == State.UNKNOWN_IDENTITY) rememberUnknown(UnknownOwnershipReason.PARENT_IDENTITY_UNAVAILABLE);
+            else if (before == State.UNKNOWN_QUERY) rememberUnknown(UnknownOwnershipReason.PARENT_QUERY_FAILED);
             return List.of();
         }
         List<ProcessHandle> candidates;
         try (var children = parent.handle().children()) {
             candidates = children.limit(MAX_OBSERVED + 1L).toList();
         } catch (RuntimeException unavailable) {
-            unknownOwnership = true;
+            rememberUnknown(UnknownOwnershipReason.CHILD_ENUMERATION_FAILED);
             return List.of();
         }
         if (candidates.size() > MAX_OBSERVED) {
-            unknownOwnership = true;
+            rememberUnknown(UnknownOwnershipReason.CHILD_ENUMERATION_LIMIT);
             return List.of();
         }
         List<Owned> proven = new ArrayList<>();
         for (ProcessHandle candidate : candidates) {
             Identity identity = identify(candidate);
             if (identity == null) {
-                try { if (candidate.isAlive()) unknownOwnership = true; }
-                catch (RuntimeException unavailable) { unknownOwnership = true; }
+                try { if (candidate.isAlive()) rememberUnknown(UnknownOwnershipReason.CANDIDATE_IDENTITY_UNAVAILABLE); }
+                catch (RuntimeException unavailable) { rememberUnknown(UnknownOwnershipReason.CANDIDATE_LIVENESS_UNAVAILABLE); }
                 continue;
             }
             // An older process cannot be this parent's child, even if its stale PPID matches.
@@ -133,7 +157,7 @@ public final class ProcessAncestry {
 
     private void rememberUnconfirmed(Owned candidate) {
         if (state(candidate) == State.EXITED) return;
-        if (unconfirmed.size() >= MAX_OBSERVED) { unknownOwnership = true; return; }
+        if (unconfirmed.size() >= MAX_OBSERVED) { rememberUnknown(UnknownOwnershipReason.UNCERTAIN_CANDIDATE_LIMIT); return; }
         unconfirmed.putIfAbsent(candidate.identity(), candidate.handle());
     }
 
@@ -151,13 +175,18 @@ public final class ProcessAncestry {
             ProcessHandle handle = owned.handle();
             if (handle.pid() != owned.identity().pid() || !handle.isAlive()) return State.EXITED;
             var startedAt = handle.info().startInstant();
-            if (startedAt.isEmpty()) return handle.isAlive() ? State.UNKNOWN : State.EXITED;
+            if (startedAt.isEmpty()) return handle.isAlive() ? State.UNKNOWN_IDENTITY : State.EXITED;
             if (!startedAt.get().equals(owned.identity().startedAt())) return State.EXITED;
             return handle.isAlive() ? State.ALIVE : State.EXITED;
-        } catch (RuntimeException unavailable) { return State.UNKNOWN; }
+        } catch (RuntimeException unavailable) {
+            // An info query may fail because this exact instance exited during the query.
+            // Only a fresh liveness observation can establish that exit; failure alone cannot.
+            try { return owned.handle().isAlive() ? State.UNKNOWN_QUERY : State.EXITED; }
+            catch (RuntimeException stillUnavailable) { return State.UNKNOWN_QUERY; }
+        }
     }
 
-    private enum State { ALIVE, EXITED, UNKNOWN }
+    private enum State { ALIVE, EXITED, UNKNOWN_IDENTITY, UNKNOWN_QUERY }
     private record Identity(long pid, Instant startedAt) { }
     private record Owned(Identity identity, ProcessHandle handle) { }
 }

@@ -8,8 +8,9 @@ source `d593cc5f4c7908c5fd27fb618b04f8f4dabd7a80`, stacked on
 ## Current outcome
 
 M10 implementation and local non-browser regression are complete; final-source CI acceptance is
-in progress. The corrected full Java clean gate passes 331 tests, including actual Git and
-engineering commands called from a pinned single-carrier virtual thread. All 77 initial-source
+in progress. The final full Java clean gate passes 334 tests, including actual Git and
+engineering commands called from a pinned single-carrier virtual thread, confirmed exit after
+metadata-query failure and natural uncertain-candidate exit without kill authority. All 77 initial-source
 packaged groups, the Vue build and five Node boundary
 checks pass. The ten M10 groups use real commands, exact-index commit, exact-SHA push,
 CI/deployment HTTP peers, M9 authority refusal over actual HTTPS, lost responses and forced JVM
@@ -20,6 +21,12 @@ readiness error is corrected. Windows completion-failure diagnostics are strengt
 observed macOS Git cleanup failure leads to a reproduced bounded-I/O carrier-scheduling repair.
 Linux native packaging encounters Maven Central HTTP 429; actual Windows/macOS package lifecycles
 pass at that initial source. These historical results do not substitute for corrected-source gates.
+
+The second source passes all three native package lifecycles, but its core gate identifies a
+separate aggregate cleanup refusal and an engineering select's ambiguous accessible name. The
+final changes retain the existing cleanup deadlines and unknown-ownership refusal, provide safe
+first-cause diagnostics, and give all four selects explicit localized labels. Exact final-source
+core and native results are still required; the verification record preserves both earlier runs.
 
 The operator contract is in [engineering automation](engineering-automation.md), the architecture
 decision in [ADR 0009](adr/0009-engineering-automation.md), and the observed evidence in

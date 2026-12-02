@@ -67,7 +67,10 @@ final class OwnedGitProcess {
             try { if (process.isAlive()) process.destroyForcibly(); }
             catch (RuntimeException unknown) { failed = true; }
             while (System.nanoTime() < deadline) {
-                if (!process.isAlive() && ancestry.descendantsStopped()) break;
+                // Unproven candidates are never kill targets, but can exit naturally within
+                // this same cleanup deadline. Do not reject them before using that budget.
+                if (!process.isAlive() && ancestry.descendantsStopped()
+                        && !ancestry.hasUnconfirmedDescendants()) break;
                 try {
                     ancestry.observe();
                     ancestry.destroyDescendants(true);

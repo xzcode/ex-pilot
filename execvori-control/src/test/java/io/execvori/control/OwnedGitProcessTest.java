@@ -13,7 +13,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -113,6 +116,30 @@ class OwnedGitProcessTest {
     }
 
     @Test
+    void uncertainCandidateCanExitNaturallyWithinTheExistingCleanupDeadlineWithoutBeingKilled() throws Exception {
+        FakeHandle root = handle(1007, START);
+        FakeHandle candidate = handle(2007, START.plusSeconds(1));
+        candidate.parent = root; root.children = List.of(candidate);
+        root.onEnumerate = () -> root.alive = false;
+        OwnedGitProcess owned = new OwnedGitProcess(new FakeProcess(root));
+        assertTrue(owned.waitFor(1, TimeUnit.SECONDS));
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            CountDownLatch started = new CountDownLatch(1);
+            var cleanup = pool.submit(() -> { started.countDown(); return owned.stop(); });
+            assertTrue(started.await(1, TimeUnit.SECONDS));
+            try {
+                assertThrows(TimeoutException.class, () -> cleanup.get(100, TimeUnit.MILLISECONDS),
+                        "An uncertain live candidate must be observed within the existing cleanup budget");
+                assertTrue(candidate.alive);
+                assertEquals(0, candidate.destroyed, "Unconfirmed ancestry never grants kill authority");
+            } finally { candidate.alive = false; }
+            assertTrue(cleanup.get(4, TimeUnit.SECONDS));
+            assertEquals(0, candidate.destroyed);
+            assertEquals(1, root.enumerations, "An exited parent is never enumerated again");
+        }
+    }
+
+    @Test
     void candidateWithoutCreationTimeIsNeverKilledAndCleanupRemainsUnconfirmed() throws Exception {
         FakeHandle root = handle(1005, START);
         FakeHandle unknown = handle(2005, null);
@@ -166,7 +193,7 @@ class OwnedGitProcessTest {
     private static final class FakeHandle implements ProcessHandle {
         private final long pid;
         private final Instant started;
-        private boolean alive = true;
+        private volatile boolean alive = true;
         private FakeHandle parent;
         private List<FakeHandle> children = List.of();
         private Runnable onEnumerate = () -> { };

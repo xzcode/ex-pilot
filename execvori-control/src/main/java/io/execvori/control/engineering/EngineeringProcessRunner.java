@@ -35,6 +35,8 @@ final class EngineeringProcessRunner {
         Thread reader = null;
         Output output = new Output(maxOutputBytes);
         boolean interrupted = false;
+        Boolean initialStop = null;
+        String initialCleanup = "not reached";
         long deadline = System.nanoTime() + timeout.toNanos();
         try {
             ancestry = new ProcessAncestry(process);
@@ -51,7 +53,10 @@ final class EngineeringProcessRunner {
             }
             check(cancellation);
             if (System.nanoTime() >= deadline) throw new IllegalArgumentException("The configured process exceeded its deadline");
-            if (!stop(process, ancestry)) throw new RuntimeCleanupException("Engineering owned-process cleanup is unconfirmed");
+            initialStop = stop(process, ancestry);
+            initialCleanup = cleanupState(process, ancestry, reader, List.of());
+            if (!initialStop) throw new RuntimeCleanupException("Engineering owned-process cleanup is unconfirmed; "
+                    + initialCleanup);
             reader.join(Duration.ofSeconds(1));
             if (reader.isAlive()) throw new RuntimeCleanupException("Engineering process output remained open after cleanup");
             if (output.failed.get()) throw new IllegalArgumentException("The configured process output could not be read completely");
@@ -77,7 +82,9 @@ final class EngineeringProcessRunner {
             }
             if (interrupted) Thread.currentThread().interrupt();
             if (!stopped || closers.stream().anyMatch(Thread::isAlive))
-                throw new RuntimeCleanupException("Engineering process or stream cleanup is unconfirmed; retain the workspace guard");
+                throw new RuntimeCleanupException("Engineering process or stream cleanup is unconfirmed; retain the workspace guard; initialStop="
+                        + initialStop + "; initialCleanup={" + initialCleanup + "}; finalStop=" + stopped + "; finalCleanup={"
+                        + cleanupState(process, ancestry, reader, closers) + "}");
         }
     }
 
@@ -101,7 +108,10 @@ final class EngineeringProcessRunner {
                 try {
                     if (ancestry != null) { ancestry.observe(); ancestry.destroyDescendants(true); }
                     if (process.isAlive()) process.destroyForcibly();
-                    if (!process.isAlive() && ancestry != null && ancestry.descendantsStopped()) break;
+                    // A remembered, unproven candidate is never a kill target. Let that identified instance
+                    // exit naturally within this same deadline before deciding cleanup remains uncertain.
+                    if (!process.isAlive() && ancestry != null && ancestry.descendantsStopped()
+                            && !ancestry.hasUnconfirmedDescendants()) break;
                     Thread.sleep(10);
                 } catch (InterruptedException signal) { interrupted = true; }
                 catch (RuntimeException unknown) { failure = true; break; }
@@ -113,6 +123,17 @@ final class EngineeringProcessRunner {
     private static void check(CancellationToken cancellation) {
         if (cancellation.isCancellationRequested() || Thread.currentThread().isInterrupted())
             throw new CancellationException("Engineering execution was canceled");
+    }
+
+    /** Only lifecycle flags and fixed helper names: no PID, argv, environment, paths or command output. */
+    private static String cleanupState(Process process, ProcessAncestry ancestry, Thread reader, List<Thread> closers) {
+        try {
+            return "rootAlive=" + process.isAlive() + "; knownDescendantsStopped=" + (ancestry == null ? "unknown" : ancestry.descendantsStopped())
+                    + "; unconfirmedDescendants=" + (ancestry == null ? "unknown" : ancestry.hasUnconfirmedDescendants())
+                    + "; ancestry=" + (ancestry == null ? "unavailable" : ancestry.diagnostics())
+                    + "; readerAlive=" + (reader != null && reader.isAlive())
+                    + "; liveHelpers=" + closers.stream().filter(Thread::isAlive).map(Thread::getName).toList();
+        } catch (RuntimeException unavailable) { return "cleanupFlags=unavailable"; }
     }
 
     private static final class Output {

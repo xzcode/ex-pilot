@@ -33,6 +33,45 @@ class ProcessAncestryTest {
         assertFalse(tree.hasUnconfirmedDescendants());
     }
 
+    @Test void exitDuringInfoQueryDoesNotBecomePermanentUnknownOwnership() {
+        FakeHandle root = handle(100, 10), child = handle(101, 20);
+        root.children.add(child); child.parent = root;
+        ProcessAncestry tree = new ProcessAncestry(new FakeProcess(root));
+        root.onInfo = () -> { root.alive = false; throw new IllegalStateException("Process info unavailable"); };
+
+        tree.observe(); tree.destroyDescendants(true); tree.observe();
+
+        assertFalse(root.alive);
+        assertEquals(0, root.enumerations, "A failed query followed by a confirmed exit must not enumerate the old PID");
+        assertEquals(0, root.kills);
+        assertEquals(0, child.kills);
+        assertTrue(tree.descendantsStopped());
+        assertFalse(tree.hasUnconfirmedDescendants());
+        assertEquals(new ProcessAncestry.Diagnostic(false, ProcessAncestry.UnknownOwnershipReason.NONE, 0, 0), tree.diagnostics());
+    }
+
+    @Test void liveInstanceInfoQueryFailureRemainsUnknownAndNeverAuthorizesAKill() {
+        FakeHandle root = handle(100, 10), child = handle(101, 20);
+        root.children.add(child); child.parent = root;
+        ProcessAncestry tree = new ProcessAncestry(new FakeProcess(root));
+        root.onInfo = () -> { throw new IllegalStateException("Process info unavailable"); };
+
+        tree.observe(); tree.destroyDescendants(true);
+
+        assertTrue(root.alive);
+        assertEquals(0, root.enumerations, "An exception without a confirmed exit cannot establish ownership");
+        assertEquals(0, root.kills);
+        assertEquals(0, child.kills);
+        assertTrue(tree.hasUnconfirmedDescendants());
+        var first = new ProcessAncestry.Diagnostic(true, ProcessAncestry.UnknownOwnershipReason.PARENT_QUERY_FAILED, 0, 0);
+        assertEquals(first, tree.diagnostics());
+
+        root.onInfo = () -> { };
+        root.onEnumeration = () -> { throw new SecurityException("Process ancestry unavailable"); };
+        tree.observe();
+        assertEquals(first, tree.diagnostics(), "A later failure must not overwrite the first permanent uncertainty");
+    }
+
     @Test void exitedRootNeverEnumeratesOrKillsHandlesWithStaleParentPid() {
         FakeHandle root = handle(100, 20), unrelated = handle(101, 10);
         root.children.add(unrelated); unrelated.parent = root; root.alive = false;
@@ -63,8 +102,10 @@ class ProcessAncestryTest {
         tree.observe(); tree.destroyDescendants(true);
         assertEquals(0, child.kills);
         assertTrue(tree.hasUnconfirmedDescendants());
+        assertEquals(new ProcessAncestry.Diagnostic(false, ProcessAncestry.UnknownOwnershipReason.NONE, 0, 1), tree.diagnostics());
         child.alive = false;
         assertFalse(tree.hasUnconfirmedDescendants(), "A confirmed exit clears this exact uncertain instance");
+        assertEquals(new ProcessAncestry.Diagnostic(false, ProcessAncestry.UnknownOwnershipReason.NONE, 0, 0), tree.diagnostics());
     }
 
     @Test void alreadyExitedCandidatesDoNotMakeFastCommandsUncertain() {
@@ -219,6 +260,7 @@ class ProcessAncestryTest {
         private FakeHandle parent;
         private final List<ProcessHandle> children = new ArrayList<>();
         private Runnable onEnumeration = () -> { };
+        private Runnable onInfo = () -> { };
         private int enumerations, kills;
         private FakeHandle(long pid, Instant startedAt) { this.pid = pid; this.startedAt = startedAt; }
         @Override public long pid() { return pid; }
@@ -226,6 +268,7 @@ class ProcessAncestryTest {
         @Override public Stream<ProcessHandle> children() { enumerations++; onEnumeration.run(); return List.copyOf(children).stream(); }
         @Override public Stream<ProcessHandle> descendants() { throw new AssertionError("Do not enumerate descendants from a stale PID"); }
         @Override public Info info() {
+            onInfo.run();
             return new Info() {
                 @Override public Optional<String> command() { return Optional.empty(); }
                 @Override public Optional<String> commandLine() { return Optional.empty(); }
