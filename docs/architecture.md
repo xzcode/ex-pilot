@@ -53,7 +53,7 @@ SQLite stores projects, sessions, managed runs, workspace grants/guards, approva
 
 State changes and corresponding events are committed together. Sequence numbers increase within each run, and persisted event IDs survive restarts. Event publication occurs by reading committed records; a slow or disconnected SSE client does not prevent the engine from storing new events.
 
-The store initializes with versioned migrations and uses WAL on a local filesystem. A process-level file lock prevents another Execvori server from owning the same database. That ownership rule supports one scheduler and avoids competing startup recovery. It is not a distributed lease or protection against unrelated software directly editing SQLite files.
+The store initializes with versioned migrations and uses WAL on a local filesystem. A process-level file lock prevents another EX Pilot server from owning the same database. That ownership rule supports one scheduler and avoids competing startup recovery. It is not a distributed lease or protection against unrelated software directly editing SQLite files.
 
 ## Scheduling and runtime selection
 
@@ -105,7 +105,7 @@ This gives retained-event replay and a stable reconnect cursor. It does not prom
 
 The M9 human listener uses the same committed event envelopes and cursors, with short stream epochs and renewed device/scope checks for every fetched page. Its additional access boundary is described below.
 
-Codex adds `RUNTIME_STARTED`, `TOOL_UPDATED` and `ARTIFACT` records to the same durable log. Artifact metadata includes provenance, truncation, byte count and SHA-256. Tool exit codes and provider-reported diffs retain their source: neither implies that Execvori independently tested the changed repository. Artifact content is returned as plain text with `nosniff`.
+Codex adds `RUNTIME_STARTED`, `TOOL_UPDATED` and `ARTIFACT` records to the same durable log. Artifact metadata includes provenance, truncation, byte count and SHA-256. Tool exit codes and provider-reported diffs retain their source: neither implies that EX Pilot independently tested the changed repository. Artifact content is returned as plain text with `nosniff`.
 
 ## Interruption recovery and retry
 
@@ -132,7 +132,7 @@ Java 21, Maven 3.9.11 and Spring Boot 3.5.16 / WebFlux remain the baseline. The 
 
 Local management HTTP access defaults to `127.0.0.1:7820`; non-loopback management bind addresses and separate management listeners are rejected. Local browser-origin mutations require the matching loopback origin, Fetch Metadata and the current process-scoped capability. Opt-in Worker and human TLS listeners have their own configuration and route allowlists. The database path defaults to `~/.execvori/execvori.db` and may be overridden with `execvori.database.path`.
 
-Prompts, workspace paths and retained tool/artifact content are plaintext. The local management API has no multi-user authentication, and the database is not encrypted. The separate M8 Worker listener has enrollment, independent credentials and TLS; controller records contain credential hashes while the Worker keeps its credential in a private local file. M9 stores human invitation/session hashes, immutable project grants and audit metadata; the device credential is held in a protected browser cookie. This does not add a provider credential store or change provider authentication on the selected runtime/host. Execvori provides no independent OS isolation layer. See the [threat model](security/threat-model.md).
+Prompts, workspace paths and retained tool/artifact content are plaintext. The local management API has no multi-user authentication, and the database is not encrypted. The separate M8 Worker listener has enrollment, independent credentials and TLS; controller records contain credential hashes while the Worker keeps its credential in a private local file. M9 stores human invitation/session hashes, immutable project grants and audit metadata; the device credential is held in a protected browser cookie. This does not add a provider credential store or change provider authentication on the selected runtime/host. EX Pilot provides no independent OS isolation layer. See the [threat model](security/threat-model.md).
 
 ## Platform additions and later work
 

@@ -137,7 +137,7 @@ def enable_utf8_manifest(executable, evidence):
     }
     (evidence / "modification.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     (evidence / "NOTICE.txt").write_text(
-        "Execvori EX modifies the staged runtime/bin/java.exe manifest to set its process code page to UTF-8.\n"
+        "EX Pilot modifies the staged runtime/bin/java.exe manifest to set its process code page to UTF-8.\n"
         "This supports Unicode executable, JAR and database paths on Windows 10 1903 or later.\n"
         "The original manifest settings, including execution level and UI access, are preserved and verified.\n"
         "Only the staged launcher resource is changed; JVM code and the build host's JDK are not modified.\n"

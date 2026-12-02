@@ -1,0 +1,65 @@
+"""Artifact handling checks using temporary fixtures, not native application acceptance."""
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+
+SPEC = importlib.util.spec_from_file_location("desktop_download", Path(__file__).with_name("stage-desktop-download.py"))
+DOWNLOAD = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(DOWNLOAD)
+
+
+class DesktopDownloadTest(unittest.TestCase):
+    def test_inventory_cannot_mislabel_another_version_target_or_checkout(self):
+        manifest = {"formatVersion": 1, "product": "Execvori EX", "version": "0.12.0",
+                    "os": "linux", "arch": "x86_64", "buildRevision": "a" * 40}
+        self.assertEqual(DOWNLOAD.validate_identity(manifest, "0.12.0", ("linux", "x86_64"), "a" * 40),
+                         "EX-Pilot-0.12.0-linux-x64")
+        for field, value in (("formatVersion", 2), ("product", "Other application"), ("version", "0.11.0"),
+                             ("os", "windows"), ("arch", "aarch64"), ("buildRevision", "b" * 40)):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                DOWNLOAD.validate_identity({**manifest, field: value}, "0.12.0", ("linux", "x86_64"), "a" * 40)
+
+    def test_copy_preserves_bytes_and_refuses_stale_candidates_or_overwrite(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "original.exe"
+            source.write_bytes(bytes(range(256)) * 8)
+            output = root / "downloads/EX-Pilot-0.12.0-windows-x64.exe"
+            self.assertEqual(DOWNLOAD.single_candidate(root, "*.exe", source.name), source)
+            receipt = DOWNLOAD.publish(source, output)
+            self.assertEqual(source.read_bytes(), output.read_bytes())
+            self.assertEqual(receipt["sha256"], DOWNLOAD.sha256(source))
+            with self.assertRaises(ValueError):
+                DOWNLOAD.publish(source, output)
+            (root / "stale.exe").write_bytes(b"old package")
+            with self.assertRaises(ValueError):
+                DOWNLOAD.single_candidate(root, "*.exe", source.name)
+
+    @unittest.skipIf(DOWNLOAD.os.name == "nt", "POSIX executable bits and symlinks require Linux or macOS")
+    def test_mac_archive_preserves_application_name_bytes_modes_and_links(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            application = root / "Execvori EX.app"
+            launchers = ("Contents/MacOS/execvori-desktop", "Contents/Resources/resources/runtime/bin/java")
+            for name in launchers:
+                path = application / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"fixture launcher\n")
+                path.chmod(0o751)
+            link = application / "Contents/MacOS/launcher-link"
+            link.symlink_to("execvori-desktop")
+            output = root / "downloads/EX-Pilot-0.12.0-macos-arm64.tar.gz"
+            DOWNLOAD.publish(application, output, archive=True)
+            with DOWNLOAD.tarfile.open(output, "r:gz") as archive:
+                for name in launchers:
+                    member = archive.getmember(f"{application.name}/{name}")
+                    self.assertEqual(member.mode & 0o777, 0o751)
+                    self.assertEqual(archive.extractfile(member).read(), (application / name).read_bytes())
+                self.assertEqual(archive.getmember(f"{application.name}/Contents/MacOS/launcher-link").linkname,
+                                 "execvori-desktop")
+            self.assertTrue(link.is_symlink())
+
+
+if __name__ == "__main__":
+    unittest.main()

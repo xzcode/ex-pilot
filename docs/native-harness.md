@@ -1,6 +1,6 @@
 # Native harness (M4 foundation, M5 recovery, M6 extensions)
 
-The `native-api` runtime runs the model/tool loop inside Execvori. It uses direct HTTP model
+The `native-api` runtime runs the model/tool loop inside EX Pilot. It uses direct HTTP model
 requests, typed tool calls and the existing durable control plane. It is disabled by default.
 The user deferred account-dependent acceptance on 2026-12-01 and authorized moving on from
 M3; this implementation does not mark the outstanding M2/M3 provider gates complete.
@@ -31,7 +31,7 @@ passed live-provider acceptance result.
 
 Provide the API key through the named environment variable in the server process environment.
 Never put its value in a command argument, project setting, database record or committed file.
-Execvori reads it for each request and sends it only in the configured request's authorization
+EX Pilot reads it for each request and sends it only in the configured request's authorization
 header. Normal endpoints require HTTPS; redirects, URI credentials, query strings and fragments
 are refused. `store: false` is a request option, not a guarantee about a third-party provider's
 retention policies.

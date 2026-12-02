@@ -23,7 +23,8 @@
     "licenseFile": "../../../LICENSE",
     "resources": { "resources/": "resources/" },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
-    "macOS": { "minimumSystemVersion": "11.0" },
+    "linux": { "deb": { "desktopTemplate": "packaging/ex-pilot.desktop" } },
+    "macOS": { "minimumSystemVersion": "11.0", "bundleName": "EX Pilot", "infoPlist": "packaging/Info.plist" },
     "windows": { "nsis": { "displayLanguageSelector": true, "languages": ["English", "SimpChinese"] } }
   }
 }

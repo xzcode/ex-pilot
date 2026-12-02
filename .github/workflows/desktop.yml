@@ -37,6 +37,8 @@ jobs:
           persist-credentials: false
       - name: Verify product and package versions
         run: python scripts/product_metadata.py
+      - name: Verify download metadata and archive handling
+        run: python scripts/test_desktop_download.py
       - name: Set up Node 24
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -127,9 +129,6 @@ jobs:
       - name: Exercise macOS application bundle
         if: runner.os == 'macOS'
         run: '"apps/desktop/src-tauri/target/release/bundle/macos/Execvori EX.app/Contents/MacOS/execvori-desktop" --smoke-test'
-      - name: Archive macOS executable permissions
-        if: runner.os == 'macOS'
-        run: tar -czf apps/desktop/src-tauri/target/release/bundle/execvori-ex-macos.tar.gz -C apps/desktop/src-tauri/target/release/bundle/macos "Execvori EX.app"
       - name: Exercise Windows packaged resources
         if: runner.os == 'Windows'
         run: |
@@ -155,15 +154,15 @@ jobs:
             python scripts/diagnose-desktop-start.py --resources (Join-Path $destination 'resources') --output (Join-Path $evidence.FullName 'jvm-start-diagnostic.json')
             throw "Installed native smoke failed with $($test.ExitCode); JVM startup diagnostics captured"
           }
+      - name: Verify native display names and stage EX Pilot downloads
+        run: python scripts/stage-desktop-download.py
       - name: Preserve unsigned native candidates and evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: execvori-desktop-m12-${{ matrix.os }}
+          name: ex-pilot-desktop-m12-${{ matrix.os }}
           path: |
-            apps/desktop/src-tauri/target/release/bundle/deb/*.deb
-            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
-            apps/desktop/src-tauri/target/release/bundle/execvori-ex-macos.tar.gz
+            target/desktop-downloads/EX-Pilot-*
             apps/desktop/src-tauri/resources/manifest.json
             target/m3-desktop-smoke/
             target/m11-desktop-smoke/

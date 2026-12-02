@@ -123,7 +123,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: m12-team-governance-evidence-${{ matrix.os }}
+          name: ex-pilot-m12-team-governance-evidence-${{ matrix.os }}
           path: |
             **/target/surefire-reports/
             target/smoke/
@@ -145,7 +145,7 @@ jobs:
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: execvori-ex-m12-team-governance-candidate-java21
+          name: ex-pilot-m12-team-governance-candidate-java21
           path: |
             execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar
             execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar

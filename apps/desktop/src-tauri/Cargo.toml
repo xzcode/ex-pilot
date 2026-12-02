@@ -1,7 +1,7 @@
 [package]
 name = "execvori-desktop"
 version = "0.12.0"
-description = "Execvori EX local desktop control console"
+description = "EX Pilot local desktop control console"
 authors = ["Execvori EX contributors"]
 license = "Apache-2.0"
 edition = "2021"

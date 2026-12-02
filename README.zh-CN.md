@@ -12,6 +12,10 @@
 
 EX Pilot 是本地优先的 AI Agent 管理与执行平台，长期采用第三方运行时适配与自研 Harness 并行发展的路线。
 
+[名称迁移说明](docs/branding.md)记录当前 EX Pilot 显示文案、仓库链接和统一的桌面下载文件名。
+[更名验收记录](docs/verification/branding.md)单独跟踪后续源码的结果，不沿用下方原始 M12 的验收结论。
+现有安装标识与数据路径保持兼容；安装器内部名称仍可能显示 Execvori EX。
+
 ## 当前范围：M12 团队治理与商业服务基础
 
 M12 新增团队对项目和已有 Worker 的明确归属、成员范围内的设备配对、带版本检查的策略、
@@ -20,9 +24,9 @@ M12 新增团队对项目和已有 Worker 的明确归属、成员范围内的�
 
 Java 工件版本为 **0.12.0-SNAPSHOT**，Web／桌面版本为 **0.12.0**。数据库新增 schema 9，
 升级继续使用 M11 的迁移前验证快照。**M12 实现与本阶段无需外部账号的全部验收项已完成。**
-已验收源码 [5e45bd57](https://github.com/xzcode/execvori-ex/commit/5e45bd57451522d1a28ec7db22d9168f50e172fd)
-通过[核心 CI](https://github.com/xzcode/execvori-ex/actions/runs/46826134793)和
-[原生包 CI](https://github.com/xzcode/execvori-ex/actions/runs/46826134795)，两项工作流均在 attempt 1 成功：
+已验收源码 [5e45bd57](https://github.com/xzcode/ex-pilot/commit/5e45bd57451522d1a28ec7db22d9168f50e172fd)
+通过[核心 CI](https://github.com/xzcode/ex-pilot/actions/runs/46826134793)和
+[原生包 CI](https://github.com/xzcode/ex-pilot/actions/runs/46826134795)，两项工作流均在 attempt 1 成功：
 
 | 平台 | Java 通过 | Java 显式跳过 | 打包检查通过组数 |
 | --- | ---: | ---: | ---: |
@@ -36,7 +40,7 @@ Linux Debian 包解包后的程序、Windows NSIS 安装后的程序和 macOS AR
 Linux 另外通过 4 项真实原生 WebView 检查。桌面包中的 M12 执行 4 组子集，
 人类 HTTPS 入口与独立 Worker 场景由核心 CI 单独验证。
 
-[草稿 PR #11](https://github.com/xzcode/execvori-ex/pull/11)位于 `milestone/m12-team-governance`，
+[草稿 PR #11](https://github.com/xzcode/ex-pilot/pull/11)位于 `milestone/m12-team-governance`，
 叠加于 M11 已验收的文档版本，目前未合并。本次文档收尾不改变已测试实现或随包指南。
 [团队服务指南](docs/team-services.md)说明归属、配对、策略、用量与商业边界；
 [M12 验收记录](docs/verification/m12.md)保存准确源码与实际构建身份、平台覆盖、此前修正及产物摘要。
@@ -51,9 +55,9 @@ M11 新增完整安装包校验、统一产品与构建标识、自带的离线�
 协议契约通过与独立验证后的任务成功分别记录。
 
 M11 基线使用 **0.11.0-SNAPSHOT／0.11.0**。**M11 实现与本阶段无需外部账号的全部验收项已完成。**
-已验收源码 [8ff15d30](https://github.com/xzcode/execvori-ex/commit/8ff15d30fd1f16384d87c3c3ecc53973d245aa3a)
-通过[核心 CI](https://github.com/xzcode/execvori-ex/actions/runs/46805409032)和
-[原生包 CI](https://github.com/xzcode/execvori-ex/actions/runs/46805408890)：
+已验收源码 [8ff15d30](https://github.com/xzcode/ex-pilot/commit/8ff15d30fd1f16384d87c3c3ecc53973d245aa3a)
+通过[核心 CI](https://github.com/xzcode/ex-pilot/actions/runs/46805409032)和
+[原生包 CI](https://github.com/xzcode/ex-pilot/actions/runs/46805408890)：
 
 | 平台 | Java 通过 | Java 显式跳过 | 打包检查通过组数 |
 | --- | ---: | ---: | ---: |
@@ -67,7 +71,7 @@ M11 夹具评测在 Linux 和 macOS 各通过 18 项契约；Windows 实际执�
 另有 12 项明确记录为 `NOT_RUN_UNSUPPORTED`，并通过针对不受支持适配器的 2 项实际创建会话拒绝检查。
 独立任务验证器的结果与协议契约结果分别记录。
 
-[草稿 PR #10](https://github.com/xzcode/execvori-ex/pull/10)仍位于
+[草稿 PR #10](https://github.com/xzcode/ex-pilot/pull/10)仍位于
 `milestone/m11-quality-productization` 分支，基线为 `milestone/m10-engineering-automation`。
 本次仅文档收尾，不改变已验收实现；CI 证据仍绑定上述实现提交。
 完整范围、任务与产物标识见[产品质量与数据保护指南](docs/product-quality.md)和
@@ -80,11 +84,11 @@ M10 新增默认关闭的宿主固定命令目录：按顺序执行 **构建 →
 结果不明时保留操作意图和工作区占用，不自动重发；M9 远程角色不会获得工程操作权限。
 
 **M10 实现与本阶段无需账号的验收项已全部完成。** 已验收源码
-[39a6876f](https://github.com/xzcode/execvori-ex/commit/39a6876f2a491bc913d2d6d1c3cb559946376fb4)
+[39a6876f](https://github.com/xzcode/ex-pilot/commit/39a6876f2a491bc913d2d6d1c3cb559946376fb4)
 通过最终源码的三平台核心 CI 与实际原生包生命周期验收。Linux 通过 334 项 Java、77 组打包检查，
 以及 9 条浏览器流程和 3 项客户端状态检查；Windows 为 293 项 Java 通过、41 项显式跳过，
 macOS 为 294 项通过、40 项显式跳过，两者均通过 53 组打包检查。三平台都执行并通过全部 10 组 M10 场景。
-英文桌面与中文手机成功截图已完成视觉检查。[草稿 PR #9](https://github.com/xzcode/execvori-ex/pull/9)
+英文桌面与中文手机成功截图已完成视觉检查。[草稿 PR #9](https://github.com/xzcode/ex-pilot/pull/9)
 叠加于 M9 最终版本。完整配置、源码绑定与恢复流程见[工程自动化指南](docs/engineering-automation.md)；
 [M10 验收记录](docs/verification/m10.md)保留准确源码树、实际任务、产物及此前修正。
 产品 CI/部署适配器的受控验收证明适配器行为，真实账号流程和实际部署完成状态继续单独验证。
@@ -95,12 +99,12 @@ M9 新增独立的人类用户 HTTPS 入口、本机一次性设备配对、明�
 完整验收见[M9 记录](docs/verification/m9.md)。本机管理与 Worker 执行凭证继续保持独立。
 
 **M9 实现与本阶段无需账号的验收项已全部完成。** 已验收源码
-[3bbf2cfa](https://github.com/xzcode/execvori-ex/commit/3bbf2cfa2559f54f82c3e7286dd717941e93ea4e)
+[3bbf2cfa](https://github.com/xzcode/ex-pilot/commit/3bbf2cfa2559f54f82c3e7286dd717941e93ea4e)
 通过三平台核心 CI 与实际原生包生命周期验证：Linux 为 317 项 Java、67 组打包检查，以及
 8 条浏览器流程和 3 项客户端状态检查；Windows 为 276 项 Java 通过、41 项显式跳过，macOS 为
 277 项通过、40 项显式跳过，两者均通过 43 组打包检查。三个平台都执行并通过全部 10 组 M9 HTTPS 场景。
 [M9 记录](docs/verification/m9.md)保留准确源码树、实际任务、产物、测试夹具修正与 macOS 执行器重试说明。
-[草稿 PR #8](https://github.com/xzcode/execvori-ex/pull/8)叠加在 M8 分支上；手机支持为响应式 Web，
+[草稿 PR #8](https://github.com/xzcode/ex-pilot/pull/8)叠加在 M8 分支上；手机支持为响应式 Web，
 公网部署和真实供应商验收继续单独跟踪。
 
 M8 新增独立的认证 TLS Worker 通道、短期注册、明确的远端工作区绑定、持久化租约、审批/事件/产物回传，
@@ -108,7 +112,7 @@ M8 新增独立的认证 TLS Worker 通道、短期注册、明确的远端工�
 完整配置见[远程 Worker 指南](docs/remote-workers.md)，实际验证见[M8 验收记录](docs/verification/m8.md)。
 
 **M8 实现及所有无需账号的验收项已完成。** 已验收源码
-[a70acdbc](https://github.com/xzcode/execvori-ex/commit/a70acdbc1cec26154ff43a2e5e8bc7cbd649b319)
+[a70acdbc](https://github.com/xzcode/ex-pilot/commit/a70acdbc1cec26154ff43a2e5e8bc7cbd649b319)
 通过 Linux、Windows、macOS 核心 CI 及实际原生桌面包生命周期验收，包括 Linux 浏览器与原生 WebView
 流程、Windows NSIS 安装后的程序，以及 macOS ARM64 应用。
 [M8 记录](docs/verification/m8.md)列出准确源码、成功任务及覆盖范围。
@@ -237,7 +241,7 @@ java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar worker --co
 
 ## 原生模型 API 与工具
 
-选择 `native-api` 可使用 Execvori 自身的模型/工具循环。操作者配置 HTTPS Chat Completions
+选择 `native-api` 可使用 EX Pilot 自身的模型/工具循环。操作者配置 HTTPS Chat Completions
 接口、模型和保存 API 密钥的环境变量名称。可用性信息展示目标地址；只有启用运行时并授权工作区后，
 才向该地址发送提示词及选定工具结果。文件写入展示完整修改前后内容。固定命令由操作者预先配置 argv，
 每次执行单独审批，使用宿主账号权限，没有操作系统沙箱；默认不配置任何命令。

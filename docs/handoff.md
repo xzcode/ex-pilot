@@ -1,5 +1,20 @@
 # M12 team governance handoff
 
+## EX Pilot branding follow-up
+
+The repository and public product are now `xzcode/ex-pilot` and **EX Pilot**. The M12 acceptance
+below describes the original accepted implementation, not every later branding commit.
+The first rename at `92d1cdeae79af03852b32aa2127f05674134af26` passed native packaging but failed
+the core packaged gate on all three platforms because `scripts/smoke.py` still required the old
+CLI display name. Later packaged/browser gates in that core run did not execute.
+
+The follow-up corrects that assertion, finishes active product/repository text and publishes
+consistently named desktop downloads. Native installation keys, resource inventory identity,
+application data, CLI/configuration/protocol names and logo bytes remain compatible. Native
+installer identity is not silently migrated. See [branding](branding.md) and the separate
+[branding verification record](verification/branding.md) for current-source evidence and remaining
+limitations. This work remains on M12's draft PR #11; it does not merge the stacked milestone PRs.
+
 ## Current implementation and acceptance status
 
 M12 implements single-deployment team governance and observed usage. Implementation and all scoped
@@ -8,7 +23,7 @@ Application artifacts are `0.12.0-SNAPSHOT`;
 Web/native packages are `0.12.0`; the additive database schema is 9.
 
 Branch `milestone/m12-team-governance` is published in
-[draft PR #11](https://github.com/xzcode/execvori-ex/pull/11), stacked on the accepted M11
+[draft PR #11](https://github.com/xzcode/ex-pilot/pull/11), stacked on the accepted M11
 branch `milestone/m11-quality-productization` at `8411d70fc6ba35f8259a34bd5c02ca74ba0cac97`.
 The PR remains open and unmerged. M11's accepted implementation, corrections and artifacts remain
 in [its original verification record](verification/m11.md).
@@ -22,8 +37,8 @@ in [its original verification record](verification/m11.md).
 | Database schema | `9` |
 
 The Git commit API confirms the identical source/merge tree. The
-[corrected core run](https://github.com/xzcode/execvori-ex/actions/runs/46826134793) and
-[corrected native run](https://github.com/xzcode/execvori-ex/actions/runs/46826134795) both pass on
+[corrected core run](https://github.com/xzcode/ex-pilot/actions/runs/46826134793) and
+[corrected native run](https://github.com/xzcode/ex-pilot/actions/runs/46826134795) both pass on
 attempt 1. Actual checkout logs, embedded product metadata, screenshots and package evidence bind
 acceptance to the implementation above. The later documentation-only `[skip ci]` commit changes
 only README files, roadmap, handoff and verification; it is not a newly tested product revision.
@@ -100,9 +115,9 @@ bundling pass; the corrected-source complete core, browser and native acceptance
 recorded above. The previous failed browser artifacts and unidentified local M9 transport event
 remain historical observations, without being silently relabeled as successful first runs.
 
-Final [core artifacts](https://github.com/xzcode/execvori-ex/actions/runs/46826134793) include the
+Final [core artifacts](https://github.com/xzcode/ex-pilot/actions/runs/46826134793) include the
 tested Java candidate and three platform evidence ZIPs. Final
-[native artifacts](https://github.com/xzcode/execvori-ex/actions/runs/46826134795) contain the actual
+[native artifacts](https://github.com/xzcode/ex-pilot/actions/runs/46826134795) contain the actual
 Linux, Windows and macOS candidates. Exact artifact IDs, sizes, digest scope and tested JAR hashes
 are retained in [M12 verification](verification/m12.md). Complete core ZIPs are locally rehashed;
 native ZIP digests come from official metadata, with selected inventory/result entries independently

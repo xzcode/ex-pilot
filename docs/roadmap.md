@@ -1,5 +1,10 @@
 # Development roadmap
 
+The EX Pilot naming follow-up repairs the post-M12 branding regression and normalizes public
+desktop downloads while retaining installation/data compatibility. Its current-source acceptance
+is tracked separately in [branding verification](verification/branding.md); the historical M12
+results below are not substituted for the renamed source's gates. No M13 scope has been assigned.
+
 Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages; M7 local multi-agent implementation and all account-independent gates passed, including final-source three-platform core CI and native packages; M8 secure remote Worker implementation and all account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles. M9 authenticated remote human supervision implementation and all scoped account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles; M10 engineering automation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all twelve Linux browser cases and actual native package lifecycles; M11 quality/productization implementation and all scoped account-independent acceptance gates passed, including final-source three-platform core CI, all sixteen Linux browser cases and actual native package lifecycles; M12 team governance and commercial-service foundation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all eighteen Linux browser cases and actual native package lifecycles**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M12 verification](verification/m12.md), [M11 verification](verification/m11.md), [M10 verification](verification/m10.md), [M9 verification](verification/m9.md), [M8 verification](verification/m8.md), [M7 verification](verification/m7.md), [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
 
 | Stage | Scope | Acceptance gate |
@@ -235,15 +240,15 @@ productization is recorded below.
 - [x] Complete local regressions and final-source three-platform core CI: Linux 342 Java/0 skips/83 packaged groups; Windows 301 Java/41 skips/59 packaged groups; macOS 302 Java/40 skips/59 packaged groups. Pass all sixteen Linux browser cases and visually inspect the four-theme/Chinese-mobile success screenshots.
 - [x] Complete final-source actual native package lifecycles on Linux, Windows and macOS, including bundled-Java/CLI data-upgrade gates and four Linux native WebView checks; record actual execution jobs and artifact identities.
 
-Accepted source [8ff15d30](https://github.com/xzcode/execvori-ex/commit/8ff15d30fd1f16384d87c3c3ecc53973d245aa3a)
-passes [core CI](https://github.com/xzcode/execvori-ex/actions/runs/46805409032) and
-[native package CI](https://github.com/xzcode/execvori-ex/actions/runs/46805408890). The M11 fixture
+Accepted source [8ff15d30](https://github.com/xzcode/ex-pilot/commit/8ff15d30fd1f16384d87c3c3ecc53973d245aa3a)
+passes [core CI](https://github.com/xzcode/ex-pilot/actions/runs/46805409032) and
+[native package CI](https://github.com/xzcode/ex-pilot/actions/runs/46805408890). The M11 fixture
 evaluator passes eighteen contract cases on each of Linux and macOS. Windows passes six executed
 contract cases, records twelve as `NOT_RUN_UNSUPPORTED`, and passes two actual session-creation
 refusal checks for unsupported adapters. Contract results remain separate from independent task
 verification; fixture checks do not establish real-provider quality.
 
-[Draft PR #10](https://github.com/xzcode/execvori-ex/pull/10) remains on
+[Draft PR #10](https://github.com/xzcode/ex-pilot/pull/10) remains on
 `milestone/m11-quality-productization`, with base `milestone/m10-engineering-automation`.
 This documentation-only closeout leaves the accepted implementation unchanged; its CI evidence
 remains bound to the implementation commit above.
@@ -270,11 +275,11 @@ service, billing or public deployment was started by M11.
 - [x] Pass all eighteen Linux browser cases (fifteen rendered and three client-state checks), including actual team/device workflows, late-response isolation and 401 clearing; inspect English desktop, Chinese mobile and four-theme screenshots.
 - [x] Pass final-source Debian extracted lifecycle and four Linux native WebView checks, actual Windows NSIS installation/installed lifecycle and macOS ARM64 application lifecycle, with bundled M3/M11/M12 groups 3/5/4 on every platform.
 
-Accepted source [5e45bd57](https://github.com/xzcode/execvori-ex/commit/5e45bd57451522d1a28ec7db22d9168f50e172fd)
-passes [core CI](https://github.com/xzcode/execvori-ex/actions/runs/46826134793) and
-[native package CI](https://github.com/xzcode/execvori-ex/actions/runs/46826134795), both on attempt 1.
+Accepted source [5e45bd57](https://github.com/xzcode/ex-pilot/commit/5e45bd57451522d1a28ec7db22d9168f50e172fd)
+passes [core CI](https://github.com/xzcode/ex-pilot/actions/runs/46826134793) and
+[native package CI](https://github.com/xzcode/ex-pilot/actions/runs/46826134795), both on attempt 1.
 Actual checkout/build revision `6c5982fa1d03ed855ea67b0d0e0f0317165cca88` has the identical source
-tree. [Draft PR #11](https://github.com/xzcode/execvori-ex/pull/11) remains stacked on M11 and
+tree. [Draft PR #11](https://github.com/xzcode/ex-pilot/pull/11) remains stacked on M11 and
 unmerged. Documentation-only closure leaves implementation and packaged guides unchanged.
 
 The user authorized M12 development after M11 closure. The implemented scope evaluates optional

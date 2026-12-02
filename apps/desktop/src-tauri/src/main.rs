@@ -75,7 +75,7 @@ fn main() {
     let smoke = arguments == ["--smoke-test"];
     let ui_smoke = arguments == ["--ui-smoke-test"];
     if !arguments.is_empty() && !smoke && !ui_smoke {
-        eprintln!("Execvori desktop accepts no URLs, server paths or arbitrary service arguments.");
+        eprintln!("EX Pilot desktop accepts no URLs, server paths or arbitrary service arguments.");
         std::process::exit(2);
     }
     let context = tauri::generate_context!();

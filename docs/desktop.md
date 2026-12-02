@@ -1,6 +1,6 @@
 # Native desktop application
 
-Execvori EX's Tauri 2 shell displays the same Vue console as the local Web interface. A desktop
+EX Pilot's Tauri 2 shell displays the same Vue console as the local Web interface. A desktop
 package includes the Web-enabled server JAR, the offline-capable CLI and a Java 21 runtime built for that platform.
 End users do not need Node, Rust, Maven or a separately installed JVM. Linux needs WebKitGTK
 4.1; Windows requires Windows 10 1903 or later and uses WebView2. Current packages are unsigned development candidates, not a signed
@@ -126,9 +126,10 @@ Set `JAVA_HOME` to the full target-platform JDK, with `cargo` on PATH. Use `mvnw
 for macOS. Linux `.deb`, Windows NSIS `.exe` and macOS `.app` candidates appear under
 `apps/desktop/src-tauri/target/release/bundle/`. A macOS `.app` must retain its complete contents
 and executable permissions when transferred. The native CI artifact contains an inner
-`execvori-ex-macos.tar.gz`; extract that archive to restore the complete executable `.app`.
+`EX-Pilot-0.12.0-macos-arm64.tar.gz`; extract that archive to restore the complete executable `.app`.
+The internal `Execvori EX.app` directory retains its existing name for installation compatibility.
 
-`product_metadata.py` verifies the 0.11.0 product versions across Maven, Web/desktop package files,
+`product_metadata.py` verifies the 0.12.0 product versions across Maven, Web/desktop package files,
 locks, Cargo and Tauri. Runtime adapter/profile versions remain independent. CI passes its actual
 checkout SHA as Maven's `execvori.build.revision` and Rust's `EXECVORI_BUILD_REVISION`; the staged
 service/CLI metadata and native shell must agree. Ordinary local builds leave both at `unknown`.

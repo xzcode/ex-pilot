@@ -12,6 +12,11 @@
 
 EX Pilot is a local-first platform for running and coordinating AI agents across projects and execution environments. Its long-term direction combines adapters for existing agent runtimes with an independently developed harness.
 
+The [naming transition](docs/branding.md) covers the current EX Pilot display text, repository links
+and standardized desktop download names. The [branding verification record](docs/verification/branding.md)
+tracks the follow-up source separately from the original M12 acceptance below. Existing installation
+identifiers and data paths remain compatible; internal installer names may still use Execvori EX.
+
 ## Current scope: M12 teams and commercial-service foundations
 
 M12 adds explicit team ownership of projects and existing Workers, member-scoped device pairing,
@@ -22,9 +27,9 @@ resource assignment, and they cannot enlarge M9 human access or bypass M8 Worker
 Application artifacts are **0.12.0-SNAPSHOT**; Web/native packages are **0.12.0**, with additive
 schema 9 and M11's verified pre-migration snapshot. **M12 implementation and all scoped
 account-independent acceptance gates are complete.** Accepted source
-[5e45bd57](https://github.com/xzcode/execvori-ex/commit/5e45bd57451522d1a28ec7db22d9168f50e172fd)
-passes [core CI](https://github.com/xzcode/execvori-ex/actions/runs/46826134793) and
-[native package CI](https://github.com/xzcode/execvori-ex/actions/runs/46826134795), both on attempt 1:
+[5e45bd57](https://github.com/xzcode/ex-pilot/commit/5e45bd57451522d1a28ec7db22d9168f50e172fd)
+passes [core CI](https://github.com/xzcode/ex-pilot/actions/runs/46826134793) and
+[native package CI](https://github.com/xzcode/ex-pilot/actions/runs/46826134795), both on attempt 1:
 
 | Platform | Java tests passed | Explicit Java skips | Packaged groups passed |
 | --- | ---: | ---: | ---: |
@@ -39,7 +44,7 @@ lifecycles pass for the extracted Linux Debian package, installed Windows NSIS a
 macOS ARM64 application; Linux also passes four real native WebView checks. Bundled M12 executes
 its four-group subset, with human HTTPS and a separate Worker exercised by core CI instead.
 
-[Draft PR #11](https://github.com/xzcode/execvori-ex/pull/11) remains on
+[Draft PR #11](https://github.com/xzcode/ex-pilot/pull/11) remains on
 `milestone/m12-team-governance`, stacked on the accepted M11 documentation HEAD; it is not merged.
 The documentation-only closeout leaves the tested implementation and packaged guides unchanged.
 The [team services guide](docs/team-services.md) explains ownership, pairing, policy, usage and
@@ -60,9 +65,9 @@ evaluator separates protocol contracts from independently verified task results.
 
 The M11 baseline used **0.11.0-SNAPSHOT / 0.11.0**. **M11 implementation and all scoped
 account-independent acceptance gates are complete.** Accepted source
-[8ff15d30](https://github.com/xzcode/execvori-ex/commit/8ff15d30fd1f16384d87c3c3ecc53973d245aa3a)
-passes [core CI](https://github.com/xzcode/execvori-ex/actions/runs/46805409032) and
-[native package CI](https://github.com/xzcode/execvori-ex/actions/runs/46805408890):
+[8ff15d30](https://github.com/xzcode/ex-pilot/commit/8ff15d30fd1f16384d87c3c3ecc53973d245aa3a)
+passes [core CI](https://github.com/xzcode/ex-pilot/actions/runs/46805409032) and
+[native package CI](https://github.com/xzcode/ex-pilot/actions/runs/46805408890):
 
 | Platform | Java tests passed | Explicit Java skips | Packaged groups passed |
 | --- | ---: | ---: | ---: |
@@ -77,7 +82,7 @@ Linux and macOS. Windows passes six executed contract cases, records twelve as
 `NOT_RUN_UNSUPPORTED`, and passes two actual session-creation refusal checks for unsupported adapters.
 Independent task-verifier results remain separate from protocol-contract results.
 
-[Draft PR #10](https://github.com/xzcode/execvori-ex/pull/10) remains on
+[Draft PR #10](https://github.com/xzcode/ex-pilot/pull/10) remains on
 `milestone/m11-quality-productization`, with base `milestone/m10-engineering-automation`.
 This documentation-only closeout leaves the accepted implementation unchanged; CI evidence stays
 bound to that implementation commit. See [product quality and data protection](docs/product-quality.md)
@@ -101,7 +106,7 @@ workspace bindings, durable leases, approval/event/artifact forwarding and conse
 revocation and crash recovery. The Worker runs as an independent process with its own local store.
 
 **M8 implementation and all account-independent acceptance gates are complete.** Accepted source
-[a70acdbc](https://github.com/xzcode/execvori-ex/commit/a70acdbc1cec26154ff43a2e5e8bc7cbd649b319)
+[a70acdbc](https://github.com/xzcode/ex-pilot/commit/a70acdbc1cec26154ff43a2e5e8bc7cbd649b319)
 passed Linux/Windows/macOS core CI and actual native desktop package lifecycles, including Linux
 browser/native WebView flows, the installed Windows NSIS package and the macOS ARM64 application.
 The [M8 record](docs/verification/m8.md) identifies the exact source, successful jobs and coverage.
@@ -112,13 +117,13 @@ revocable sessions and responsive mobile supervision of approvals, cancellation,
 artifacts. It preserves the local management and Worker credential boundaries.
 
 **M9 implementation and all scoped account-independent acceptance gates are complete.** Accepted
-source [3bbf2cfa](https://github.com/xzcode/execvori-ex/commit/3bbf2cfa2559f54f82c3e7286dd717941e93ea4e)
+source [3bbf2cfa](https://github.com/xzcode/ex-pilot/commit/3bbf2cfa2559f54f82c3e7286dd717941e93ea4e)
 passes Linux/Windows/macOS core CI and actual native package lifecycles. Linux passes 317 Java
 tests, 67 packaged groups and all eight browser flows plus three client-state checks; Windows
 passes 276 Java tests with 41 explicit skips, macOS 277 with 40, and both pass 43 packaged groups.
 All three platforms execute the ten M9 HTTPS groups. The [M9 verification record](docs/verification/m9.md)
 retains exact source/tree equality, actual jobs, artifacts, fixture corrections and the macOS
-runner retries. [Draft PR #8](https://github.com/xzcode/execvori-ex/pull/8) remains stacked on M8.
+runner retries. [Draft PR #8](https://github.com/xzcode/ex-pilot/pull/8) remains stacked on M8.
 M10 engineering automation is implemented below. Mobile support is responsive Web;
 public WAN deployment and live-provider acceptance remain separate.
 
@@ -129,12 +134,12 @@ approval. Unknown effects retain their operation intent and workspace guard; the
 automatically replayed. M9 human roles do not gain engineering mutation authority.
 
 **M10 implementation and all scoped account-independent acceptance gates are complete.** Accepted
-source [39a6876f](https://github.com/xzcode/execvori-ex/commit/39a6876f2a491bc913d2d6d1c3cb559946376fb4)
+source [39a6876f](https://github.com/xzcode/ex-pilot/commit/39a6876f2a491bc913d2d6d1c3cb559946376fb4)
 passes final-source three-platform core CI and actual native package lifecycles. Linux passes 334
 Java tests, 77 packaged groups and nine browser flows plus three client-state checks; Windows
 passes 293 Java tests with 41 explicit skips, macOS 294 with 40, and both pass 53 packaged groups.
 Every platform passes all ten M10 groups. English desktop and Chinese mobile success screenshots
-are visually inspected. [Draft PR #9](https://github.com/xzcode/execvori-ex/pull/9) remains stacked
+are visually inspected. [Draft PR #9](https://github.com/xzcode/ex-pilot/pull/9) remains stacked
 on the final M9 source. The [engineering guide](docs/engineering-automation.md) explains
 configuration, source binding and reconciliation; [M10 verification](docs/verification/m10.md)
 records exact source/tree equality, actual jobs, artifacts and earlier corrections. Product
@@ -281,7 +286,7 @@ are outside this M8 profile. Provider credentials stay on the Worker host.
 
 ## Native model API and tools
 
-Choose `native-api` for Execvori's own model/tool loop. The operator configures an HTTPS Chat
+Choose `native-api` for EX Pilot's own model/tool loop. The operator configures an HTTPS Chat
 Completions endpoint, a model and an API-key environment variable name. Discovery shows the
 destination; prompts and selected tool results are sent there only after explicitly enabling the
 runtime and authorizing a workspace. File writes show complete before/after content for review.

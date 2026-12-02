@@ -9,7 +9,7 @@
   <packaging>pom</packaging>
   <name>EX Pilot</name>
   <description>AI Agent Control &amp; Execution Platform</description>
-  <url>https://github.com/xzcode/execvori-ex</url>
+  <url>https://github.com/xzcode/ex-pilot</url>
   <licenses>
     <license>
       <name>Apache License, Version 2.0</name>
@@ -18,8 +18,8 @@
     </license>
   </licenses>
   <scm>
-    <connection>scm:git:https://github.com/xzcode/execvori-ex.git</connection>
-    <url>https://github.com/xzcode/execvori-ex</url>
+    <connection>scm:git:https://github.com/xzcode/ex-pilot.git</connection>
+    <url>https://github.com/xzcode/ex-pilot</url>
     <tag>HEAD</tag>
   </scm>
   <properties>

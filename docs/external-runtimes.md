@@ -27,7 +27,7 @@ refused. Upgrade support requires reviewing those boundaries and repeating the
 CLI and live gates. Claude must confirm `hook_on_failure_supported` and must not report
 `hooks_applied: false`; an unsupported acknowledgement prevents the task from being submitted.
 
-The CLI owns authentication. Execvori does not collect, copy, migrate or store provider credentials.
+The CLI owns authentication. EX Pilot does not collect, copy, migrate or store provider credentials.
 Claude uses its official `auth status` command. OpenCode deliberately does **not** launch
 `auth list` as a preflight: that command connects to or starts a server that can run scheduled work.
 A successful executable check is distinct from model availability and successful task execution.
@@ -41,7 +41,7 @@ recorded automation messages. Its credential store is also in that database; a r
 empty database could omit organization policies attached to a stored account.
 
 Consequently, the adapter **refuses the shared-database mode**. It requires the operator to have
-already selected `OPENCODE_DB=:memory:` in the Execvori server's environment. It never selects
+already selected `OPENCODE_DB=:memory:` in the EX Pilot server's environment. It never selects
 this mode automatically for an existing installation and never clears or replaces the original
 provider database. Cached OAuth and other persistent-account integrations are unsupported.
 
@@ -193,7 +193,7 @@ These are **tool and protocol boundaries, not an operating-system sandbox**. The
 its implementation, host-managed policy code and model transport remain trusted. Provider startup
 may inspect host configuration internally; the context checks prevent unsupported automatic
 content from reaching a model and must not be described as proof of zero internal provider reads.
-The adapter does not isolate concurrent changes made outside Execvori by another host process.
+The adapter does not isolate concurrent changes made outside EX Pilot by another host process.
 Unsupported configurations fail closed and require a supported host/configuration rather than a
 permission bypass.
 

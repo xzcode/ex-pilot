@@ -36,9 +36,9 @@ The store commits the creation intent, child project and initial session togethe
 changes the filesystem. Git creates a locked worktree with the durable UUID in the lock reason.
 An additional ownership marker inside Git's worktree administration directory preserves proof
 of ownership across an interrupted unlock/removal. These are Git metadata, outside the tracked
-checkout. The public `locked` inventory flag therefore includes Execvori's managed lock.
+checkout. The public `locked` inventory flag therefore includes EX Pilot's managed lock.
 
-Before cleanup, Execvori verifies the canonical checkout path, recorded repository metadata
+Before cleanup, EX Pilot verifies the canonical checkout path, recorded repository metadata
 directory, branch association, Git pointer/backlink and ownership markers. It refuses moved or
 replaced directories, changed ownership locks and unmanaged checkouts. The source and child
 projects must have no queued, running, waiting or paused attempts, no active workers and no

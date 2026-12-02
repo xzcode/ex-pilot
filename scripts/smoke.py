@@ -71,7 +71,7 @@ def main():
         require(result.returncode == expected_code, f"CLI {arguments}: {result.returncode}\n{stdout}\n{stderr}")
         return stdout
 
-    require("Execvori" in cli("--help"), "CLI help did not identify the application")
+    require("EX Pilot" in cli("--help"), "CLI help did not identify EX Pilot")
     require(version in cli("--version"), "CLI version does not match the Maven project")
     require("stub" in cli("runtimes"), "CLI does not list the stub runtime")
     output = cli("demo", "--prompt", "检查 M0 运行接口")
