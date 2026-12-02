@@ -9,7 +9,8 @@ are now integrated into `master` through PR #12, with all ten milestone PRs merg
 final-master CI. M13 now develops verifiable preview distribution: an offline artifact
 verifier/assembler and an explicitly invoked draft-prerelease preparation workflow. Its scope preserves the
 DEVELOPMENT channel, unsigned/non-notarized packages and existing product versions; implementation
-and acceptance are in progress. This slice also closes seven confirmed review findings in execution
+is merged through PR #13 after complete PR acceptance. Final-master core/native gates also pass
+on all three platforms; actual draft preparation remains in progress. This slice also closes seven confirmed review findings in execution
 ownership, cancellation, submission recovery, Git evidence and native tool request construction;
 [M13 verification](verification/m13.md) keeps their new source acceptance separate from the integration baseline.
 
@@ -30,7 +31,7 @@ Milestones are acceptance gates, not delivery-date promises. Status: **M1 comple
 | M10 — implementation/account-independent gates passed | Engineering automation | Build/test/review pipeline, milestone tracking, scoped Git/CI/deployment integrations |
 | M11 — implementation/account-independent gates passed | Quality and productization | Verified cross-platform packages, localization/themes, manual upgrades and isolated recovery, adapter contracts and independently verified fixture tasks |
 | M12 — implementation/account-independent gates passed | Team governance and commercial-service foundations | Enforced resource/member policies, fixed observed usage, and an explicit hosted-service/billing integration evaluation |
-| M13 — implementation in progress | Verifiable preview distribution | Offline artifact/source/checksum validation, complete three-platform assembly and explicitly invoked draft preparation with truthful development/signing metadata |
+| M13 — implementation merged, draft acceptance in progress | Verifiable preview distribution | Offline artifact/source/checksum validation, complete three-platform assembly and explicitly invoked draft preparation with truthful development/signing metadata |
 
 Security, observability, accessibility and validation are continuous requirements, not deferred until late milestones. Do not claim a stage complete if critical real-world acceptance is missing.
 
