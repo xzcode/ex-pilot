@@ -1,6 +1,6 @@
 export const qualityMessages = {
   en: {
-    about: 'About', aboutTitle: 'About Execvori EX', aboutNote: 'Version and data compatibility for this local installation.',
+    about: 'About', aboutTitle: 'About EX Pilot', aboutNote: 'Version and data compatibility for this local installation.',
     aboutVersion: 'Application version', aboutBuild: 'Build revision', aboutDevelopment: 'Development candidate',
     aboutUnsigned: 'Unsigned package', aboutRuntime: 'Java runtime', aboutPlatform: 'Platform',
     aboutData: 'Data format', aboutDataCurrent: 'Compatible with this application', aboutUpgradeBackup: 'Upgrade protection',
@@ -14,7 +14,7 @@ export const qualityMessages = {
     approvalPending: 'Pending', approvalApproved: 'Approved', approvalDenied: 'Denied', approvalExpired: 'Expired'
   },
   zh: {
-    about: '关于', aboutTitle: '关于 Execvori EX', aboutNote: '查看本机安装的版本与数据兼容信息。',
+    about: '关于', aboutTitle: '关于 EX Pilot', aboutNote: '查看本机安装的版本与数据兼容信息。',
     aboutVersion: '应用版本', aboutBuild: '构建版本', aboutDevelopment: '开发候选版本',
     aboutUnsigned: '未签名软件包', aboutRuntime: 'Java 运行环境', aboutPlatform: '平台',
     aboutData: '数据格式', aboutDataCurrent: '与当前应用兼容', aboutUpgradeBackup: '升级保护',

@@ -23,7 +23,7 @@ onUnmounted(() => { disposed = true; abort.abort() })
   <App v-if="state?.mode==='local'" />
   <RemoteConsole v-else-if="state?.mode==='remote'" :initial="state" @consumed="state={mode:'remote',authenticated:false}" />
   <main v-else class="access-boot" :aria-busy="loading">
-    <img :src="brandIcon" width="64" height="64" alt=""><h1>Execvori EX</h1>
+    <img :src="brandIcon" width="64" height="64" alt=""><h1>EX Pilot</h1>
     <p :role="failed?'alert':'status'">{{failed?t('accessBootstrapError'):t('accessAuthChecking')}}</p>
     <button v-if="failed" :disabled="loading" @click="load">{{t('refresh')}}</button>
   </main>

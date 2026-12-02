@@ -39,7 +39,7 @@ fn message(app: &tauri::AppHandle, text: &str) {
         let _ = window.eval(&format!(
             "document.body.replaceChildren(Object.assign(document.createElement('main'), {{textContent: {encoded}}}));"
         ));
-        let _ = window.set_title("Execvori EX — Local service");
+        let _ = window.set_title("EX Pilot — Local service");
     }
 }
 
@@ -112,7 +112,7 @@ fn main() {
             let title_state = setup_state.clone();
             let smoke_script = native_smoke_script(&data.to_string_lossy());
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("Execvori EX")
+                .title("EX Pilot")
                 .inner_size(1280.0, 850.0)
                 .min_inner_size(820.0, 580.0)
                 .data_directory(data.join("webview"))
@@ -185,7 +185,7 @@ fn main() {
                             if state.closing.load(Ordering::Acquire) { return; }
                             let mut active = state.backend.lock().unwrap();
                             if !active.as_mut().is_some_and(|backend| backend.is_running().unwrap_or(false)) {
-                                message(&handle, "The local service stopped. Close and reopen Execvori EX to recover retained history. Interrupted workspace guards require reconciliation.");
+                                message(&handle, "The local service stopped. Close and reopen EX Pilot to recover retained history. Interrupted workspace guards require reconciliation.");
                                 return;
                             }
                         }
@@ -203,7 +203,7 @@ fn main() {
             Ok(())
         })
         .build(context)
-        .expect("Cannot initialize Execvori EX desktop");
+        .expect("Cannot initialize EX Pilot desktop");
     app.run(move |handle, event| {
         match event {
             RunEvent::WindowEvent {

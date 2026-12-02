@@ -7,7 +7,7 @@
   <artifactId>execvori-ex</artifactId>
   <version>0.12.0-SNAPSHOT</version>
   <packaging>pom</packaging>
-  <name>Execvori EX</name>
+  <name>EX Pilot</name>
   <description>AI Agent Control &amp; Execution Platform</description>
   <url>https://github.com/xzcode/execvori-ex</url>
   <licenses>
@@ -197,7 +197,7 @@
               <rules>
                 <requireJavaVersion>
                   <version>[21,26)</version>
-                  <message>Build Execvori EX with JDK 21 (baseline) or a compatible JDK up to 25.</message>
+                  <message>Build EX Pilot with JDK 21 (baseline) or a compatible JDK up to 25.</message>
                 </requireJavaVersion>
                 <requireMavenVersion>
                   <version>[3.9.11,4)</version>

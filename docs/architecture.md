@@ -1,4 +1,4 @@
-# Execvori EX architecture
+# EX Pilot architecture
 
 This document describes execution, supervision, data protection and team governance through the M12 candidate and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) defines the adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records durable control, [ADR 0006](adr/0006-optional-codex-app-server.md) the optional Codex process boundary, [ADR 0007](adr/0007-authenticated-remote-worker.md) the separate Worker transport, and [ADR 0008](adr/0008-authenticated-remote-supervision.md) project-scoped human supervision. [ADR 0010](adr/0010-product-quality-and-data-protection.md) records M11 product/data protection; [ADR 0011](adr/0011-team-governance-and-usage.md) records M12 governance and observed usage. Implementation status and observed real-provider acceptance remain separately tracked.
 

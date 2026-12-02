@@ -1,6 +1,8 @@
-# Execvori EX
+# EX Pilot
 
-<img src="assets/ex-brand/icon.png" width="80" height="80" alt="Execvori EX logo" />
+> 原名 Execvori EX；现有仓库、应用标识、CLI 与数据路径保持兼容，目标仓库名为 ex-pilot。
+
+<img src="assets/ex-brand/icon.png" width="80" height="80" alt="EX Pilot logo" />
 
 **统一 AI 智能体控制与执行平台**
 
@@ -8,7 +10,7 @@
 
 [English](README.md) · [开发指南](docs/development.md) · [架构](docs/architecture.md) · [开发路线](docs/roadmap.md)
 
-Execvori EX 是本地优先的 AI Agent 管理与执行平台，长期采用第三方运行时适配与自研 Harness 并行发展的路线。
+EX Pilot 是本地优先的 AI Agent 管理与执行平台，长期采用第三方运行时适配与自研 Harness 并行发展的路线。
 
 ## 当前范围：M12 团队治理与商业服务基础
 
@@ -116,7 +118,7 @@ M8 新增独立的认证 TLS Worker 通道、短期注册、明确的远端工�
 M7 新增持久化依赖图、独立 Git worktree 内的有限并发、整组取消和带 SHA-256 的真实文件重叠与工具执行证据。
 任务组全部运行成功后进入“等待验收”，保留人工整合与独立验收步骤。详见[多 Agent 指南](docs/multi-agent.md)和[M7 验收记录](docs/verification/m7.md)。
 
-Execvori 已具备 SQLite 项目、会话、任务、有序事件、审批与产物存储，以及本地 WebFlux API、
+EX Pilot 已具备 SQLite 项目、会话、任务、有序事件、审批与产物存储，以及本地 WebFlux API、
 CLI、Vue 控制台和 Tauri 桌面端。可选 Codex、Claude Code、OpenCode 适配器与新增 `native-api`
 共用工作区授权、持久化事件、取消和恢复流程。原生 Harness 提供直连流式模型 HTTP、类型化文件工具、
 逐次审批的固定命令、上下文压缩及显式检查点续跑。M6 新增可选本地 MCP 工具、版本与 SHA-256
@@ -150,7 +152,7 @@ CLI、Vue 控制台和 Tauri 桌面端。可选 Codex、Claude Code、OpenCode �
 此前的 [M2 Codex 真实验收](docs/verification/m2.md)继续独立跟踪，不会因 M3 推进而自动完成。
 
 提示词、工作区路径和保留的输出以明文存入 SQLite。启用后的供应商可以接收项目上下文并修改明确
-授权的 Git 工作区。Execvori 不复制供应商认证文件，不提供订阅，也不存储供应商凭据。
+授权的 Git 工作区。EX Pilot 不复制供应商认证文件，不提供订阅，也不存储供应商凭据。
 详见[本地执行边界](docs/security/threat-model.md)。
 
 ## Web 与桌面工作流程

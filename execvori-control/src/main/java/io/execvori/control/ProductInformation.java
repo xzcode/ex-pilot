@@ -29,7 +29,7 @@ public record ProductInformation(String product, String version, String releaseV
                 || !milestone.matches("M[0-9]+") || !"DEVELOPMENT".equals(channel)) {
             throw new IllegalStateException("Product build metadata is invalid");
         }
-        return new ProductInformation("Execvori EX", version, version.replace("-SNAPSHOT", ""),
+        return new ProductInformation("EX Pilot", version, version.replace("-SNAPSHOT", ""),
                 milestone, channel, revision);
     }
 }

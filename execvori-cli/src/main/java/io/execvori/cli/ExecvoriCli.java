@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
 public final class ExecvoriCli {
     public static final String VERSION = ProductInformation.current().version();
     private static final String MILESTONE = ProductInformation.current().milestone();
-    private static final String DEFAULT_PROMPT = "Verify the Execvori EX M0 runtime contract.";
+    private static final String DEFAULT_PROMPT = "Verify the EX Pilot M0 runtime contract.";
     private final DemoService demos;
 
     public ExecvoriCli() {
@@ -57,7 +57,7 @@ public final class ExecvoriCli {
                 }
                 case "version", "--version", "-V" -> {
                     requireSingleArgument(args);
-                    out.println("Execvori EX " + VERSION + " (" + MILESTONE + " candidate)");
+                    out.println("EX Pilot " + VERSION + " (" + MILESTONE + " candidate)");
                 }
                 case "runtimes" -> {
                     if (args.length == 2 && "status".equals(args[1])) {
@@ -77,7 +77,7 @@ public final class ExecvoriCli {
                 }
                 case "doctor" -> {
                     requireSingleArgument(args);
-                    out.println("Execvori EX " + VERSION + " (" + MILESTONE + " candidate)");
+                    out.println("EX Pilot " + VERSION + " (" + MILESTONE + " candidate)");
                     out.println("Java: " + Runtime.version());
                     out.println("Local demo storage: IN_MEMORY (not persisted)");
                     out.println("Persistent commands: local HTTP control server backed by SQLite.");
@@ -141,7 +141,7 @@ public final class ExecvoriCli {
     }
 
     private static void printHelp(PrintWriter out) {
-        out.println("Execvori EX " + VERSION + " — local " + MILESTONE + " candidate command line");
+        out.println("EX Pilot " + VERSION + " — local " + MILESTONE + " candidate command line");
         out.println("Usage: java -jar execvori-cli-" + VERSION + ".jar [--server URL] <command>");
         out.println();
         out.println("Commands:");

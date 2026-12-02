@@ -513,7 +513,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
   <div class="app">
     <a class="skip-link" href="#main-content">{{t('skipContent')}}</a>
     <header class="topbar">
-      <div class="brand"><img class="brand-icon" :src="brandIcon" width="40" height="40" alt=""><div><h1>Execvori EX</h1><p>{{ t('subtitle') }}</p></div></div>
+      <div class="brand"><img class="brand-icon" :src="brandIcon" width="40" height="40" alt=""><div><h1>EX Pilot</h1><p>{{ t('subtitle') }}</p></div></div>
       <div class="top-tools">
         <span class="local-tag">{{ t('localOnly') }}</span>
         <button class="quiet" :aria-expanded="showAccess" :disabled="busy" @click="showAccess=!showAccess">{{t('accessTitle')}}</button>
@@ -743,6 +743,6 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
       </main>
     </div>
     <AboutDialog v-if="showAbout" @close="showAbout=false" />
-    <footer><span>{{system?.version??'Execvori EX'}} · {{system?.milestone??'—'}} · {{system?.storageMode??'—'}}</span><span>{{busy?t('busy'):t('localOnly')}}</span></footer>
+    <footer><span>{{system?.version??'EX Pilot'}} · {{system?.milestone??'—'}} · {{system?.storageMode??'—'}}</span><span>{{busy?t('busy'):t('localOnly')}}</span></footer>
   </div>
 </template>

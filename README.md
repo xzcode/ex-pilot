@@ -1,6 +1,8 @@
-# Execvori EX
+# EX Pilot
 
-<img src="assets/ex-brand/icon.png" width="80" height="80" alt="Execvori EX logo" />
+> Formerly Execvori EX. Existing repository, application identity, CLI and data paths are unchanged. The planned repository name is ex-pilot.
+
+<img src="assets/ex-brand/icon.png" width="80" height="80" alt="EX Pilot logo" />
 
 **AI Agent Control & Execution Platform**
 
@@ -8,7 +10,7 @@
 
 [简体中文](README.zh-CN.md) · [Development guide](docs/development.md) · [Architecture](docs/architecture.md) · [Roadmap](docs/roadmap.md)
 
-Execvori EX is a local-first platform for running and coordinating AI agents across projects and execution environments. Its long-term direction combines adapters for existing agent runtimes with an independently developed harness.
+EX Pilot is a local-first platform for running and coordinating AI agents across projects and execution environments. Its long-term direction combines adapters for existing agent runtimes with an independently developed harness.
 
 ## Current scope: M12 teams and commercial-service foundations
 
@@ -83,7 +85,7 @@ and [M11 verification](docs/verification/m11.md) for scope, jobs and artifact id
 Real-provider/account acceptance remains separately deferred. Packages remain unsigned development
 candidates, and updates require manual replacement of a complete package. M12 acceptance is described above.
 
-Execvori has SQLite-backed projects, sessions, runs, ordered events and approvals, with a local
+EX Pilot has SQLite-backed projects, sessions, runs, ordered events and approvals, with a local
 WebFlux API, CLI, Vue console and Tauri desktop shell. Optional Codex, Claude Code and OpenCode
 adapters and the new `native-api` harness share workspace grants, durable events, cancellation and
 recovery. The native harness adds direct streaming model HTTP, typed file tools, individually
@@ -177,7 +179,7 @@ tested source. A version probe, protocol fixture or CLI handshake alone does not
 [M2 real Codex gate](docs/verification/m2.md) remains independently tracked; M3 does not erase it.
 
 Prompts, workspace paths and retained output are stored in plaintext SQLite. Enabled providers can
-receive project context and edit an explicitly authorized Git checkout. Execvori does not copy
+receive project context and edit an explicitly authorized Git checkout. EX Pilot does not copy
 provider authentication files, provide subscriptions or store provider credentials. See the
 [local execution boundary](docs/security/threat-model.md).
 

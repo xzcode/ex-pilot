@@ -6,7 +6,7 @@
     <groupId>io.execvori</groupId><artifactId>execvori-ex</artifactId><version>0.12.0-SNAPSHOT</version>
   </parent>
   <artifactId>execvori-control</artifactId>
-  <name>Execvori Control</name>
+  <name>EX Pilot Control</name>
   <dependencies>
     <dependency><groupId>io.execvori</groupId><artifactId>execvori-runtime-stub</artifactId><version>${project.version}</version></dependency>
     <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>

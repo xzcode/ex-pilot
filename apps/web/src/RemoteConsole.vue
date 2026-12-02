@@ -293,7 +293,7 @@ onUnmounted(() => {
   <div class="app remote-console">
     <a class="skip-link" href="#remote-content">{{t('skipContent')}}</a>
     <header class="topbar remote-topbar">
-      <div class="brand"><img class="brand-icon" :src="brandIcon" width="40" height="40" alt=""><div><h1>Execvori EX</h1><p>{{t('accessRemote')}}</p></div></div>
+      <div class="brand"><img class="brand-icon" :src="brandIcon" width="40" height="40" alt=""><div><h1>EX Pilot</h1><p>{{t('accessRemote')}}</p></div></div>
       <div class="top-tools">
         <PreferenceControls />
         <button v-if="device" :disabled="busy" @click="signOut">{{t('accessSignOut')}}</button>
@@ -357,6 +357,6 @@ onUnmounted(() => {
         <section v-else class="placeholder access-card"><div class="placeholder-icon" aria-hidden="true">◈</div><p>{{t('accessSelectRun')}}</p></section>
       </main>
     </template>
-    <footer><span>Execvori EX</span><span>{{t('accessRemote')}}</span></footer>
+    <footer><span>EX Pilot</span><span>{{t('accessRemote')}}</span></footer>
   </div>
 </template>

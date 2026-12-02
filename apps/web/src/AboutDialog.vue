@@ -67,7 +67,7 @@ onUnmounted(() => { disposed = true; abort.abort(); dialog.value?.close() })
 
 <template>
   <dialog ref="dialog" class="about-dialog" aria-labelledby="about-title" aria-describedby="about-note" @keydown="keepFocusInDialog" @close="emit('close')">
-    <header class="about-heading"><div><p class="eyebrow">Execvori EX</p><h2 id="about-title">{{t('aboutTitle')}}</h2></div><button type="button" :aria-label="t('aboutClose')" autofocus @click="dialog?.close()">{{t('close')}}</button></header>
+    <header class="about-heading"><div><p class="eyebrow">EX Pilot</p><h2 id="about-title">{{t('aboutTitle')}}</h2></div><button type="button" :aria-label="t('aboutClose')" autofocus @click="dialog?.close()">{{t('close')}}</button></header>
     <p id="about-note" class="muted">{{t('aboutNote')}}</p>
     <p v-if="loading" class="about-status muted" role="status">{{t('busy')}}</p>
     <p v-if="failed" class="about-status about-error" role="alert">{{t('aboutLoadFailed')}}</p>
