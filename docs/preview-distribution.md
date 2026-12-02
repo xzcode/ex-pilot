@@ -5,18 +5,42 @@
 M13 prepares a reviewable preview from existing successful master builds. It does not rebuild,
 re-sign, repackage or execute downloaded application packages. The product stays
 `0.12.0-SNAPSHOT` / `0.12.0` on the DEVELOPMENT channel, with unsigned packages and no macOS
-notarization. Its first intended tag is `v0.12.0-preview.1`.
+notarization. **M13's scoped delivery and draft acceptance are complete** for `v0.12.0-preview.1`.
 
 The **Prepare preview release** workflow, defined in `.github/workflows/preview-release.yml`,
 creates only a GitHub **draft** with `prerelease: true`. There is no public-publish option.
 The actual dependency-graph attribution review for public distribution remains incomplete;
 checking required license/notice files is a consistency gate, not completion of that review.
-The first delivery is a draft with verifiable three-platform downloads and review metadata.
+The first delivery is a verified draft with three-platform downloads and review metadata.
 
 [Integration verification](verification/integration.md) records the integrated source and its CI;
 [the bilingual release notes](releases/0.12.0-preview.md) describe the application, compatible
 installation identities and manual replacement procedure. M13 work and draft preparation do not
 silently complete the deferred real-provider gates.
+
+## Verified first draft
+
+[Prepare preview release 46916597811](https://github.com/xzcode/ex-pilot/actions/runs/46916597811)
+completes successfully on attempt 1 after the explicit request is merged through
+[PR #14](https://github.com/xzcode/ex-pilot/pull/14). The actual prepare job downloads and checks
+the selected official native ZIPs, then assembles the original packages unchanged. The publisher
+uploads eight assets and checks each reported server size/SHA-256 against its validated local
+file. Independent review of the completed logs and release/assets API confirms those matches.
+
+| Identity / observation | Verified value |
+| --- | --- |
+| Package source / embedded build revision | `6822015c83722303be7708eac919fb492047745d` |
+| Trusted publisher revision | `b5889846fe99a7ef25a763e938271950c488cc3c` |
+| Draft Release | [466524689](https://github.com/xzcode/ex-pilot/releases/tag/untagged-2d96b37c7aa76b9edb33) |
+| Tag name / target | `v0.12.0-preview.1` / `6822015c83722303be7708eac919fb492047745d` |
+| Observed release state | `draft: true`, `prerelease: true`, `published_at: null` |
+| Uploaded assets | Eight, all with matching server-reported size and SHA-256; the three package hashes match the selected master-native receipts |
+
+Use the observed draft link above to review this delivery. The preview has not been publicly
+published. The publisher revision supplies the trusted workflow/request/notes and is distinct
+from the source of the reused packages. Later documentation-only revisions record the completed
+delivery without changing the package revision or the already uploaded release-note asset.
+Detailed run, archive, manifest and asset identities remain in [M13 verification](verification/m13.md).
 
 ## Inputs and two explicit entry points
 
@@ -26,16 +50,16 @@ Do not replace it with a documentation or workflow commit merely to make the rev
 The selected build must come from this repository's `push` to `master`; PR merge builds, forks,
 other branches and run/source mismatches are refused.
 
-The first candidate selects the corrected M13 master merged through
+The completed first candidate selects the corrected M13 master merged through
 [PR #13](https://github.com/xzcode/ex-pilot/pull/13). It contains the seven follow-up corrections
-recorded in [M13 verification](verification/m13.md). Draft preparation requires both exact-source
-master runs below to finish successfully; the earlier integration packages cannot substitute for them.
+recorded in [M13 verification](verification/m13.md). Both exact-source master runs below finish
+successfully before draft preparation; the earlier integration packages are not used for this delivery.
 
 | Input | Value |
 | --- | --- |
 | Package source | `6822015c83722303be7708eac919fb492047745d` |
-| Core run | `46906353718` |
-| Native run | `46906353714` |
+| Core run | [46906353718](https://github.com/xzcode/ex-pilot/actions/runs/46906353718), success on workflow attempt 2 |
+| Native run | [46906353714](https://github.com/xzcode/ex-pilot/actions/runs/46906353714), success on workflow attempt 3 |
 | Preview tag | `v0.12.0-preview.1` |
 
 A successful request requires both selected runs to have completed successfully. Historical
@@ -48,6 +72,10 @@ For this candidate, core succeeds on workflow attempt 2 and native succeeds on a
 only the initially unassigned macOS jobs are retried, with successful Linux/Windows executions
 retained. All three package revisions are the exact source above.
 
+The input values and invocation examples below record this completed first request. A draft with
+this tag name now exists, so submitting it again is refused. A later preview requires its own verified source builds
+and a new tag; existing drafts/assets are never replaced by these tools.
+
 ### Run workflow manually
 
 On GitHub Actions, select **Prepare preview release**, select the trusted `master` workflow revision,
@@ -56,8 +84,8 @@ and provide the four `workflow_dispatch` inputs: `source_sha`, `core_run_id`, `n
 
 ### Commit a reviewable draft request
 
-A push to master changing the exact file `.github/preview-request.json` can request the same draft
-preparation. Its complete schema is:
+A push to master changing the exact file `.github/preview-request.json` can request draft
+preparation. The complete request used for the first delivery is:
 
 ```json
 {
@@ -141,7 +169,8 @@ and GitHub-reported digests are evidence inputs, not independent publisher authe
 ## Draft creation and assets
 
 `scripts/publish_preview.py` accepts the verified candidate directory, exact source, unique preview
-tag and trusted Markdown notes. For example:
+tag and trusted Markdown notes. The first delivery uses these values; its existing draft prevents
+this invocation from creating another draft:
 
 ```sh
 python3 scripts/publish_preview.py \

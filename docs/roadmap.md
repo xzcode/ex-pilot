@@ -6,15 +6,19 @@ is tracked separately in [branding verification](verification/branding.md); the 
 results below are not substituted for the renamed source's gates. M3–M12 and the branding follow-up
 are now integrated into `master` through PR #12, with all ten milestone PRs merged. The
 [integration record](verification/integration.md) identifies the source-tree comparison and separate
-final-master CI. M13 now develops verifiable preview distribution: an offline artifact
-verifier/assembler and an explicitly invoked draft-prerelease preparation workflow. Its scope preserves the
-DEVELOPMENT channel, unsigned/non-notarized packages and existing product versions; implementation
-is merged through PR #13 after complete PR acceptance. Final-master core/native gates also pass
-on all three platforms; actual draft preparation remains in progress. This slice also closes seven confirmed review findings in execution
-ownership, cancellation, submission recovery, Git evidence and native tool request construction;
-[M13 verification](verification/m13.md) keeps their new source acceptance separate from the integration baseline.
+final-master CI. **M13's scoped verifiable preview distribution and draft acceptance are complete.**
+The offline artifact verifier/assembler and explicitly invoked workflow preserve the DEVELOPMENT
+channel, unsigned/non-notarized packages and existing product versions. Implementation is merged
+through PR #13 after complete PR acceptance, and the independent final-master core/native gates
+also pass on all three platforms. [Draft preparation 46916597811](https://github.com/xzcode/ex-pilot/actions/runs/46916597811)
+passes on attempt 1 and produces the verified
+[v0.12.0-preview.1 draft](https://github.com/xzcode/ex-pilot/releases/tag/untagged-2d96b37c7aa76b9edb33)
+with all eight assets; it remains unpublished. This slice also closes seven confirmed review findings
+in execution ownership, cancellation, submission recovery, Git evidence and native tool request
+construction. [M13 verification](verification/m13.md) records the actual source, publisher revision,
+run attempts and uploaded asset evidence separately from the integration baseline.
 
-Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages; M7 local multi-agent implementation and all account-independent gates passed, including final-source three-platform core CI and native packages; M8 secure remote Worker implementation and all account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles. M9 authenticated remote human supervision implementation and all scoped account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles; M10 engineering automation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all twelve Linux browser cases and actual native package lifecycles; M11 quality/productization implementation and all scoped account-independent acceptance gates passed, including final-source three-platform core CI, all sixteen Linux browser cases and actual native package lifecycles; M12 team governance and commercial-service foundation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all eighteen Linux browser cases and actual native package lifecycles**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M12 verification](verification/m12.md), [M11 verification](verification/m11.md), [M10 verification](verification/m10.md), [M9 verification](verification/m9.md), [M8 verification](verification/m8.md), [M7 verification](verification/m7.md), [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
+Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages; M7 local multi-agent implementation and all account-independent gates passed, including final-source three-platform core CI and native packages; M8 secure remote Worker implementation and all account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles. M9 authenticated remote human supervision implementation and all scoped account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles; M10 engineering automation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all twelve Linux browser cases and actual native package lifecycles; M11 quality/productization implementation and all scoped account-independent acceptance gates passed, including final-source three-platform core CI, all sixteen Linux browser cases and actual native package lifecycles; M12 team governance and commercial-service foundation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all eighteen Linux browser cases and actual native package lifecycles; M13 scoped development-preview delivery and verified draft acceptance complete**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M12 verification](verification/m12.md), [M11 verification](verification/m11.md), [M10 verification](verification/m10.md), [M9 verification](verification/m9.md), [M8 verification](verification/m8.md), [M7 verification](verification/m7.md), [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
 
 | Stage | Scope | Acceptance gate |
 | --- | --- | --- |
@@ -31,7 +35,7 @@ Milestones are acceptance gates, not delivery-date promises. Status: **M1 comple
 | M10 — implementation/account-independent gates passed | Engineering automation | Build/test/review pipeline, milestone tracking, scoped Git/CI/deployment integrations |
 | M11 — implementation/account-independent gates passed | Quality and productization | Verified cross-platform packages, localization/themes, manual upgrades and isolated recovery, adapter contracts and independently verified fixture tasks |
 | M12 — implementation/account-independent gates passed | Team governance and commercial-service foundations | Enforced resource/member policies, fixed observed usage, and an explicit hosted-service/billing integration evaluation |
-| M13 — implementation merged, draft acceptance in progress | Verifiable preview distribution | Offline artifact/source/checksum validation, complete three-platform assembly and explicitly invoked draft preparation with truthful development/signing metadata |
+| M13 — scoped preview delivery and draft acceptance complete | Verifiable preview distribution | Verified exact-source master artifacts, unchanged three-platform packages, truthful development metadata and an observed eight-asset draft prerelease with matching server digests |
 
 Security, observability, accessibility and validation are continuous requirements, not deferred until late milestones. Do not claim a stage complete if critical real-world acceptance is missing.
 
@@ -299,3 +303,37 @@ external user identity, hostile-tenant isolation, pricing/payment settlement and
 remain independently specified integrations. Existing provider/account-dependent gates remain deferred.
 See [team services](team-services.md), [ADR 0011](adr/0011-team-governance-and-usage.md) and
 [M12 verification](verification/m12.md). Do not infer paid-service availability from fixture acceptance.
+
+## M13 implementation and scoped draft acceptance
+
+- [x] Validate official repository/run/job/artifact evidence at one exact source, executed platform
+  gates, ZIP sizes/digests and bounded safe inventories before copying only expected original downloads.
+- [x] Execute all 39 focused Python tooling tests; retain the distinction between synthetic API/artifact
+  fixtures and the separately observed real assembly/upload.
+- [x] Correct seven confirmed review findings, pass all three PR workflows on attempt 1, merge PR #13
+  and confirm all twelve associated review threads resolved.
+- [x] Complete independent master core/native acceptance on all three platforms. Core finishes on
+  workflow attempt 2 and native on attempt 3; only unassigned macOS jobs are retried, with successful
+  Linux/Windows executions retained and prior cancellations recorded.
+- [x] Download and verify the selected official native ZIPs, preserve the three original package
+  byte sequences and generate `release-manifest.json` plus `SHA256SUMS`.
+- [x] Prepare the actual draft through the explicit request merged in PR #14, then independently
+  verify all eight uploaded assets against their reported server sizes/SHA-256 digests and confirm
+  `draft: true`, `prerelease: true`, `published_at: null`.
+
+The package source and embedded revision are
+[`6822015c83722303be7708eac919fb492047745d`](https://github.com/xzcode/ex-pilot/commit/6822015c83722303be7708eac919fb492047745d),
+accepted by [core 46906353718](https://github.com/xzcode/ex-pilot/actions/runs/46906353718) and
+[native 46906353714](https://github.com/xzcode/ex-pilot/actions/runs/46906353714).
+[Publisher revision `b5889846fe99a7ef25a763e938271950c488cc3c`](https://github.com/xzcode/ex-pilot/commit/b5889846fe99a7ef25a763e938271950c488cc3c),
+merged through [PR #14](https://github.com/xzcode/ex-pilot/pull/14), executes
+[workflow 46916597811](https://github.com/xzcode/ex-pilot/actions/runs/46916597811) successfully on attempt 1.
+The observed [draft Release 466524689](https://github.com/xzcode/ex-pilot/releases/tag/untagged-2d96b37c7aa76b9edb33)
+has tag name `v0.12.0-preview.1` and targets the package source. The publisher and later
+documentation-only revisions do not replace that embedded package revision.
+
+This completed scope delivers a verified development-preview draft. Public-distribution dependency
+attribution, public promotion, signing, notarization, automatic updates and deferred real-provider
+acceptance remain separate gates. No paid service, hosted deployment or external account integration
+is established by the draft. See [preview distribution](preview-distribution.md) and the
+[M13 acceptance record](verification/m13.md).

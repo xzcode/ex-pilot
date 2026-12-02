@@ -1,6 +1,6 @@
 # M3–M12 integration and M13 preview-distribution handoff
 
-## Current source and next scope
+## Completed delivery and source identities
 
 M3–M12 and the branding follow-up are merged into `master` through
 [PR #12](https://github.com/xzcode/ex-pilot/pull/12) at
@@ -9,26 +9,40 @@ original heads remain ancestors of master. Integration preserves the complete M1
 `8713c06dfed31a4e37b328177e0c6186c44c95b0`. The [integration record](verification/integration.md)
 separates this history/tree verification from original acceptance and the final-master CI runs.
 
-M13 implementation is merged through [PR #13](https://github.com/xzcode/ex-pilot/pull/13) at
+M13's scoped development-preview delivery and draft acceptance are complete. Its implementation
+is merged through [PR #13](https://github.com/xzcode/ex-pilot/pull/13) at
 `6822015c83722303be7708eac919fb492047745d` after all PR core/native/tooling gates passed on their
-first attempts. Final-master core run `46906353718` succeeds on workflow attempt 2 and native
-run `46906353714` succeeds on attempt 3, with only unassigned macOS jobs retried and original
-successful Linux/Windows executions retained. Actual draft preparation remains in progress.
-Its scope is an offline artifact
-verifier/assembler and a separately invoked workflow that creates only a draft prerelease. Download candidates must
-retain their actual source/build identity, complete platform coverage and checksums. The work
+first attempts. Final-master [core run 46906353718](https://github.com/xzcode/ex-pilot/actions/runs/46906353718)
+succeeds on workflow attempt 2 and [native run 46906353714](https://github.com/xzcode/ex-pilot/actions/runs/46906353714)
+succeeds on attempt 3, with only unassigned macOS jobs retried and original successful Linux/Windows
+executions retained. The offline artifact verifier/assembler and separately invoked draft workflow
+preserve the actual source/build identity, complete platform coverage and original package bytes. The work
 preserves `0.12.0-SNAPSHOT` / `0.12.0`, schema 9 and the DEVELOPMENT channel. Packages remain
-unsigned and macOS packages remain non-notarized. M13 completion or public release is not inferred
-from the older application and native acceptance. The [preview distribution guide](preview-distribution.md)
-and [draft release notes](releases/0.12.0-preview.md) describe the planned reviewable draft;
+unsigned and macOS packages remain non-notarized. The [preview distribution guide](preview-distribution.md)
+and [draft release notes](releases/0.12.0-preview.md) describe the verified development-preview draft;
 public-distribution dependency attribution review remains incomplete.
+
+| Delivery identity | Observed value |
+| --- | --- |
+| Package source / embedded build revision | `6822015c83722303be7708eac919fb492047745d` |
+| Publisher revision | `b5889846fe99a7ef25a763e938271950c488cc3c`, merged through [PR #14](https://github.com/xzcode/ex-pilot/pull/14) |
+| Actual draft workflow | [46916597811](https://github.com/xzcode/ex-pilot/actions/runs/46916597811), success on attempt 1 |
+| Draft Release | [466524689](https://github.com/xzcode/ex-pilot/releases/tag/untagged-2d96b37c7aa76b9edb33), tag name `v0.12.0-preview.1`, target `6822015c83722303be7708eac919fb492047745d` |
+| Observed state | `draft: true`, `prerelease: true`, `published_at: null` |
+| Assets | All eight uploaded; independently reread API sizes/SHA-256 digests match the publisher's verified receipts, including the three selected native package hashes |
+
+The publisher revision supplies the trusted request/workflow/notes; it is not the source revision
+of the reused packages. Subsequent documentation-only commits record these results without
+rebuilding the packages or changing their embedded revision. The draft remains unpublished;
+no public Release, signing, notarization or real-provider acceptance is established by this delivery.
 
 The merged follow-up fixes seven confirmed review findings across worktree aliases, native durable
 uncertainty, external cleanup cancellation, staged-only Git evidence, lost-submission recovery and
-native tool schema/catalog limits. These changes require fresh source CI and fresh native packages;
-the successful `8987ced` integration builds cannot establish their acceptance. All twelve corresponding
+native tool schema/catalog limits. Their fresh source CI and native packages are accepted independently
+of the older `8987ced` integration builds. All twelve corresponding
 review threads were resolved after the corrected PR source passed and was merged. See
-[M13 verification](verification/m13.md) for the source-specific results and remaining gates.
+[M13 verification](verification/m13.md) for source-specific results, retained interrupted jobs and
+the actual draft/asset evidence.
 
 ## EX Pilot branding follow-up
 
@@ -191,7 +205,8 @@ with manual complete-package replacement and isolated data recovery. The origina
 did not itself merge the milestone stack or publish a release. The later authorized integration is
 recorded separately and creates no cloud resources, payments or hosted deployment.
 
-M12's scoped implementation/acceptance is closed. M13's chosen preview-distribution scope preserves
-the accepted source/evidence and deferred provider destinations. Its remaining gates concern artifact
-identity, failure handling and explicit draft preparation; they do not authorize paid/public runtime services
-or turn fixture passes into live-provider acceptance.
+M12's scoped implementation/acceptance and M13's verified development-preview delivery are closed.
+The accepted source, original package bytes, draft state and deferred provider destinations remain
+recorded separately. Public-distribution attribution, signing, notarization, automatic updates and
+real-provider acceptance remain open gates. This completed draft scope does not provision paid/public
+runtime services or turn fixture passes into live-provider acceptance.

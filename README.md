@@ -17,7 +17,7 @@ and standardized desktop download names. The [branding verification record](docs
 tracks the follow-up source separately from the original M12 acceptance below. Existing installation
 identifiers and data paths remain compatible; internal installer names may still use Execvori EX.
 
-## In progress: M13 verifiable preview distribution
+## Accepted M13: verifiable preview distribution
 
 M3–M12 and the EX Pilot branding follow-up are integrated into `master` through
 [PR #12](https://github.com/xzcode/ex-pilot/pull/12), preserving the original commits. PRs #2–#11
@@ -28,9 +28,15 @@ M13 provides an offline assembler for verified build artifacts and an explicitly
 that prepares a draft prerelease. It binds downloads to their recorded source revision, successful build runs and file
 checksums. Application artifacts remain **0.12.0-SNAPSHOT**, Web/native packages remain **0.12.0**,
 and the release channel remains **DEVELOPMENT**. Packages are unsigned and macOS packages are
-not notarized. M13 acceptance and publication are not implied by the existing M12 results.
+not notarized. **M13's scoped development-preview delivery and draft verification are complete.**
 The [preview guide](docs/preview-distribution.md) and [bilingual draft notes](docs/releases/0.12.0-preview.md)
-describe the reviewable draft; the public-distribution dependency attribution review remains incomplete.
+describe the delivered draft; the public-distribution dependency attribution review remains incomplete.
+
+The verified [GitHub draft for v0.12.0-preview.1](https://github.com/xzcode/ex-pilot/releases/tag/untagged-2d96b37c7aa76b9edb33)
+contains all eight uploaded assets, including the three platform packages and their verification
+metadata. GitHub's reported asset sizes and SHA-256 digests match the validated uploads. Its
+observed state is `draft: true`, `prerelease: true`, `published_at: null`; no public Release has
+been published.
 
 This follow-up also fixes seven reviewed edge cases: worktree aliases during removal, uncertain
 native tool/model outcomes, external-process cancellation during cleanup, staged-only Git overlap
@@ -38,9 +44,17 @@ evidence, authentication loss while recovering a submission, optional native too
 larger configured tool catalogs. Their regression coverage and source-specific acceptance are
 tracked in [M13 verification](docs/verification/m13.md).
 The implementation and corrections are merged through [PR #13](https://github.com/xzcode/ex-pilot/pull/13)
-after successful three-platform PR acceptance. The selected master core/native builds also pass
-all three platforms; the explicit draft request now binds those actual source-matching packages.
-Draft assembly and upload remain in progress.
+after successful three-platform PR acceptance. Package source
+[`6822015c83722303be7708eac919fb492047745d`](https://github.com/xzcode/ex-pilot/commit/6822015c83722303be7708eac919fb492047745d)
+also passes the independent master [core](https://github.com/xzcode/ex-pilot/actions/runs/46906353718)
+and [native](https://github.com/xzcode/ex-pilot/actions/runs/46906353714) gates on all three platforms.
+The [draft preparation workflow](https://github.com/xzcode/ex-pilot/actions/runs/46916597811)
+succeeds on attempt 1 at publisher revision
+[`b5889846fe99a7ef25a763e938271950c488cc3c`](https://github.com/xzcode/ex-pilot/commit/b5889846fe99a7ef25a763e938271950c488cc3c),
+merged through [PR #14](https://github.com/xzcode/ex-pilot/pull/14). That publisher revision and
+later documentation-only revisions record the delivery without changing the selected package
+source. Public distribution, signing, notarization, automatic updates and deferred real-provider
+acceptance remain separate gates.
 
 ## Accepted M12 baseline: teams and commercial-service foundations
 

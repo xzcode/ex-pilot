@@ -16,7 +16,7 @@ EX Pilot 是本地优先的 AI Agent 管理与执行平台，长期采用第三�
 [更名验收记录](docs/verification/branding.md)单独跟踪后续源码的结果，不沿用下方原始 M12 的验收结论。
 现有安装标识与数据路径保持兼容；安装器内部名称仍可能显示 Execvori EX。
 
-## 正在开发：M13 可验证预览分发
+## 已验收 M13：可验证预览分发
 
 M3–M12 与 EX Pilot 更名修复已通过 [PR #12](https://github.com/xzcode/ex-pilot/pull/12)
 合入 `master`，保留原始提交历史；PR #2–#11 均已合并。[整合记录](docs/verification/integration.md)
@@ -25,17 +25,29 @@ M3–M12 与 EX Pilot 更名修复已通过 [PR #12](https://github.com/xzcode/e
 M13 已提供离线构建产物校验与组装工具，以及需要明确启动、只生成预发布草稿的工作流。
 下载文件绑定实际源码版本、已成功完成的构建工作流和文件校验值。
 Java 工件仍为 **0.12.0-SNAPSHOT**，Web／桌面仍为 **0.12.0**，发布通道仍为 **DEVELOPMENT**。
-软件包尚未签名，macOS 软件包尚未公证；已有 M12 结果不代表 M13 已通过验收或已公开发布。
+软件包尚未签名，macOS 软件包尚未公证。**M13 本轮开发预览分发与草稿核验范围已完成。**
 [预览分发指南](docs/preview-distribution.md)和[英中草稿说明](docs/releases/0.12.0-preview.md)
-说明本轮可审阅草稿的范围；公开分发所需的依赖归属审查尚未完成。
+说明已交付草稿的范围；公开分发所需的依赖归属审查尚未完成。
+
+已核验的 [v0.12.0-preview.1 GitHub 草稿](https://github.com/xzcode/ex-pilot/releases/tag/untagged-2d96b37c7aa76b9edb33)
+包含全部八个已上传附件，其中包括三平台软件包及其验证元数据。GitHub 返回的附件大小与 SHA-256
+均匹配已校验的上传文件。实际状态为 `draft: true`、`prerelease: true`、`published_at: null`；
+尚未公开发布 Release。
 
 本轮还修复七项审查发现：删除工作树时遗漏路径别名的占用、原生工具／模型结果不明时过早释放占用、
 外部进程清理期间的取消时序、仅暂存于 Git 索引的路径冲突证据、恢复提交时认证失效导致请求键丢失、
 原生工具可选字段的 schema 兼容，以及较大的已配置工具目录。回归覆盖与本次源码验收见
 [M13 验证记录](docs/verification/m13.md)。
-实现与修复已通过三平台 PR 验收，并经 [PR #13](https://github.com/xzcode/ex-pilot/pull/13) 合并；
-选定主分支的核心／原生构建也已通过三平台验收，明确的草稿请求已绑定这些实际源码一致的软件包。
-草稿组装与上传仍在进行。
+实现与修复已通过三平台 PR 验收，并经 [PR #13](https://github.com/xzcode/ex-pilot/pull/13) 合并。
+软件包源码
+[`6822015c83722303be7708eac919fb492047745d`](https://github.com/xzcode/ex-pilot/commit/6822015c83722303be7708eac919fb492047745d)
+还通过独立主分支[核心构建](https://github.com/xzcode/ex-pilot/actions/runs/46906353718)与
+[原生构建](https://github.com/xzcode/ex-pilot/actions/runs/46906353714)的全部三平台验收。
+[草稿准备工作流](https://github.com/xzcode/ex-pilot/actions/runs/46916597811)在 attempt 1 成功，
+发布执行版本为经 [PR #14](https://github.com/xzcode/ex-pilot/pull/14) 合并的
+[`b5889846fe99a7ef25a763e938271950c488cc3c`](https://github.com/xzcode/ex-pilot/commit/b5889846fe99a7ef25a763e938271950c488cc3c)。
+该发布执行版本及后续仅修改文档的版本用于记录交付，不会改变所选软件包的源码版本。
+公开分发、签名、公证、自动更新，以及已延期的真实供应商验收仍为独立项目。
 
 ## 已验收 M12 基线：团队治理与商业服务基础
 
