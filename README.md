@@ -17,7 +17,28 @@ and standardized desktop download names. The [branding verification record](docs
 tracks the follow-up source separately from the original M12 acceptance below. Existing installation
 identifiers and data paths remain compatible; internal installer names may still use Execvori EX.
 
-## Current scope: M12 teams and commercial-service foundations
+## In progress: M13 verifiable preview distribution
+
+M3–M12 and the EX Pilot branding follow-up are integrated into `master` through
+[PR #12](https://github.com/xzcode/ex-pilot/pull/12), preserving the original commits. PRs #2–#11
+are merged. The [integration record](docs/verification/integration.md) distinguishes the original
+milestone/branding acceptance, source-tree equality and the separate final-master validation.
+
+M13 is adding an offline assembler for verified build artifacts and an explicitly invoked workflow
+that prepares a draft prerelease. It will bind downloads to their recorded source revision, successful build runs and file
+checksums. Application artifacts remain **0.12.0-SNAPSHOT**, Web/native packages remain **0.12.0**,
+and the release channel remains **DEVELOPMENT**. Packages are unsigned and macOS packages are
+not notarized. M13 acceptance and publication are not implied by the existing M12 results.
+The [preview guide](docs/preview-distribution.md) and [bilingual draft notes](docs/releases/0.12.0-preview.md)
+describe the reviewable draft; the public-distribution dependency attribution review remains incomplete.
+
+This follow-up also fixes seven reviewed edge cases: worktree aliases during removal, uncertain
+native tool/model outcomes, external-process cancellation during cleanup, staged-only Git overlap
+evidence, authentication loss while recovering a submission, optional native tool schemas and
+larger configured tool catalogs. Their regression coverage and source-specific acceptance are
+tracked in [M13 verification](docs/verification/m13.md).
+
+## Accepted M12 baseline: teams and commercial-service foundations
 
 M12 adds explicit team ownership of projects and existing Workers, member-scoped device pairing,
 version-checked policies, actual run admission/scheduling checks and non-monetary usage reports.
@@ -44,9 +65,10 @@ lifecycles pass for the extracted Linux Debian package, installed Windows NSIS a
 macOS ARM64 application; Linux also passes four real native WebView checks. Bundled M12 executes
 its four-group subset, with human HTTPS and a separate Worker exercised by core CI instead.
 
-[Draft PR #11](https://github.com/xzcode/ex-pilot/pull/11) remains on
-`milestone/m12-team-governance`, stacked on the accepted M11 documentation HEAD; it is not merged.
-The documentation-only closeout leaves the tested implementation and packaged guides unchanged.
+[PR #11](https://github.com/xzcode/ex-pilot/pull/11) was developed on
+`milestone/m12-team-governance`, originally stacked on the accepted M11 documentation HEAD, and
+is now merged into `master` through PR #12. Its original documentation closeout left the tested
+implementation and packaged guides unchanged; see the [integration record](docs/verification/integration.md).
 The [team services guide](docs/team-services.md) explains ownership, pairing, policy, usage and
 commercial boundaries; [M12 verification](docs/verification/m12.md) records exact source/checkout
 identity, platform coverage, earlier corrections and artifact digests. Hosted provisioning,
@@ -82,10 +104,10 @@ Linux and macOS. Windows passes six executed contract cases, records twelve as
 `NOT_RUN_UNSUPPORTED`, and passes two actual session-creation refusal checks for unsupported adapters.
 Independent task-verifier results remain separate from protocol-contract results.
 
-[Draft PR #10](https://github.com/xzcode/ex-pilot/pull/10) remains on
-`milestone/m11-quality-productization`, with base `milestone/m10-engineering-automation`.
-This documentation-only closeout leaves the accepted implementation unchanged; CI evidence stays
-bound to that implementation commit. See [product quality and data protection](docs/product-quality.md)
+[PR #10](https://github.com/xzcode/ex-pilot/pull/10) originally tracked
+`milestone/m11-quality-productization` on `milestone/m10-engineering-automation` and is now
+merged into `master` through PR #12. Its documentation closeout left the accepted implementation
+unchanged; historical CI evidence remains bound to that implementation commit. See [product quality and data protection](docs/product-quality.md)
 and [M11 verification](docs/verification/m11.md) for scope, jobs and artifact identities.
 Real-provider/account acceptance remains separately deferred. Packages remain unsigned development
 candidates, and updates require manual replacement of a complete package. M12 acceptance is described above.
@@ -123,7 +145,8 @@ tests, 67 packaged groups and all eight browser flows plus three client-state ch
 passes 276 Java tests with 41 explicit skips, macOS 277 with 40, and both pass 43 packaged groups.
 All three platforms execute the ten M9 HTTPS groups. The [M9 verification record](docs/verification/m9.md)
 retains exact source/tree equality, actual jobs, artifacts, fixture corrections and the macOS
-runner retries. [Draft PR #8](https://github.com/xzcode/ex-pilot/pull/8) remains stacked on M8.
+runner retries. [PR #8](https://github.com/xzcode/ex-pilot/pull/8), originally stacked on M8,
+is now merged into `master` through PR #12.
 M10 engineering automation is implemented below. Mobile support is responsive Web;
 public WAN deployment and live-provider acceptance remain separate.
 
@@ -139,8 +162,8 @@ passes final-source three-platform core CI and actual native package lifecycles.
 Java tests, 77 packaged groups and nine browser flows plus three client-state checks; Windows
 passes 293 Java tests with 41 explicit skips, macOS 294 with 40, and both pass 53 packaged groups.
 Every platform passes all ten M10 groups. English desktop and Chinese mobile success screenshots
-are visually inspected. [Draft PR #9](https://github.com/xzcode/ex-pilot/pull/9) remains stacked
-on the final M9 source. The [engineering guide](docs/engineering-automation.md) explains
+are visually inspected. [PR #9](https://github.com/xzcode/ex-pilot/pull/9), originally stacked
+on the final M9 source, is now merged into `master` through PR #12. The [engineering guide](docs/engineering-automation.md) explains
 configuration, source binding and reconciliation; [M10 verification](docs/verification/m10.md)
 records exact source/tree equality, actual jobs, artifacts and earlier corrections. Product
 CI/deployment fixtures establish adapter behavior; live account workflows and completed deployments

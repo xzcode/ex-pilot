@@ -5,14 +5,22 @@ import static org.junit.jupiter.api.Assertions.*;
 import io.execvori.control.ExecutionService;
 import io.execvori.control.WorkspaceAuthorizationException;
 import io.execvori.control.WorktreeConflictException;
+import io.execvori.control.store.StoreConflictException;
 import io.execvori.domain.ManagedRun;
 import io.execvori.domain.ManagedWorktree;
 import io.execvori.domain.Project;
 import io.execvori.domain.Run;
 import io.execvori.domain.RunState;
+import io.execvori.domain.Session;
+import io.execvori.domain.WorkspaceAuthorization;
 import io.execvori.runtime.spi.AgentRuntime;
+import io.execvori.runtime.spi.CancellationToken;
+import io.execvori.runtime.spi.EventPayload;
+import io.execvori.runtime.spi.EventType;
+import io.execvori.runtime.spi.RunRequest;
 import io.execvori.runtime.spi.RuntimeCapability;
 import io.execvori.runtime.spi.RuntimeDescriptor;
+import io.execvori.runtime.spi.RuntimeEvent;
 import io.execvori.runtime.spi.RuntimeSession;
 import io.execvori.runtime.spi.SessionRequest;
 import java.nio.charset.StandardCharsets;
@@ -26,6 +34,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -216,6 +225,137 @@ class ManagedWorktreeLifecycleTest {
     }
 
     @Test
+    void aliasGuardAndUnfinishedRunPreventRemovalUntilBothAreExplicitlyResolved() throws Exception {
+        Path root = repository(), destination = root.getParent().resolve("aliased-checkout");
+        Path database = temporary.resolve("alias-guard.db");
+        AliasFixture fixture;
+        UUID runId = UUID.randomUUID();
+        try (var store = new SqliteExecutionStore(database);
+             var service = new ExecutionService(store, 1, List.of(new NeverStartedRuntime()))) {
+            fixture = aliasFixture(service, root, destination, destination);
+            assertFalse(service.workspaceAuthorization(fixture.worktree().projectId()).authorized());
+        }
+        try (var store = new SqliteExecutionStore(database)) {
+            Instant now = Instant.now();
+            store.createRun(new ManagedRun(Run.queued(runId, fixture.session().id(), now), "Alias owner", "normal", null));
+            store.claimRun(runId, destination.toString(), now);
+            assertThrows(StoreConflictException.class, () -> store.transitionManagedWorktree(fixture.worktree().id(),
+                    ManagedWorktree.State.READY, ManagedWorktree.State.REMOVING, null, Instant.now()));
+            assertEquals(ManagedWorktree.State.READY, store.findManagedWorktree(fixture.worktree().id()).orElseThrow().state());
+            assertEquals(runId, store.findWorkspaceGuard(fixture.alias().id()).orElseThrow().runId());
+        }
+        try (var store = new SqliteExecutionStore(database);
+             var service = new ExecutionService(store, 1, List.of(new NeverStartedRuntime()))) {
+            assertEquals(RunState.PAUSED, service.run(runId).run().state());
+            assertRemovalRefused(service, service.project(fixture.worktree().parentProjectId()), fixture.worktree());
+            assertNotNull(service.executionGuard(fixture.alias().id()));
+            service.reconcileWorkspace(fixture.alias().id(), runId, true);
+            assertRemovalRefused(service, service.project(fixture.worktree().parentProjectId()), fixture.worktree());
+            service.cancel(runId);
+            assertEquals(ManagedWorktree.State.REMOVED, service.removeManagedWorktree(fixture.worktree().parentProjectId(),
+                    fixture.worktree().id(), destination.toString()).state());
+            assertFalse(Files.exists(destination));
+        }
+    }
+
+    @Test
+    void persistedRemovalAndRecoveryReserveNestedAliasPathsAgainstNewGrantsSessionsAndRuns() throws Exception {
+        Path root = repository(), destination = root.getParent().resolve("reserved-checkout");
+        Path database = temporary.resolve("alias-reservation.db");
+        AliasFixture fixture;
+        try (var store = new SqliteExecutionStore(database);
+             var service = new ExecutionService(store, 1, List.of(new NeverStartedRuntime()))) {
+            fixture = aliasFixture(service, root, destination, destination.resolve("nested"));
+        }
+        try (var store = new SqliteExecutionStore(database)) {
+            store.transitionManagedWorktree(fixture.worktree().id(), ManagedWorktree.State.READY,
+                    ManagedWorktree.State.REMOVING, null, Instant.now());
+            for (boolean interrupted : List.of(false, true)) {
+                if (interrupted) store.recoverInterruptedWorktrees(Instant.now());
+                assertThrows(StoreConflictException.class, () -> store.saveWorkspaceAuthorization(new WorkspaceAuthorization(
+                        fixture.alias().id(), fixture.alias().workspace().toString(), true, Instant.now())));
+                assertThrows(StoreConflictException.class, () -> store.createSession(new Session(UUID.randomUUID(),
+                        fixture.alias().id(), "external-fixture", Instant.now())));
+                assertThrows(StoreConflictException.class, () -> store.createRun(new ManagedRun(
+                        Run.queued(UUID.randomUUID(), fixture.session().id(), Instant.now()), "Racing alias", "normal", null)));
+            }
+            assertTrue(Files.isDirectory(destination), "A durable intent does not silently delete or reconcile files");
+            assertFalse(store.findWorkspaceAuthorization(fixture.worktree().projectId()).map(WorkspaceAuthorization::authorized).orElse(false));
+        }
+    }
+
+    @Test
+    void removalAndAliasSubmissionHaveOneAtomicOrdering() throws Exception {
+        Path root = repository(), destination = root.getParent().resolve("alias-race");
+        Path database = temporary.resolve("alias-race.db");
+        AliasFixture fixture;
+        try (var store = new SqliteExecutionStore(database);
+             var service = new ExecutionService(store, 1, List.of(new NeverStartedRuntime()))) {
+            fixture = aliasFixture(service, root, destination, destination);
+        }
+        try (var store = new SqliteExecutionStore(database); var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            CountDownLatch start = new CountDownLatch(1);
+            UUID runId = UUID.randomUUID();
+            var removing = pool.submit(() -> {
+                start.await();
+                try {
+                    store.transitionManagedWorktree(fixture.worktree().id(), ManagedWorktree.State.READY,
+                            ManagedWorktree.State.REMOVING, null, Instant.now());
+                    return true;
+                } catch (StoreConflictException blocked) { return false; }
+            });
+            var admitting = pool.submit(() -> {
+                start.await();
+                try {
+                    store.createRun(new ManagedRun(Run.queued(runId, fixture.session().id(), Instant.now()),
+                            "Concurrent alias admission", "normal", null));
+                    return true;
+                } catch (StoreConflictException blocked) { return false; }
+            });
+            start.countDown();
+            boolean removed = removing.get(10, TimeUnit.SECONDS), admitted = admitting.get(10, TimeUnit.SECONDS);
+            assertNotEquals(removed, admitted, "A committed removal and new alias execution cannot both win");
+            assertEquals(admitted, store.findRun(runId).isPresent());
+            assertEquals(removed ? ManagedWorktree.State.REMOVING : ManagedWorktree.State.READY,
+                    store.findManagedWorktree(fixture.worktree().id()).orElseThrow().state());
+            if (admitted) {
+                store.claimRun(runId, destination.toString(), Instant.now());
+                assertTrue(store.findWorkspaceGuard(fixture.alias().id()).isPresent());
+                assertThrows(StoreConflictException.class, () -> store.transitionManagedWorktree(fixture.worktree().id(),
+                        ManagedWorktree.State.READY, ManagedWorktree.State.REMOVING, null, Instant.now()));
+            }
+        }
+    }
+
+    @Test
+    void aliasRuntimeCleanupKeepsTheCheckoutAfterItsTerminalEventReleasedTheDurableGuard() throws Exception {
+        Path root = repository(), destination = root.getParent().resolve("alias-cleanup");
+        ClosingRuntime runtime = new ClosingRuntime();
+        ManagedWorktree worktree;
+        try (var store = new SqliteExecutionStore(temporary.resolve("alias-cleanup.db"))) {
+            try (var service = new ExecutionService(store, 1, List.of(runtime))) {
+                Project parent = authorized(service, root);
+                worktree = service.createManagedWorktree(parent.id(), "Closing checkout", destination.toString(),
+                        "alias-cleanup", "HEAD", runtime.descriptor().id());
+                Project alias = service.createProject("Closing alias", destination.toString());
+                authorize(service, alias);
+                Session session = service.createSession(alias.id(), runtime.descriptor().id());
+                ManagedRun run = service.startRun(session.id(), "Observe cleanup ownership", "normal");
+                try {
+                    assertTrue(runtime.closing.await(10, TimeUnit.SECONDS));
+                    assertEquals(RunState.SUCCEEDED, service.run(run.run().id()).run().state());
+                    assertNull(service.executionGuard(alias.id()), "This case specifically exercises the remaining in-memory owner");
+                    assertRemovalRefused(service, parent, worktree);
+                } finally { runtime.release.countDown(); }
+            }
+            try (var service = new ExecutionService(store, 1, List.of(new NeverStartedRuntime()))) {
+                assertEquals(ManagedWorktree.State.REMOVED, service.removeManagedWorktree(worktree.parentProjectId(),
+                        worktree.id(), destination.toString()).state());
+            }
+        } finally { runtime.release.countDown(); }
+    }
+
+    @Test
     void concurrentRevocationAndCreationHaveOneAuthorizedOrderingAndRemovalRevokesAnyRacingGrant() throws Exception {
         Path root = repository();
         Path destination = root.getParent().resolve("racing");
@@ -260,6 +400,18 @@ class ManagedWorktreeLifecycleTest {
     }
 
     private static UUID worktreeId(ExecutionService service, UUID parent) { return service.managedWorktrees(parent, 100, 0).getFirst().id(); }
+
+    private record AliasFixture(ManagedWorktree worktree, Project alias, Session session) { }
+
+    private static AliasFixture aliasFixture(ExecutionService service, Path root, Path destination, Path aliasWorkspace) throws Exception {
+        Project parent = authorized(service, root);
+        ManagedWorktree worktree = service.createManagedWorktree(parent.id(), "Aliased checkout", destination.toString(),
+                "alias-fixture", "HEAD", "external-fixture");
+        if (!aliasWorkspace.equals(destination)) Files.createDirectories(aliasWorkspace);
+        Project alias = service.createProject("Independent alias", aliasWorkspace.toString());
+        authorize(service, alias);
+        return new AliasFixture(worktree, alias, service.createSession(alias.id(), "external-fixture"));
+    }
 
     private static void assertRemovalRefused(ExecutionService service, Project parent, ManagedWorktree worktree) {
         assertThrows(WorktreeConflictException.class, () -> service.removeManagedWorktree(parent.id(), worktree.id(), worktree.workspace()));
@@ -306,5 +458,31 @@ class ManagedWorktreeLifecycleTest {
         }
         public RuntimeSession openSession(SessionRequest request) { throw new AssertionError("This test must not execute a provider"); }
         public void close() { }
+    }
+
+    private static final class ClosingRuntime implements AgentRuntime {
+        final CountDownLatch closing = new CountDownLatch(1), release = new CountDownLatch(1);
+        @Override public RuntimeDescriptor descriptor() {
+            return new RuntimeDescriptor("closing-fixture", "Controlled close boundary", "1", Set.of(RuntimeCapability.WORKSPACE_EXECUTION));
+        }
+        @Override public RuntimeSession openSession(SessionRequest request) {
+            return new RuntimeSession() {
+                private final Session session = new Session(UUID.randomUUID(), request.project().id(), descriptor().id(), Instant.now());
+                @Override public Session session() { return session; }
+                @Override public Run execute(RunRequest input, Consumer<RuntimeEvent> observer, CancellationToken cancellation) {
+                    Instant now = Instant.now();
+                    observer.accept(new RuntimeEvent(UUID.randomUUID(), input.runId(), 1, now, descriptor().id(), 1,
+                            EventType.RUN_FINISHED, new EventPayload.RunFinished(RunState.SUCCEEDED, "Controlled completed result")));
+                    return new Run(input.runId(), session.id(), RunState.SUCCEEDED, now, now);
+                }
+                @Override public void cancel() { }
+                @Override public void close() {
+                    closing.countDown();
+                    try { assertTrue(release.await(10, TimeUnit.SECONDS), "Fixture close was not released"); }
+                    catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw new AssertionError(interrupted); }
+                }
+            };
+        }
+        @Override public void close() { release.countDown(); }
     }
 }

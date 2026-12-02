@@ -93,7 +93,7 @@ class LocalModel:
                             answer = "The MCP operation was denied and no request was sent."
                         else:
                             raise AssertionError("Denied operation was retried")
-                    elif scenario in {"uncertain", "cancel", "changed"}:
+                    elif scenario in {"uncertain", "timeout", "cancel", "changed"}:
                         require(number == 1, "Uncertain or canceled MCP work triggered an extra model request")
                         calls = [tool(scenario + "-mcp", model_name("change" if scenario == "changed" else "hold"), value=scenario)]
                     else:
@@ -251,6 +251,33 @@ def exercise(args, jars, evidence, checks):
                 require(status == 200, f"Continuation refused: {status} {result}")
                 return result["run"]["id"]
 
+            def review_and_retire_uncertain(run, scenario):
+                checkpoint = successful(base, f"/api/v1/runs/{run}/checkpoint")
+                operation = checkpoint["pendingOperation"]
+                require(operation and operation["kind"] == "tool" and not checkpoint["recoverable"],
+                        "Unconfirmed MCP call lost its durable intent")
+                guard = successful(base, f"/api/v1/projects/{project['id']}/execution-guard")
+                require(guard and guard["runId"] == run, "Unconfirmed MCP call released workspace ownership")
+                require(not any(row["type"] == "RUN_FINISHED" for row in M2.all_events(base, run)),
+                        "Unconfirmed MCP call emitted a terminal result")
+                effects_before = effects()
+                requests_before = len(model.requests[scenario])
+                status, _ = request(base, f"/api/v1/runs/{run}/retry", {})
+                require(status == 403, "An unresolved guarded MCP call accepted retry")
+                status, _ = request(base, f"/api/v1/runs/{run}/cancel", {})
+                require(status == 409, "Cancel bypassed reconciliation of an unresolved MCP call")
+                reconcile(run)
+                require(successful(base, f"/api/v1/projects/{project['id']}/execution-guard") is None,
+                        "Explicit reconciliation failed to release the reviewed guard")
+                status, _ = request(base, f"/api/v1/runs/{run}/resume", {"confirmWorkspaceReviewed": True})
+                require(status == 409, "Reconciliation made an uncompleted MCP call replayable")
+                successful(base, f"/api/v1/runs/{run}/cancel", {})
+                M1.wait_state(base, run, {"CANCELED"})
+                require(successful(base, f"/api/v1/runs/{run}/checkpoint")["pendingOperation"] == operation,
+                        "Explicit retirement erased the historical uncompleted MCP call")
+                require(effects() == effects_before and len(model.requests[scenario]) == requests_before,
+                        "Blocked actions, review or retirement replayed MCP/model work")
+
             def pause_at_mcp(run):
                 approval = pending(run, "mcpToolCall")
                 successful(base, f"/api/v1/runs/{run}/pause", {})
@@ -264,6 +291,9 @@ def exercise(args, jars, evidence, checks):
             decide(pending(denied_start, "mcpServerStart"), False)
             M1.wait_state(base, denied_start, {"FAILED"})
             require(not effects() and not model.requests, "Denied MCP startup launched a program or model request")
+            require(successful(base, f"/api/v1/runs/{denied_start}/checkpoint")["pendingOperation"] is None
+                    and successful(base, f"/api/v1/projects/{project['id']}/execution-guard") is None,
+                    "Denied startup retained a nonexistent started operation or workspace guard")
             passed("denying server startup prevents every subprocess, discovery and model request")
 
             denied_tool = start("deny-tool")
@@ -275,6 +305,9 @@ def exercise(args, jars, evidence, checks):
             decide(approval, False)
             M1.wait_state(base, denied_tool, {"SUCCEEDED"})
             require(not effects("record", "denied"), "Read-only hint bypassed approval denial")
+            require(successful(base, f"/api/v1/runs/{denied_tool}/checkpoint")["pendingOperation"] is None
+                    and successful(base, f"/api/v1/projects/{project['id']}/execution-guard") is None,
+                    "Confirmed tool denial did not complete its durable intent and release ownership")
             passed("paginated dynamic discovery filters allowlist; read-only/idempotent hints do not bypass exact per-call denial")
 
             continued = start("continue")
@@ -322,17 +355,32 @@ def exercise(args, jars, evidence, checks):
             M1.wait_state(base, changed_child, {"FAILED"})
             require(len(model.requests["catalog"]) == 2 and len(effects("record", "catalog")) == 1
                     and not (workspace / "src" / "catalog.txt").exists(), "Catalog mismatch replayed or advanced work")
+            require(successful(base, f"/api/v1/runs/{changed_child}/checkpoint")["pendingOperation"] is None
+                    and successful(base, f"/api/v1/projects/{project['id']}/execution-guard") is None,
+                    "Confirmed catalog preflight failure retained an operation or workspace guard")
             (workspace / "catalog-version.txt").write_text("one", encoding="utf-8")
             passed("changed discovered catalog fails the approved continuation before model or pending-tool execution")
 
             changed_during_call = start("changed")
             approve_start(changed_during_call)
             decide(pending(changed_during_call, "mcpToolCall"))
-            M1.wait_state(base, changed_during_call, {"FAILED"})
+            M1.wait_state(base, changed_during_call, {"PAUSED"})
             checkpoint = successful(base, f"/api/v1/runs/{changed_during_call}/checkpoint")
             require(checkpoint["pendingOperation"] and not checkpoint["recoverable"] and len(effects("change", "changed")) == 1,
                     "Catalog mutation discarded the uncertain-call boundary")
-            passed("tools/list_changed during an actual call invalidates the result and retains its unresolved operation intent")
+            review_and_retire_uncertain(changed_during_call, "changed")
+            passed("tools/list_changed preserves intent/guard until explicit reconciliation and retirement without replay")
+
+            timed_out = start("timeout")
+            approve_start(timed_out)
+            identity = M2.wait_runtime_started(base, timed_out)
+            decide(pending(timed_out, "mcpToolCall"))
+            M1.wait_state(base, timed_out, {"PAUSED"}, timeout=25)
+            M2.await_process_exit(identity["processId"])
+            require(len(effects("hold", "timeout")) == 1 and len(model.requests["timeout"]) == 1,
+                    "Timed-out MCP call lost or repeated its actual effect")
+            review_and_retire_uncertain(timed_out, "timeout")
+            passed("an MCP response timeout after a real effect preserves intent/guard despite successful process cleanup and forbids replay")
 
             canceled = start("cancel")
             approve_start(canceled)
@@ -343,10 +391,10 @@ def exercise(args, jars, evidence, checks):
                 time.sleep(.05)
             require(len(effects("hold", "cancel")) == 1, "Controlled MCP call did not reach its real side effect")
             successful(base, f"/api/v1/runs/{canceled}/cancel", {})
-            M1.wait_state(base, canceled, {"CANCELED"}, timeout=10)
+            M1.wait_state(base, canceled, {"PAUSED"}, timeout=10)
             M2.await_process_exit(identity["processId"])
-            require(not successful(base, f"/api/v1/runs/{canceled}/checkpoint")["recoverable"], "Canceled work became resumable")
-            passed("cancellation observes the actual MCP process stopped and never converts canceled work into continuation")
+            review_and_retire_uncertain(canceled, "cancel")
+            passed("cancellation stops the actual MCP process while retaining intent/guard until reviewed retirement without replay")
 
             uncertain = start("uncertain")
             approve_start(uncertain)
@@ -363,11 +411,10 @@ def exercise(args, jars, evidence, checks):
             orphan_pid = None
             base = server.start()
             M1.wait_state(base, uncertain, {"PAUSED"})
-            reconcile(uncertain)
             checkpoint = successful(base, f"/api/v1/runs/{uncertain}/checkpoint")
             require(checkpoint["pendingOperation"] and not checkpoint["recoverable"], "JVM loss erased the uncertain MCP call")
-            status, _ = request(base, f"/api/v1/runs/{uncertain}/resume", {"confirmWorkspaceReviewed": True})
-            require(status == 409 and len(effects("hold", "uncertain")) == 1 and len(model.requests["uncertain"]) == 1,
+            review_and_retire_uncertain(uncertain, "uncertain")
+            require(len(effects("hold", "uncertain")) == 1 and len(model.requests["uncertain"]) == 1,
                     "Reconciliation replayed an MCP call whose outcome was unknown")
             passed("forced JVM loss after a real MCP effect preserves uncertainty and refuses replay after explicit process reconciliation")
             require(not model.errors, "Local model contract failures: " + repr(model.errors))

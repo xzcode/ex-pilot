@@ -88,6 +88,15 @@ Freeze run attribution at admission and sum unique MODEL_USAGE increments, not c
 missing reports stay unknown. Usage is non-monetary evidence, not paid settlement or a provider invoice.
 The local administrator remains trusted; this is not hostile-tenant or OS isolation.
 
+M13 adds source-bound development-preview preparation. Keep the product version/channel separate
+from the delivery-tooling stage. Select successful core/native push-to-master runs at one exact
+commit, including executed platform gates, and verify official artifact ZIP digests before extracting
+only the expected downloads. Preserve actual embedded revisions and original package bytes.
+Publishing tools create drafts with the prerelease flag only; they never overwrite assets, delete
+partial drafts or retry unknown remote mutations. Source evidence and checksum inventories are not
+code signatures or completed public-distribution dependency attribution reviews. PR validation stays
+read-only; only the separately scoped trusted-master draft job receives repository write access.
+
 ## Architecture
 
 - Use Java 21 and the checked-in Maven Wrapper. Keep dependency and plugin versions in the parent POM.
@@ -156,6 +165,13 @@ member revocation/SSE, scheduling quotas, a separate TLS Worker and usage/restar
 Native CI runs its bundled-Java/CLI subset; omitted HTTPS/Worker groups remain explicit, not passes.
 Verify schema-8 migration snapshots, fixed attribution, duplicate usage rejection, unknown coverage
 and common submission paths. Fixtures establish neither real provider bills nor public hosting.
+
+For preview-delivery changes, run `python3 scripts/test_release_candidate.py`,
+`python3 scripts/test_fetch_preview_inputs.py` and `python3 scripts/test_publish_preview.py`.
+These use local synthetic artifacts and injected API responses; separately record actual selected
+CI inputs, assembled package hashes and any observed draft publication. Changes to the application
+or packaged guides still require their normal core/native gates. Unbundled acceptance documents
+and an explicit draft request alone do not require rebuilding an unchanged application.
 
 Update the English and Chinese READMEs together when user-facing behavior changes. Record
 actual commands, outcomes and remaining limitations in the milestone evidence and handoff.

@@ -1,4 +1,5 @@
 import { serverJar } from './support/server'
+import { rejectNextSubmissionCapability } from './support/submissions'
 import { test, expect } from '@playwright/test'
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
@@ -145,11 +146,15 @@ test('graph form, durable submission, dependency approval and captured overlap h
   expect(createdId).toMatch(/^[a-f0-9-]{36}$/)
   await page.reload()
   await page.locator('.sidebar .nav-item').filter({hasText:project.name}).first().click()
+  await rejectNextSubmissionCapability(page, base + '/api/v1/workflows',
+    () => panel.getByRole('button',{name:'Check submission',exact:true}).click())
+  await expect(panel.locator('.workflow-pending')).toContainText('Workflow submission unconfirmed')
   await panel.getByRole('button',{name:'Check submission',exact:true}).click()
   await expect(panel.locator('.workflow-detail')).toHaveAttribute('data-workflow', createdId)
   expect((await api<Workflow[]>('/workflows?projectId=' + project.id)).length).toBe(1)
-  expect(submissions).toHaveLength(2)
+  expect(submissions).toHaveLength(3)
   expect(submissions[0]).toEqual(submissions[1])
+  expect(submissions[0]).toEqual(submissions[2])
   const verify = panel.locator('.workflow-node[data-node="verify"]')
   await expect(verify).toHaveAttribute('data-state','QUEUED')
   await expect(verify).toContainText('Waiting for successful dependencies')

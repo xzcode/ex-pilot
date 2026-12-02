@@ -7,6 +7,7 @@ model fixture. No result here establishes live-provider/model acceptance.
 """
 
 import argparse
+from contextlib import closing
 import hashlib
 from http.client import HTTPSConnection
 import importlib.util
@@ -17,6 +18,7 @@ import re
 import secrets
 import shutil
 import socket
+import sqlite3
 import ssl
 import subprocess
 import sys
@@ -520,13 +522,80 @@ def exercise(args, jars, evidence, checks, facts, secret_values):
             canceled = M2.start_run(base, native_session, "M4 fixture cancel-stream")
             require(model.stalled.wait(15), "Remote native model stream did not start")
             successful(base, f"/api/v1/runs/{canceled}/cancel", {})
-            M1.wait_state(base, canceled, {"CANCELED"}, timeout=20)
+            M1.wait_state(base, canceled, {"PAUSED"}, timeout=20)
             require(model.disconnected.wait(5), "Remote canceled model connection remained open")
             canceled_lease = run_lease(native["id"], canceled)
-            native_process.idle_after(canceled_lease["id"])
+            require(canceled_lease["state"] == "UNCERTAIN", "Canceled in-flight model work published a confirmed remote outcome")
+            marker = f"Worker retained outcome for lease {canceled_lease['id']}: UNCERTAIN"
+            wait_for(lambda: marker in native_process.log.read_text(encoding="utf-8", errors="replace"),
+                     "Worker did not acknowledge the actual uncertain outcome")
+            guarded(native_project, canceled)
+            no_new_run(native_session)
+            require(not any(row["type"] == "RUN_FINISHED" for row in M2.all_events(base, canceled)),
+                    "Canceled in-flight model work emitted a terminal result")
+            require(request(base, f"/api/v1/runs/{canceled}/retry", {})[0] == 403,
+                    "Unresolved remote model work accepted a retry")
+            require(request(base, f"/api/v1/runs/{canceled}/cancel", {})[0] == 409,
+                    "Cancel bypassed remote workspace reconciliation")
+            native_process.stop()
+            inspected = json_output(native_process.command("inspect"))
+            canceled_local = next(item for item in inspected if item["leaseId"] == canceled_lease["id"])
+            require(canceled_local["localState"] == "PAUSED", "Worker did not retain its local paused attempt")
+            native_state = Path(json.loads(native_config.read_text(encoding="utf-8"))["stateDirectory"])
+
+            def local_cancel_evidence():
+                # The Worker is stopped. Read actual persisted evidence without opening a writer
+                # or treating its transport ACK as proof that the model operation completed.
+                with closing(sqlite3.connect((native_state / "execution.db").as_uri() + "?mode=ro", uri=True)) as database:
+                    return {
+                        "state": database.execute("SELECT state FROM runs WHERE id=?", (canceled_local["localRunId"],)).fetchone()[0],
+                        "pending": database.execute("SELECT operation_id,kind,status FROM runtime_operations WHERE run_id=? AND status='STARTED'",
+                                                    (canceled_local["localRunId"],)).fetchall(),
+                        "guard": database.execute("SELECT run_id,workspace FROM workspace_execution_guards WHERE run_id=?",
+                                                  (canceled_local["localRunId"],)).fetchall(),
+                    }
+
+            def native_host_claim():
+                rows = [json.loads(path.read_text(encoding="utf-8"))
+                        for path in (host_home / ".execvori" / "worker-ownership").glob("*.claim.json")]
+                matches = [row for row in rows if str(native_workspace) in row["roots"]]
+                require(len(matches) == 1, "The actual native host claim is missing or ambiguous")
+                return matches[0]
+
+            retained_cancel = local_cancel_evidence()
+            require(retained_cancel["state"] == "PAUSED" and retained_cancel["pending"] == [("model-1", "model", "STARTED")]
+                    and retained_cancel["guard"] == [(canceled_local["localRunId"], str(native_workspace))],
+                    "Worker cleanup lost its actual model intent or local workspace guard")
+            require(native_host_claim()["activeLeaseId"] == canceled_lease["id"],
+                    "Canceled model cleanup released the persistent host lease")
+            worker_process(native_config, "actual-native-cancel-unreconciled-refused").rejected()
+            cancel_replacement = configuration("M8 blocked canceled replacement", native_workspace, native=True)
+            worker_process(cancel_replacement, "actual-native-cancel-new-state-refused").rejected()
+            require(all(item["name"] != "M8 blocked canceled replacement" for item in successful(base, "/api/v1/workers")),
+                    "A new Worker state bypassed the retained canceled lease")
+            local_receipt = json_output(native_process.command("reconcile", "--lease", canceled_lease["id"], "--confirm-stopped"))
+            require(local_receipt["localStoppedConfirmed"] and local_receipt["leaseId"] == canceled_lease["id"],
+                    "Host review did not reconcile the exact canceled lease")
+            reviewed_cancel = local_cancel_evidence()
+            require(reviewed_cancel["state"] == "CANCELED" and reviewed_cancel["pending"] == retained_cancel["pending"]
+                    and not reviewed_cancel["guard"] and native_host_claim()["activeLeaseId"] is None,
+                    "Explicit host retirement erased uncertainty or failed to release its reviewed ownership")
+            guarded(native_project, canceled)
+            require(successful(base, f"/api/v1/worker-leases/{canceled_lease['id']}")["state"] == "UNCERTAIN",
+                    "Host reconciliation silently changed controller uncertainty")
+            remote_receipt = reconcile_controller(canceled_lease["id"])
+            require(remote_receipt["state"] == "RECONCILED", "Controller review did not reconcile the canceled lease")
             require(successful(base, f"/api/v1/projects/{native_project['id']}/execution-guard") is None,
-                    "Confirmed remote cancellation retained the controller guard")
-            passed("actual Linux native Worker: cancellation closes the remote model stream before confirmed CANCELED cleanup")
+                    "Explicit controller review failed to release its guard")
+            successful(base, f"/api/v1/runs/{canceled}/cancel", {})
+            M1.wait_state(base, canceled, {"CANCELED"})
+            native_process = worker_process(native_config, "actual-native-after-cancel-reconciled")
+            reconnected_native = native_process.connected(base, "M8 actual native Worker", native["bootId"])
+            require(reconnected_native["id"] == native["id"] and len(model.requests["cancel-stream"]) == 1,
+                    "Reviewed canceled attempt changed Worker identity or replayed its model request")
+            native = reconnected_native
+            facts["nativeProfile"]["cancellationRetainedModelIntentAndBothGuards"] = True
+            passed("actual Linux native Worker: stream cancellation retains model intent and host/local/controller guards; ordered explicit review retires without replay")
 
             crashed = M2.start_run(base, native_session, "M4 fixture crash-approval")
             pending(crashed)

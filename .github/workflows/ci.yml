@@ -3,7 +3,25 @@ name: Build and smoke
 on:
   push:
     branches: [master]
+    paths-ignore:
+      - '.github/preview-request.json'
+      - 'docs/releases/**'
+      - 'docs/preview-distribution.md'
+      - 'docs/verification/**'
+      - 'docs/handoff.md'
+      - 'docs/roadmap.md'
+      - 'README.md'
+      - 'README.zh-CN.md'
   pull_request:
+    paths-ignore:
+      - '.github/preview-request.json'
+      - 'docs/releases/**'
+      - 'docs/preview-distribution.md'
+      - 'docs/verification/**'
+      - 'docs/handoff.md'
+      - 'docs/roadmap.md'
+      - 'README.md'
+      - 'README.zh-CN.md'
   workflow_dispatch:
 
 permissions:

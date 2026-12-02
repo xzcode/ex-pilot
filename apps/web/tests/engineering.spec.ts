@@ -1,4 +1,5 @@
 import { serverJar } from './support/server'
+import { rejectNextSubmissionCapability } from './support/submissions'
 import { test, expect } from '@playwright/test'
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
@@ -144,11 +145,15 @@ test('real engineering commands require each approval, retain a lost submission,
   expect(await completedStages()).toEqual([])
   await page.reload()
   await page.locator('.sidebar .nav-item').filter({hasText:project.name}).first().click()
+  await rejectNextSubmissionCapability(page, base + '/api/v1/engineering/executions',
+    () => panel.getByRole('button',{name:'Check submission',exact:true}).click())
+  await expect(panel.locator('.engineering-pending')).toContainText('Engineering submission unconfirmed')
   await panel.getByRole('button',{name:'Check submission',exact:true}).click()
   await expect(panel.locator('.engineering-detail')).toHaveAttribute('data-execution',executionId)
   expect((await api<EngineeringExecution[]>('/engineering/executions?projectId=' + project.id)).length).toBe(1)
-  expect(submissions).toHaveLength(2)
+  expect(submissions).toHaveLength(3)
   expect(submissions[0]).toEqual(submissions[1])
+  expect(submissions[0]).toEqual(submissions[2])
 
   for (const [index,stage] of ['BUILD','TEST','REVIEW'].entries()) {
     const approval = panel.locator('.engineering-approval[data-status="PENDING"]')

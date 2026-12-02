@@ -2,8 +2,10 @@
 
 The public product name is **EX Pilot** (previously Execvori EX). The repository moved in place
 from `xzcode/execvori-ex` to [`xzcode/ex-pilot`](https://github.com/xzcode/ex-pilot). Repository ID
-`1477618665` and default branch `master` are unchanged. M12 development remains in draft PR #11;
-the branding work does not merge the earlier stacked milestone branches.
+`1477618665` and default branch `master` are unchanged. The branding implementation was developed
+on M12's PR #11 and is now integrated into `master` with M3–M12 through
+[PR #12](https://github.com/xzcode/ex-pilot/pull/12). The separately authorized merge and its
+source/CI identities are recorded in [integration verification](verification/integration.md).
 
 ## Public names and downloads
 
@@ -53,5 +55,6 @@ The correction checks EX Pilot and retains the actual CLI invocation and remaini
 See [branding verification](verification/branding.md) for the correction's precise source, commands
 and outcomes; original M12 acceptance remains in [M12 verification](verification/m12.md).
 
-Do not rewrite historical evidence, move the locked logo assets or merge milestone branches to
-perform branding. Carry these compatibility decisions forward when the milestone stack is integrated.
+Keep historical evidence, locked logo assets and installation compatibility identities intact.
+The branding change and the later milestone integration have separate acceptance records; neither
+changes the package's DEVELOPMENT channel, signing status or deferred provider acceptance.

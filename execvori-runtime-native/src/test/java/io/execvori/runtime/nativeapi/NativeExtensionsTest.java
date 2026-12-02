@@ -7,6 +7,7 @@ import io.execvori.runtime.spi.CancellationToken;
 import io.execvori.runtime.spi.EventPayload;
 import io.execvori.runtime.spi.RunRequest;
 import io.execvori.runtime.spi.RuntimeCheckpoint;
+import io.execvori.runtime.spi.RuntimeCleanupException;
 import io.execvori.runtime.spi.RuntimeEvent;
 import io.execvori.runtime.spi.RuntimeJournal;
 import io.execvori.runtime.spi.RuntimePauseException;
@@ -151,12 +152,14 @@ class NativeExtensionsTest {
                 write("instruction-write", "AGENTS.md", "changed policy"), write("excluded-write", "target/generated.txt", "unreviewed scope"))) {
             ScriptedModel model = new ScriptedModel(turn("Proposing a mixed batch.", write("valid-write", "valid.txt", "must remain absent"), invalid));
             MemoryJournal journal = new MemoryJournal();
+            List<RuntimeEvent> events = new ArrayList<>();
             try (NativeRuntime runtime = new NativeRuntime(options, () -> model); var session = runtime.openSession(project())) {
-                assertEquals(RunState.FAILED, session.execute(request(), event -> {}, CancellationToken.NONE,
-                        (approval, token) -> fail("Invalid batch must fail before approval or any tool intent"), journal).state());
+                assertThrows(RuntimeCleanupException.class, () -> session.execute(request(), events::add, CancellationToken.NONE,
+                        (approval, token) -> fail("Invalid batch must fail before approval or any tool intent"), journal));
             }
             assertEquals(List.of("model-1"), journal.begun);
             assertEquals("model-1", journal.pending);
+            assertTrue(events.stream().noneMatch(event -> event.type() == io.execvori.runtime.spi.EventType.RUN_FINISHED));
             assertFalse(Files.exists(workspace.resolve("valid.txt")));
             assertFalse(Files.exists(workspace.resolve("target/generated.txt")));
             assertEquals("immutable instruction source", Files.readString(workspace.resolve("AGENTS.md")));

@@ -305,6 +305,29 @@ def exercise(args, jars, evidence, checks):
             def resume(run, key):
                 return keyed(f"/api/v1/runs/{run}/resume", {"confirmWorkspaceReviewed": True}, key)["run"]["id"]
 
+            def review_and_retire_uncertain(run, kind):
+                checkpoint = successful(base, f"/api/v1/runs/{run}/checkpoint")
+                operation = checkpoint["pendingOperation"]
+                require(operation and operation["kind"] == kind and not checkpoint["recoverable"],
+                        "Unconfirmed operation lost its durable intent")
+                guard = successful(base, f"/api/v1/projects/{project['id']}/execution-guard")
+                require(guard and guard["runId"] == run, "Unconfirmed operation released workspace ownership")
+                require(not any(row["type"] == "RUN_FINISHED" for row in M2.all_events(base, run)),
+                        "Unconfirmed operation emitted a terminal result")
+                status, _ = request(base, f"/api/v1/runs/{run}/retry", {})
+                require(status == 403, "An unresolved guarded operation accepted retry")
+                status, _ = request(base, f"/api/v1/runs/{run}/cancel", {})
+                require(status == 409, "Cancel bypassed reconciliation of a guarded attempt")
+                reconcile(run)
+                status, _ = request(base, f"/api/v1/runs/{run}/resume", {"confirmWorkspaceReviewed": True})
+                require(status == 409, "Reconciliation made an uncompleted operation replayable")
+                require(successful(base, f"/api/v1/projects/{project['id']}/execution-guard") is None,
+                        "Explicit reconciliation failed to release the reviewed guard")
+                successful(base, f"/api/v1/runs/{run}/cancel", {})
+                M1.wait_state(base, run, {"CANCELED"})
+                require(successful(base, f"/api/v1/runs/{run}/checkpoint")["pendingOperation"] == operation,
+                        "Explicit retirement erased the historical uncompleted operation")
+
             continued = start("continue")
             pause_after_approval(continued)
             require((workspace / "continued.txt").read_bytes() == b"approved once\n", "Approved file effect missing")
@@ -350,18 +373,24 @@ def exercise(args, jars, evidence, checks):
             oversized = start("irreducible " + "x" * 10000)
             M1.wait_state(base, oversized, {"FAILED"})
             require(not model.requests["irreducible"], "An irreducible oversized prompt reached the model")
+            require(successful(base, f"/api/v1/runs/{oversized}/checkpoint")["pendingOperation"] is None
+                    and successful(base, f"/api/v1/projects/{project['id']}/execution-guard") is None,
+                    "A confirmed preflight failure retained a nonexistent started operation")
             passed("irreducible context over the configured bound fails before model transmission")
 
             budget = start("budget")
             pause_after_approval(budget)
             reconcile(budget)
             budget_child = resume(budget, "budget-continuation")
-            M1.wait_state(base, budget_child, {"FAILED"})
+            M1.wait_state(base, budget_child, {"PAUSED"})
             require(not (workspace / "budget-forbidden.txt").exists(), "Resume reset the token budget and executed a forbidden tool")
             budget_usage = [row["payload"] for row in M2.all_events(base, budget_child) if row["type"] == "MODEL_USAGE"]
             require(budget_usage[-1]["cumulativeTokens"] == 1200, "Token usage was not cumulative across continuation")
             require(not successful(base, f"/api/v1/runs/{budget_child}/approvals"), "Over-budget response requested tool approval")
-            passed("continuation preserves cumulative token budget and refuses tools from an over-budget response")
+            review_and_retire_uncertain(budget_child, "model")
+            require(len(model.requests["budget"]) == 2 and not (workspace / "budget-forbidden.txt").exists(),
+                    "Review or retirement replayed the over-budget model response")
+            passed("continuation preserves cumulative budget and the uncompleted model intent/guard until reviewed retirement")
 
             mismatch = start("mismatch")
             pause_after_approval(mismatch)
@@ -389,8 +418,7 @@ def exercise(args, jars, evidence, checks):
             M1.wait_state(base, uncertain, {"PAUSED"})
             checkpoint = successful(base, f"/api/v1/runs/{uncertain}/checkpoint")
             require(checkpoint["pendingOperation"]["kind"] == "model", "In-flight model intent was lost")
-            reconcile(uncertain)
-            keyed(f"/api/v1/runs/{uncertain}/resume", {"confirmWorkspaceReviewed": True}, "uncertain-model-resume", 409)
+            review_and_retire_uncertain(uncertain, "model")
             require(len(model.requests["uncertain-model"]) == 1, "Unconfirmed model request was replayed")
             passed("crash during a model request retains uncertainty and refuses checkpoint replay after reconciliation")
 
@@ -411,8 +439,7 @@ def exercise(args, jars, evidence, checks):
             M1.wait_state(base, uncertain_command, {"PAUSED"})
             checkpoint = successful(base, f"/api/v1/runs/{uncertain_command}/checkpoint")
             require(checkpoint["pendingOperation"]["kind"] == "tool", "Command intent disappeared after its uncommitted effect")
-            reconcile(uncertain_command)
-            keyed(f"/api/v1/runs/{uncertain_command}/resume", {"confirmWorkspaceReviewed": True}, "uncertain-tool-resume", 409)
+            review_and_retire_uncertain(uncertain_command, "tool")
             require((workspace / "uncertain-count.txt").read_text() == "one\n" and len(model.requests["uncertain-command"]) == 1,
                     "Unconfirmed side effect was replayed")
             require(M2.all_events(base, grandchild) == final_rows, "Later recovery altered completed history")

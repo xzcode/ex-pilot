@@ -121,14 +121,16 @@ class NativeRecoveryTest {
             }
             ScriptedModel next = new ScriptedModel(turn("", write("original-id", "a.txt", "must not replay")));
             List<RuntimeEvent> events = new ArrayList<>();
+            MemoryJournal refused = new MemoryJournal();
             try (NativeRuntime runtime = new NativeRuntime(options, () -> next);
                  var session = runtime.resumeSession(project(), journal.latest.content())) {
-                assertEquals(RunState.FAILED, session.execute(request(), events::add, CancellationToken.NONE,
-                        (approval, token) -> fail("An exhausted budget or reused identity cannot request approval"), new MemoryJournal()).state());
+                assertThrows(RuntimeCleanupException.class, () -> session.execute(request(), events::add, CancellationToken.NONE,
+                        (approval, token) -> fail("An exhausted budget or reused identity cannot request approval"), refused));
             }
             assertEquals(tokens == 20 ? 8 : 988, next.completionBudgets.getFirst());
-            var finished = (EventPayload.RunFinished) events.getLast().payload();
-            assertTrue(finished.summary().contains(tokens == 20 ? "token budget" : "unique"));
+            assertEquals("model-2", refused.pending);
+            assertEquals(List.of("model-2"), refused.begun);
+            assertTrue(events.stream().noneMatch(event -> event.type() == EventType.RUN_FINISHED));
             assertEquals("original", Files.readString(workspace.resolve("a.txt")));
         }
     }
@@ -287,13 +289,15 @@ class NativeRecoveryTest {
             }
             @Override public void close() { }
         };
+        MemoryJournal interrupted = new MemoryJournal();
         try (NativeRuntime runtime = new NativeRuntime(options, () -> delayed);
              var session = runtime.resumeSession(project(), image.toString())) {
-            assertEquals(RunState.FAILED, session.execute(request(), events::add, CancellationToken.NONE,
-                    (approval, token) -> fail("Expired continuation cannot run a tool"), new MemoryJournal()).state());
+            assertThrows(RuntimeCleanupException.class, () -> session.execute(request(), events::add, CancellationToken.NONE,
+                    (approval, token) -> fail("Expired continuation cannot run a tool"), interrupted));
         }
         assertFalse(Files.exists(workspace.resolve("late.txt")));
-        assertTrue(((EventPayload.RunFinished) events.getLast().payload()).summary().contains("wall-time"));
+        assertEquals("model-1", interrupted.pending);
+        assertTrue(events.stream().noneMatch(event -> event.type() == EventType.RUN_FINISHED));
     }
 
     private void assertWholeExchanges(List<NativeModel.Message> messages) {

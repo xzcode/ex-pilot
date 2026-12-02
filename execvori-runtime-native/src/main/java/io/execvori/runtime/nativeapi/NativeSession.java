@@ -231,11 +231,13 @@ final class NativeSession implements RuntimeSession {
                 catch (RuntimeException uncertain) { cleanupFailure = uncertain; }
                 if (cleanupFailure != null) throw new RuntimeCleanupException("Native local activity cleanup could not be confirmed; workspace execution remains blocked.");
             }
-            if (callbackFailure != null) {
-                if (operationInFlight && journal != RuntimeJournal.TRANSIENT)
-                    throw new RuntimeCleanupException("Native operation evidence could not be committed; review the interrupted workspace before further execution.");
-                throw callbackFailure;
-            }
+            // Stopping local processes cannot establish the outcome of an already-started
+            // operation (notably an MCP call whose response was lost). No terminal event may
+            // release the durable workspace guard until that operation has a committed outcome.
+            // This applies to ordinary tool/model errors and cancellation as well as callbacks.
+            if (operationInFlight && journal != RuntimeJournal.TRANSIENT)
+                throw new RuntimeCleanupException("Native operation completion could not be confirmed; review the pending operation and reconcile the workspace before further execution.");
+            if (callbackFailure != null) throw callbackFailure;
             if (result == RunState.SUCCEEDED && isCanceled()) {
                 result = RunState.CANCELED;
                 summary = "Native execution canceled after its local work stopped.";

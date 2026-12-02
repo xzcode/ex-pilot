@@ -84,6 +84,9 @@ public final class WorkflowGitEvidence {
         String status = git.text("status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching");
         String raw = git.text("diff", "--raw", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", baseCommit, "--");
         var paths = new TreeSet<>(git.paths("diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", baseCommit, "--"));
+        // A staged change can coexist with working-tree bytes restored to the base. The
+        // combined worktree diff then omits it, but the index still owns that path for review.
+        paths.addAll(git.paths("diff", "--cached", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", baseCommit, "--"));
         paths.addAll(git.paths("ls-files", "--others", "--exclude-standard", "-z"));
         if (paths.size() > MAX_PATHS) throw conflict("Workflow evidence exceeds its 4096 changed-path limit");
         List<String> ignored = git.paths("ls-files", "--others", "--ignored", "--exclude-standard", "-z");

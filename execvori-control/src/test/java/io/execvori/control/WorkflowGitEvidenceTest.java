@@ -75,6 +75,36 @@ class WorkflowGitEvidenceTest {
     }
 
     @Test
+    void includesStagedChangesWhenWorkingTreeBytesReturnToTheCommonBase() throws Exception {
+        Path root = repository();
+        String base = head(root);
+        Path left = checkout(root, "staged-left");
+        Path right = checkout(root, "staged-right");
+        Files.writeString(left.resolve("source.txt"), "staged only\n");
+        git(left, "add", "source.txt");
+        Files.writeString(left.resolve("source.txt"), "base\n");
+        assertEquals("", git(left, "diff", "--name-only", base, "--").strip());
+        assertEquals("source.txt", git(left, "diff", "--cached", "--name-only", base, "--").strip());
+        Files.writeString(right.resolve("source.txt"), "right\n");
+
+        var first = WorkflowGitEvidence.snapshot(left, base);
+        assertEquals(List.of("source.txt"), first.changes().stream().map(WorkflowGitEvidence.ChangedPath::path).toList());
+        assertEquals(WorkflowGitEvidence.digest("base\n"), first.changes().getFirst().sha256());
+        var overlaps = WorkflowGitEvidence.overlaps(Map.of("left", first, "right", WorkflowGitEvidence.snapshot(right, base)));
+        assertEquals(1, overlaps.size());
+        assertEquals("source.txt", overlaps.getFirst().firstPath());
+        assertEquals("source.txt", overlaps.getFirst().secondPath());
+
+        Files.writeString(left.resolve("source.txt"), "different staged bytes\n");
+        git(left, "add", "source.txt");
+        Files.writeString(left.resolve("source.txt"), "base\n");
+        var second = WorkflowGitEvidence.snapshot(left, base);
+        assertEquals(first.changes(), second.changes());
+        assertNotEquals(first.indexAndStatusSha256(), second.indexAndStatusSha256());
+        assertNotEquals(first.sha256(), second.sha256());
+    }
+
+    @Test
     void detectsSamePathAndParentPathOverlapsWithoutSelectingAWinner() throws Exception {
         Path root = repository();
         String base = head(root);

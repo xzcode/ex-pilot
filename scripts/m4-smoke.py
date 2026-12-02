@@ -208,6 +208,39 @@ def exercise(args, jars, evidence, checks):
                     time.sleep(0.05)
                 raise AssertionError("No pending approval before deadline")
 
+            def review_and_retire_uncertain(run, kind, scenario):
+                checkpoint = successful(base, f"/api/v1/runs/{run}/checkpoint")
+                operation = checkpoint["pendingOperation"]
+                require(operation and operation["kind"] == kind and not checkpoint["recoverable"],
+                        "Interrupted operation lost its durable uncertainty")
+                guard = successful(base, f"/api/v1/projects/{project['id']}/execution-guard")
+                require(guard and guard["runId"] == run, "Unconfirmed operation released its workspace guard")
+                require(not any(row["type"] == "RUN_FINISHED" for row in M2.all_events(base, run)),
+                        "Unconfirmed operation emitted a terminal event")
+                requests_before = len(model.requests[scenario])
+                status, _ = request(base, f"/api/v1/runs/{run}/retry", {})
+                require(status == 403, "An unresolved guarded operation accepted a fresh retry")
+                status, _ = request(base, f"/api/v1/runs/{run}/cancel", {})
+                require(status == 409, "Cancel bypassed required workspace reconciliation")
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    status, _ = request(base, f"/api/v1/projects/{project['id']}/execution-guard/reconcile",
+                                        {"runId": run, "confirmedStopped": True})
+                    if status == 200:
+                        break
+                    require(status == 409, "Unexpected guard reconciliation result")
+                    time.sleep(.05)
+                require(status == 200, "Owned native worker did not finish cleanup")
+                require(successful(base, f"/api/v1/projects/{project['id']}/execution-guard") is None,
+                        "Explicit reconciliation did not release the reviewed guard")
+                status, _ = request(base, f"/api/v1/runs/{run}/resume", {"confirmWorkspaceReviewed": True})
+                require(status == 409, "Reconciliation made an uncompleted operation replayable")
+                successful(base, f"/api/v1/runs/{run}/cancel", {})
+                M1.wait_state(base, run, {"CANCELED"})
+                require(successful(base, f"/api/v1/runs/{run}/checkpoint")["pendingOperation"] == operation
+                        and len(model.requests[scenario]) == requests_before,
+                        "Retiring reviewed uncertainty erased its intent or replayed model work")
+
             coding = start("coding")
             review = pending(coding)
             require((workspace / "sample.txt").read_text() == "before\n", "File changed before approval")
@@ -239,27 +272,30 @@ def exercise(args, jars, evidence, checks):
 
             for scenario in ("malformed", "budget"):
                 run = start(scenario)
-                M1.wait_state(base, run, {"FAILED"})
+                M1.wait_state(base, run, {"PAUSED"})
                 require(not (workspace / (scenario + ".txt")).exists(), "Invalid response executed a tool")
                 require(not successful(base, f"/api/v1/runs/{run}/approvals"), "Invalid response requested an approval")
                 require(len(model.requests[scenario]) == 1, "Invalid response was automatically retried")
-                passed(scenario + " model response fails before any tool or retry")
+                review_and_retire_uncertain(run, "model", scenario)
+                passed(scenario + " model response retains its uncompleted intent/guard; explicit review permits retirement without replay")
 
             stalled = start("cancel-stream")
             require(model.stalled.wait(10), "Fixture did not open its streaming response")
             successful(base, f"/api/v1/runs/{stalled}/cancel", {})
-            M1.wait_state(base, stalled, {"CANCELED"}, timeout=8)
+            M1.wait_state(base, stalled, {"PAUSED"}, timeout=8)
             require(model.disconnected.wait(5), "Canceled local HTTP exchange remained connected")
-            passed("cancellation closes an in-flight local model stream")
+            review_and_retire_uncertain(stalled, "model", "cancel-stream")
+            passed("cancellation closes the model stream while retaining uncertainty until explicit reconciliation and retirement")
 
             command_run = start("cancel-command")
             review = pending(command_run)
             successful(base, f"/api/v1/approvals/{review['id']}/decision", {"approved": True})
             identity = M2.wait_runtime_started(base, command_run)
             successful(base, f"/api/v1/runs/{command_run}/cancel", {})
-            M1.wait_state(base, command_run, {"CANCELED"}, timeout=10)
+            M1.wait_state(base, command_run, {"PAUSED"}, timeout=10)
             M2.await_process_exit(identity["processId"])
-            passed("cancellation observes the actual owned command stopped before terminal state")
+            review_and_retire_uncertain(command_run, "tool", "cancel-command")
+            passed("owned command cleanup preserves its uncompleted intent/guard and requires explicit reviewed retirement")
 
             interrupted = start("crash-approval")
             pending(interrupted)

@@ -525,8 +525,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
                 throw new StoreConflictException("Managed worktree state changed");
             }
             if (next == ManagedWorktree.State.REMOVING) {
-                if (unfinishedRuns(current.projectId()) || one("SELECT * FROM workspace_execution_guards WHERE project_id=?",
-                        this::guardRow, current.projectId()).isPresent()) {
+                if (unfinishedRuns(current.projectId()) || workspaceHasUnfinishedWork(Path.of(current.workspace()))) {
                     throw new StoreConflictException("Finish queued/active work and reconcile execution guards before removal");
                 }
             }
@@ -554,6 +553,32 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
         return read(() -> unfinishedRuns(projectId));
     }
 
+    @Override
+    public synchronized boolean hasUnfinishedWorkspaceWork(String canonicalWorkspace) {
+        Path requested = Path.of(canonicalWorkspace);
+        if (!requested.isAbsolute() || !requested.normalize().equals(requested)) {
+            throw new IllegalArgumentException("Workspace inspection requires a normalized absolute path");
+        }
+        return read(() -> workspaceHasUnfinishedWork(requested));
+    }
+
+    private boolean workspaceHasUnfinishedWork(Path requested) throws SQLException {
+        for (WorkspaceExecutionGuard guard : rows("SELECT * FROM workspace_execution_guards", this::guardRow)) {
+            Path owned = Path.of(guard.workspace());
+            if (requested.startsWith(owned) || owned.startsWith(requested)) return true;
+        }
+        if (reservedByWorkflow(requested, null)) return true;
+        // Grants retain the canonical path even after revocation. Never replace it with an
+        // alias's metadata path or infer that a paused run stopped owning its workspace.
+        List<Path> pending = rows("SELECT DISTINCT COALESCE(a.workspace,p.workspace) FROM projects p "
+                + "JOIN sessions s ON s.project_id=p.id JOIN runs r ON r.session_id=s.id "
+                + "LEFT JOIN workspace_authorizations a ON a.project_id=p.id "
+                + "WHERE r.state NOT IN ('SUCCEEDED','FAILED','CANCELED') "
+                + "AND NOT (r.state='PAUSED' AND EXISTS (SELECT 1 FROM run_continuations c WHERE c.source_run_id=r.id))",
+                row -> Path.of(row.getString(1)));
+        return pending.stream().anyMatch(owned -> requested.startsWith(owned) || owned.startsWith(requested));
+    }
+
     private boolean unfinishedRuns(UUID projectId) throws SQLException {
         return scalarLong("SELECT COUNT(*) FROM runs r JOIN sessions s ON s.id=r.session_id "
                 + "WHERE s.project_id=? AND r.state NOT IN ('SUCCEEDED','FAILED','CANCELED') "
@@ -565,6 +590,24 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
         Optional<ManagedWorktree> managed = one("SELECT * FROM managed_worktrees WHERE project_id=?", this::worktreeRow, projectId);
         if (managed.isPresent() && managed.get().state() != ManagedWorktree.State.READY) {
             throw new StoreConflictException("Managed worktree is not ready; reconcile it or retain its history without running work");
+        }
+        Optional<Project> project = one("SELECT * FROM projects WHERE id=?", this::projectRow, projectId);
+        if (project.isPresent()) {
+            Path workspace = one("SELECT workspace FROM workspace_authorizations WHERE project_id=?",
+                    row -> Path.of(row.getString(1)), projectId).orElse(project.get().workspace());
+            requireManagedWorkspaceReady(workspace);
+        }
+    }
+
+    private void requireManagedWorkspaceReady(Path requested) throws SQLException {
+        // The committed operation intent reserves the actual path, including independently
+        // registered aliases. This closes the remove-versus-admission/claim transaction race.
+        for (ManagedWorktree worktree : rows("SELECT * FROM managed_worktrees WHERE state IN ('CREATING','REMOVING','RECOVERY_REQUIRED')",
+                this::worktreeRow)) {
+            Path owned = Path.of(worktree.workspace());
+            if (requested.startsWith(owned) || owned.startsWith(requested)) {
+                throw new StoreConflictException("An overlapping managed worktree operation must be reconciled before this workspace can run work");
+            }
         }
     }
 
@@ -586,6 +629,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
                 requireManagedWorktreeReady(authorization.projectId());
                 Path requested = Path.of(authorization.workspace());
                 if (!requested.isAbsolute()) throw new StoreConflictException("Workspace grant must be absolute");
+                requireManagedWorkspaceReady(requested);
                 if (reservedByWorkflow(requested, authorization.projectId())) {
                     throw new StoreConflictException("An active workflow reserves this canonical workspace, including its completed nodes; another project cannot authorize it");
                 }
@@ -1045,6 +1089,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
                     throw new StoreConflictException("Workspace execution grant changed before dispatch");
                 }
                 Path requested = Path.of(canonicalWorkspace);
+                requireManagedWorkspaceReady(requested);
                 for (WorkspaceExecutionGuard guard : rows("SELECT * FROM workspace_execution_guards", this::guardRow)) {
                     Path owned = Path.of(guard.workspace());
                     if (requested.startsWith(owned) || owned.startsWith(requested)) {

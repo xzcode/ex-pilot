@@ -1,4 +1,5 @@
 import { serverJar } from './support/server'
+import { rejectNextSubmissionCapability } from './support/submissions'
 import { test, expect } from '@playwright/test'
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
 import { mkdtemp, mkdir, rm, writeFile, readFile } from 'node:fs/promises'
@@ -184,6 +185,9 @@ test('native browser pauses after an approved write, resumes once after a lost r
   await expect(page.getByRole('button', {name: 'Resume from checkpoint', exact: true})).toBeDisabled()
   await page.reload()
   await expect(page.locator('.pending-submission')).toBeVisible()
+  await rejectNextSubmissionCapability(page, base + '/api/v1/runs/' + sourceRunId + '/resume',
+    () => page.getByRole('button', {name: 'Check submission', exact: true}).click())
+  await expect(page.locator('.pending-submission')).toBeVisible()
   await page.getByRole('button', {name: 'Check submission', exact: true}).click()
   await expect(page.locator('.pending-submission')).toHaveCount(0)
   await expect(page.locator('.run-detail .section-title').first()).toContainText('Succeeded', {timeout: 15_000})
@@ -195,9 +199,10 @@ test('native browser pauses after an approved write, resumes once after a lost r
   await expect(page.locator('.approval')).toHaveCount(0)
   expect(await readFile(join(workspace, 'native-result.txt'), 'utf8')).toEqual(resultText)
   expect(requests).toHaveLength(2)
-  expect(resumeRequests).toHaveLength(2)
+  expect(resumeRequests).toHaveLength(3)
   expect(resumeRequests[0].key).toMatch(/^[0-9a-f-]{36}$/)
   expect(resumeRequests[0]).toEqual(resumeRequests[1])
+  expect(resumeRequests[0]).toEqual(resumeRequests[2])
   const sourceApprovals = await (await fetch(base + '/api/v1/runs/' + sourceRunId + '/approvals')).json()
   expect(sourceApprovals).toHaveLength(1)
   expect(sourceApprovals[0].status).toBe('APPROVED')

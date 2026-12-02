@@ -110,6 +110,16 @@ abstract class ExternalSession implements RuntimeSession {
                 } finally { if (interrupted) Thread.currentThread().interrupt(); }
             }
             if (observedFailure != null) throw observedFailure;
+            // A provider result is provisional until cleanup completes. Cancellation or a deadline
+            // observed while stopping the process must not be published as a successful task.
+            if (outcome == RunState.SUCCEEDED && (canceled() || Thread.currentThread().isInterrupted())) {
+                outcome = RunState.CANCELED;
+                summary = "Execution was canceled; owned process cleanup confirmed.";
+            }
+            if (outcome == RunState.SUCCEEDED && System.nanoTime() >= deadline) {
+                outcome = RunState.FAILED;
+                summary = "Provider operation exceeded its configured deadline";
+            }
             if (truncated) summary += " Retained output reached its configured limit.";
             run = run.transitionTo(outcome, now());
             emit(EventType.RUN_FINISHED, new EventPayload.RunFinished(outcome, summary));
