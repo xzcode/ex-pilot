@@ -1,18 +1,88 @@
 # EX Pilot delivery handoff
 
-## M14 Agent workbench in progress
+## M14 Agent workbench delivery
 
-M14 starts from accepted master `42d68a2562addb57e2329c56492192251888695d` on
-`milestone/m14-agent-workbench`. It advances application/package versions to
-`0.14.0-SNAPSHOT` / `0.14.0` and the database to schema 10. Provider/model/template
-configuration, immutable session bindings, portable reviewed conversation follow-ups, typed
-native approval policies, usage estimates and streamed chat are implemented and under verification.
-See [M14 acceptance](verification/m14.md) for actual current-source results and the
-[workbench guide](agent-workbench.md) for configuration, credential history and backup boundaries.
+M14.1–M14.10 implementation is complete and merged through [PR #15](https://github.com/xzcode/ex-pilot/pull/15).
+Final package acceptance **PASSED all scoped account-independent gates**. The final package source
+includes the post-merge correction of current operator guides, including two shipped guides. Fresh
+core/browser and native gates passed at that exact source; the PR and ce26 results remain separate.
+Application/package versions are `0.14.0-SNAPSHOT` / `0.14.0`, and the database is schema 10.
 
-M14 does not replace the historical M13 draft request or its uploaded package bytes. Its
-account-dependent provider gates remain deferred. Current-source core/native acceptance and
-merge evidence will be recorded here when those actions complete.
+The local console manages providers, models, installed CLI runtimes and reusable templates;
+private encrypted settings survive restart and existing sessions retain their exact configuration.
+Successfully completed independent local tasks can create fresh source-linked turns using reviewed
+conversation transcripts and explicit model selection. Native permission policies retain per-call
+decisions. Chat displays actual streamed text/tools, reported usage, observed timing and qualified
+price estimates. The final package gates and evidence review are complete.
+
+| Identity | Value |
+| --- | --- |
+| Baseline master | `42d68a2562addb57e2329c56492192251888695d` |
+| Completed implementation head | `9482ccf12a147a11137f0813b0d3a73c7ca701a9` |
+| Implementation tree | `5507d50949f7c274b51d1dee1ec0325bc647959c` |
+| Actual implementation PR checkout / PR package revision | `f4df784e8ba653e8058e1e322039ab97020ca310` |
+| Actual PR #15 merge | `ce26b87b97639d566e8f648d3f52a3f5a01d203c`, tree `5507d50949f7c274b51d1dee1ec0325bc647959c` |
+| Final package source / embedded revision | `d82fb304ee3759c1a2f083ff041abaae816445bd` |
+| Final package tree | `23c85bd0dbdfaed5699867592ff3a6006e796549` |
+| Verified implementation PR gates | [core/browser](https://github.com/xzcode/ex-pilot/actions/runs/46952327863), [native](https://github.com/xzcode/ex-pilot/actions/runs/46952328014), [39 tooling contracts](https://github.com/xzcode/ex-pilot/actions/runs/46952327850); each succeeded on attempt 1 |
+| Final independent core gate | [46962306937](https://github.com/xzcode/ex-pilot/actions/runs/46962306937), attempt 1, completed / success on all three platforms |
+| Final independent native gate | [46962307020](https://github.com/xzcode/ex-pilot/actions/runs/46962307020), attempt 1, completed / success on all three platforms |
+
+The implementation, PR checkout and ce26 merge share the implementation tree. The guide correction
+changes the final package tree: twelve current guides were corrected, including 65 JAR path/version
+references in ten guides (13 in the two shipped product-quality/team-services guides), four installer
+filenames in the other two, and current-version/schema explanations. Application code and workflows
+are unchanged. This acceptance-only closeout preserves the final tested guide bytes and embedded
+package revision. [M14 acceptance](verification/m14.md) contains the exact source-bound
+jobs, receipts, artifact digests, verification method and correction history.
+
+| Final package platform | Java passed / skipped | Packaged groups | Actual native lifecycle |
+| --- | --- | ---: | --- |
+| Linux x64 | 393 / 0 | 101 | Extracted DEB start/stop and stable-origin restart using bundled Java and Web resources; four actual native WebView checks passed |
+| Windows x64 | 345 / 48 | 72 | Actual NSIS installation into a path containing spaces and Chinese text, followed by installed application start/stop and stable-origin restart with bundled resources |
+| macOS ARM64 | 347 / 46 | 72 | Actual ARM64 `.app` executable start/stop and stable-origin restart using bundled Java and Web resources |
+
+Final Linux browser result: 21 passed, zero failed or skipped: 18 actual rendered page flows and three client-state checks. Final-source screenshot review:
+the final-source `m14-agent-template.png`, `m14-conversation-en.png` and `m14-conversation-zh-mobile.png` were individually inspected, covering template configuration, English desktop conversation/usage and Chinese mobile follow-up. Final M14 receipt: eight groups passed at embedded revision `d82fb304ee3759c1a2f083ff041abaae816445bd`, seven loopback model requests, zero duplicate requests, 60 tokens summed from unique increments, 20,595 reviewed context characters, saved revision 13, archived source runtime, `realProviderCalled: false` and `providerThreadResumed: false`; the bundled Linux receipt confirms the same values with `runtimeMode: BUNDLED`.
+Browser totals distinguish actual page flows from client-state checks. Windows/macOS native
+model/file execution remains `NOT_RUN_UNSUPPORTED_SECURE_DIRECTORY`; their portable settings and
+restart coverage is separate. Only Linux has native WebView interaction acceptance. Native Maven
+skips unit tests; native M11 omits the task evaluator and native M12 uses its four-group subset.
+
+### Preserved implementation and intermediate merge evidence
+
+The implementation PR passes Linux 393 Java / 0 skips, 101 packaged groups and 21 browser cases
+(18 actual page flows / 3 client-state checks); Windows 345 / 48 and 72 packaged groups; macOS
+347 / 46 and 72 groups. Its native Rust counts are 9 / 10 / 9, with bundled M3/M11/M12/M14 counts
+3/5/4/8 on Linux and 3/5/4/4 on Windows/macOS. Actual DEB, installed NSIS and ARM64 `.app`
+lifecycles pass; only Linux runs the four native WebView checks. The three new M14 success
+screenshots were individually inspected. These results remain bound to PR checkout f4df784.
+
+The original ce26 master [core run](https://github.com/xzcode/ex-pilot/actions/runs/46957119538)
+and [native run](https://github.com/xzcode/ex-pilot/actions/runs/46957119428) are intermediate
+candidates. Core Linux 393/0, 101 groups and all 21 browser cases, and Windows 345/48 and 72 groups
+passed. Native Linux passed on attempt 2 and Windows on its retained original attempt 1, including
+actual package lifecycles. macOS had not established completed master acceptance when the guide
+correction was selected. The ce26 Linux evidence ZIP was independently downloaded and rehashed;
+its results and the original native receipts are retained in the acceptance record, not reused as
+acceptance of `d82fb304ee3759c1a2f083ff041abaae816445bd`.
+
+The ce26 native Linux first attempt stopped on Maven Central HTTP 429 before Rust or native
+acceptance. First-attempt macOS core/native jobs were cancelled without a Runner or executed steps;
+no cause or pass is inferred. Native attempt 2 retained Windows success while retrying unsuccessful
+Linux/macOS entries. Retained Windows display IDs share the original Runner, timestamps, logs and
+artifacts; a new display ID is not a second execution. Final-source retry history: both final workflows completed on attempt 1 with fresh actual executions on all three platforms; no failed-job rerun or retained earlier execution was needed.
+
+The [workbench guide](agent-workbench.md) explains configuration, policies, immutable credentials
+and backup. Follow-up creates a fresh linked turn; provider-private threads are not restored.
+Removing the current key retains archived encrypted revisions; disabling a provider blocks those
+runtimes after unresolved work is handled. Configuration/key files must be backed up with the
+database while the application is stopped. No OS keychain or user-selected encryption key is used.
+
+M14 does not replace the historical M13 draft request or its uploaded package bytes, and no M14
+Release is created. DEVELOPMENT, unsigned/non-notarized packages and manual updates remain
+explicit. Account-dependent live-provider gates, public-distribution attribution review, public
+hosting, signing/notarization and billing integrations remain separately deferred.
 
 ## Historical M3–M13 handoff
 

@@ -17,26 +17,48 @@ and standardized desktop download names. The [branding verification record](docs
 tracks the follow-up source separately from the original M12 acceptance below. Existing installation
 identifiers and data paths remain compatible; internal installer names may still use Execvori EX.
 
-## M14: Agent workbench
+## Accepted M14: Agent workbench
 
 M14 adds a graphical workspace for providers, model configurations and reusable Agent templates.
 Configure native API credentials or installed Codex, Claude Code and OpenCode executables once;
 saved settings survive restart. Native keys are write-only in the UI and stored in private,
 authenticated encrypted files with an application-generated local key.
 
-Completed tasks can continue through a reviewed conversation transcript and an explicit model
-selection. Each follow-up records its source and context hash; existing sessions retain their
-original model, policy and price snapshot. Native templates support manual review, automatic
-validated local reads and read-only execution with durable approval records. CLI templates use
-manual review. Chat renders actual streamed Markdown, code and tool events, with reported token
-usage, observed calls/timing and optional snapshot-priced estimates.
+Successfully completed independent local tasks can continue through a reviewed conversation
+transcript and an explicit model selection. Each follow-up creates a fresh linked turn with its
+source and context hash; it does not restore a provider's private thread. Existing sessions retain
+their original model, policy and price snapshot, while interrupted native execution keeps its
+separate checkpoint recovery and retained budgets. Native templates support manual review,
+automatic validated local reads and read-only execution with durable approval records. CLI
+templates remain ASK-only. Chat renders actual streamed Markdown, code and tool events, with
+reported token usage, observed calls/timing and optional snapshot-priced estimates.
 
 Current application artifacts are **0.14.0-SNAPSHOT**, Web/desktop packages are **0.14.0**, and the
-database schema is **10**. The [workbench guide](docs/agent-workbench.md) explains configuration,
-continuation, credential history and backup. [M14 verification](docs/verification/m14.md) tracks
-acceptance of the current source; implementation is under verification. The DEVELOPMENT channel,
-unsigned/non-notarized packages and separately deferred live-provider gates remain explicit.
-The accepted M13 draft below continues to identify its original 0.12 source and assets.
+database schema is **10**. **M14.1–M14.10 implementation and the scoped account-independent
+acceptance gates are complete**, integrated through [PR #15](https://github.com/xzcode/ex-pilot/pull/15).
+Accepted package source [`d82fb304ee3759c1a2f083ff041abaae816445bd`](https://github.com/xzcode/ex-pilot/commit/d82fb304ee3759c1a2f083ff041abaae816445bd)
+passes the independent master [core](https://github.com/xzcode/ex-pilot/actions/runs/46962306937)
+and [native](https://github.com/xzcode/ex-pilot/actions/runs/46962307020) gates:
+
+| Platform | Java tests passed | Explicit Java skips | Packaged groups passed |
+| --- | ---: | ---: | ---: |
+| Linux | 393 | 0 | 101 |
+| Windows | 345 | 48 | 72 |
+| macOS | 347 | 46 | 72 |
+
+Final-source acceptance also passes all 21 Linux browser cases (18 rendered flows and three
+client-state checks) and all three native-package gates. The implementation PR additionally passed
+39 unchanged preview-tooling tests. On the tested
+Windows and macOS hosts, the native secure-directory execution profile is unsupported: configuration
+and restart checks pass, while the omitted native execution cases remain explicit. See
+[M14 verification](docs/verification/m14.md) for exact PR/master identities, platform coverage,
+corrections and evidence. The [workbench guide](docs/agent-workbench.md) explains configuration,
+continuation, credential history and backup.
+
+The channel remains **DEVELOPMENT**; packages are unsigned, macOS packages are not notarized, and
+updates remain manual. Live-provider account acceptance remains separately deferred; usage estimates
+are not provider bills. This milestone does not publish an M14 Release. The accepted M13 draft below
+continues to identify its original 0.12 source and assets.
 
 ## Accepted M13: verifiable preview distribution
 
@@ -47,7 +69,7 @@ milestone/branding acceptance, source-tree equality and the separate final-maste
 
 M13 provides an offline assembler for verified build artifacts and an explicitly invoked workflow
 that prepares a draft prerelease. It binds downloads to their recorded source revision, successful build runs and file
-checksums. Application artifacts remain **0.12.0-SNAPSHOT**, Web/native packages remain **0.12.0**,
+checksums. Those M13 artifacts remain **0.12.0-SNAPSHOT**, Web/native packages remain **0.12.0**,
 and the release channel remains **DEVELOPMENT**. Packages are unsigned and macOS packages are
 not notarized. **M13's scoped development-preview delivery and draft verification are complete.**
 The [preview guide](docs/preview-distribution.md) and [bilingual draft notes](docs/releases/0.12.0-preview.md)

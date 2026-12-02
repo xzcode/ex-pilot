@@ -1,13 +1,20 @@
 # Development roadmap
 
-## Current work: M14 Agent workbench
+## Current accepted milestone: M14 Agent workbench
 
 M14.1–M14.10 implement graphical provider/model settings, installed-runtime discovery, private
 encrypted configuration, reviewed conversation follow-ups, reusable Agent templates, audited native
 permission policies, compatible model selection, reported usage/cost estimates and streamed
-Markdown/tool chat. Current versions are `0.14.0-SNAPSHOT` / `0.14.0`, schema 10. Implementation is
-under verification; [M14 acceptance](verification/m14.md) records the current source and actual gates.
-The [workbench guide](agent-workbench.md) documents persistent and immutable configuration behavior.
+Markdown/tool chat. Current versions are `0.14.0-SNAPSHOT` / `0.14.0`, schema 10. Implementation
+and the scoped account-independent acceptance gates are complete, integrated through
+[PR #15](https://github.com/xzcode/ex-pilot/pull/15). Package source
+[`d82fb304ee3759c1a2f083ff041abaae816445bd`](https://github.com/xzcode/ex-pilot/commit/d82fb304ee3759c1a2f083ff041abaae816445bd) passes independent master
+[core](https://github.com/xzcode/ex-pilot/actions/runs/46962306937) and
+[native](https://github.com/xzcode/ex-pilot/actions/runs/46962307020) gates.
+[M14 acceptance](verification/m14.md) records PR and master results separately; the
+[workbench guide](agent-workbench.md) documents persistent and immutable configuration behavior.
+The DEVELOPMENT channel, unsigned/non-notarized packages, manual updates and deferred real-provider
+account gates remain explicit. The accepted M13 draft still identifies its original source and assets.
 
 ## Accepted earlier milestones
 
@@ -29,7 +36,7 @@ in execution ownership, cancellation, submission recovery, Git evidence and nati
 construction. [M13 verification](verification/m13.md) records the actual source, publisher revision,
 run attempts and uploaded asset evidence separately from the integration baseline.
 
-Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages; M7 local multi-agent implementation and all account-independent gates passed, including final-source three-platform core CI and native packages; M8 secure remote Worker implementation and all account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles. M9 authenticated remote human supervision implementation and all scoped account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles; M10 engineering automation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all twelve Linux browser cases and actual native package lifecycles; M11 quality/productization implementation and all scoped account-independent acceptance gates passed, including final-source three-platform core CI, all sixteen Linux browser cases and actual native package lifecycles; M12 team governance and commercial-service foundation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all eighteen Linux browser cases and actual native package lifecycles; M13 scoped development-preview delivery and verified draft acceptance complete**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M12 verification](verification/m12.md), [M11 verification](verification/m11.md), [M10 verification](verification/m10.md), [M9 verification](verification/m9.md), [M8 verification](verification/m8.md), [M7 verification](verification/m7.md), [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
+Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages; M7 local multi-agent implementation and all account-independent gates passed, including final-source three-platform core CI and native packages; M8 secure remote Worker implementation and all account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles. M9 authenticated remote human supervision implementation and all scoped account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles; M10 engineering automation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all twelve Linux browser cases and actual native package lifecycles; M11 quality/productization implementation and all scoped account-independent acceptance gates passed, including final-source three-platform core CI, all sixteen Linux browser cases and actual native package lifecycles; M12 team governance and commercial-service foundation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all eighteen Linux browser cases and actual native package lifecycles; M13 scoped development-preview delivery and verified draft acceptance complete; M14 Agent workbench implementation and all scoped account-independent gates passed, including three-platform core/native acceptance and 21 Linux browser cases**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M14 verification](verification/m14.md), [M12 verification](verification/m12.md), [M11 verification](verification/m11.md), [M10 verification](verification/m10.md), [M9 verification](verification/m9.md), [M8 verification](verification/m8.md), [M7 verification](verification/m7.md), [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
 
 | Stage | Scope | Acceptance gate |
 | --- | --- | --- |
@@ -47,7 +54,7 @@ Milestones are acceptance gates, not delivery-date promises. Status: **M1 comple
 | M11 — implementation/account-independent gates passed | Quality and productization | Verified cross-platform packages, localization/themes, manual upgrades and isolated recovery, adapter contracts and independently verified fixture tasks |
 | M12 — implementation/account-independent gates passed | Team governance and commercial-service foundations | Enforced resource/member policies, fixed observed usage, and an explicit hosted-service/billing integration evaluation |
 | M13 — scoped preview delivery and draft acceptance complete | Verifiable preview distribution | Verified exact-source master artifacts, unchanged three-platform packages, truthful development metadata and an observed eight-asset draft prerelease with matching server digests |
-| M14 — implementation under verification | Agent workbench | Persisted graphical provider/model/template configuration, audited native policies, reviewed model-switching follow-ups, observed usage and streamed chat; fresh packaged/browser/native acceptance |
+| M14 — implementation/scoped account-independent gates passed | Agent workbench | Persisted graphical provider/model/template configuration, audited native policies, reviewed model-switching follow-ups, observed usage and streamed chat; three-platform core/native acceptance and 21 Linux browser cases |
 
 Security, observability, accessibility and validation are continuous requirements, not deferred until late milestones. Do not claim a stage complete if critical real-world acceptance is missing.
 
@@ -349,3 +356,39 @@ attribution, public promotion, signing, notarization, automatic updates and defe
 acceptance remain separate gates. No paid service, hosted deployment or external account integration
 is established by the draft. See [preview distribution](preview-distribution.md) and the
 [M13 acceptance record](verification/m13.md).
+
+
+## M14 implementation and scoped acceptance
+
+- [x] **M14.1 — Provider center:** create, edit, disable and remove local provider configurations; keep API keys write-only and out of browser storage and execution history.
+- [x] **M14.2 — Model configuration:** persist provider-bound model identifiers, budgets, timeouts and optional prices with up to eight decimal places.
+- [x] **M14.3 — Runtime management:** discover installed Codex, Claude Code and OpenCode executables and offer explicit local readiness checks without starting a model task.
+- [x] **M14.4 — Persistent settings:** use private authenticated encryption with an application-generated local key, revision checks, immutable runtime bindings and refusal after uncertain configuration publication.
+- [x] **M14.5 — Reviewed follow-up:** create a fresh linked turn from a successfully completed independent local task, carrying the reviewed transcript and source hash with durable submission deduplication.
+- [x] **M14.6 — Agent templates:** save reusable instructions, selected model and approval policy without retargeting existing sessions or checkpoints.
+- [x] **M14.7 — Permission policies:** retain ASK by default; audit typed native local-read automation and read-only refusals. CLI templates remain ASK-only, and MCP metadata grants no automatic authority.
+- [x] **M14.8 — Explicit model selection:** select a compatible model for a new session or follow-up while preserving prior conversation lineage and the original configuration.
+- [x] **M14.9 — Observed usage:** display reported token increments, observed model calls and timing, and estimates using saved prices; preserve unknown or partial reporting.
+- [x] **M14.10 — Streamed chat:** render actual Markdown, highlighted code and tool progress/results, alongside approvals, raw events and artifact history.
+- [x] Preserve database migration history through schema 10, the existing remote approval wire format, workspace ownership, exact checkpoint bindings and retained recovery budgets.
+- [x] Pass implementation PR acceptance, including all 21 Linux browser cases (18 rendered flows and three client-state checks), three-platform native-package gates and 39 preview-tooling tests.
+- [x] Complete independent master core/native gates at the accepted package source below; record platform skips and unsupported native execution separately from passed checks.
+
+The implementation was integrated through [PR #15](https://github.com/xzcode/ex-pilot/pull/15).
+The accepted package source
+[`d82fb304ee3759c1a2f083ff041abaae816445bd`](https://github.com/xzcode/ex-pilot/commit/d82fb304ee3759c1a2f083ff041abaae816445bd)
+includes the post-merge guide correction and is verified by independent master
+[core](https://github.com/xzcode/ex-pilot/actions/runs/46962306937) and
+[native](https://github.com/xzcode/ex-pilot/actions/runs/46962307020) runs. Exact test counts,
+PR checkout identity, earlier failures/corrections and package evidence are in
+[M14 verification](verification/m14.md). Documentation-only closure does not change the accepted
+package source, embedded revision or bundled guides.
+
+Portable follow-up carries reviewed text into a fresh turn; it does not restore a provider-private
+thread or replay uncertain operations. Native checkpoint recovery remains a separate exact-binding
+process with retained budgets. On the tested Windows and macOS hosts, the native secure-directory
+execution profile is unsupported; passed configuration/restart checks do not count as native tool
+execution. The channel remains DEVELOPMENT, packages are unsigned, macOS is not notarized and
+updates remain manual. Live-provider accounts, public distribution, signatures/notarization,
+automatic updates, hosted services and billing integrations remain separate gates. This milestone
+does not create or publish an M14 Release or alter the historical M13 draft, request or assets.
