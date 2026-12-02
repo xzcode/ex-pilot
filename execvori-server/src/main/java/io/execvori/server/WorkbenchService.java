@@ -489,10 +489,13 @@ final class WorkbenchService implements AutoCloseable {
     private static String runtimeId() { return "workbench-" + UUID.randomUUID(); }
     private static BigDecimal price(BigDecimal value) {
         if (value == null) return null;
+        // JSON floating-point nodes may retain a redundant trailing zero (1e-8 becomes 1.0E-8).
+        // Validate the exact numeric value, not that serialization detail.
+        value = value.stripTrailingZeros();
         if (value.signum() < 0 || value.scale() > 8 || value.precision() > 16 || value.compareTo(new BigDecimal("1000000")) > 0) {
             throw new IllegalArgumentException("Prices must be nonnegative decimals with at most eight fractional places");
         }
-        return value.stripTrailingZeros();
+        return value;
     }
     private static String currency(String value) {
         String normalized = value == null || value.isBlank() ? "USD" : value.toUpperCase(Locale.ROOT);

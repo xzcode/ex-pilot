@@ -84,6 +84,7 @@ test.afterAll(async()=>{
 
 test('provider, model and template configuration persists without exposing secrets in browser state',async({page})=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message))
+  page.on('console',message=>{if(message.type()==='error')errors.push(message.text())})
   await page.goto(base);await openWorkbench(page)
   await page.getByRole('button',{name:'Add provider',exact:true}).click()
   let editor=page.locator('.workbench-editor')
@@ -111,7 +112,13 @@ test('provider, model and template configuration persists without exposing secre
   await editor.getByText('Optional cost estimate',{exact:true}).click()
   await editor.getByLabel('Input price per million tokens',{exact:true}).fill('2')
   await editor.getByLabel('Output price per million tokens',{exact:true}).fill('4')
-  await editor.getByRole('button',{name:'Save configuration',exact:true}).click()
+  expect(errors).toEqual([])
+  const [modelResponse]=await Promise.all([
+    page.waitForResponse(response=>response.url()===base+'/api/v1/workbench/models'&&response.request().method()==='POST',{timeout:5000}),
+    editor.getByRole('button',{name:'Save configuration',exact:true}).click()
+  ])
+  expect(modelResponse.status()).toBe(200)
+  expect(errors).toEqual([])
   await expect(page.getByRole('status')).toContainText('Configuration saved')
   await page.getByRole('tab',{name:/^Agent templates/}).click()
   await page.getByRole('button',{name:'Create agent template',exact:true}).click()

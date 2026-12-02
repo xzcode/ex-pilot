@@ -264,6 +264,34 @@ class WorkbenchServiceTest {
     }
 
     @Test
+    void jsonPricesAcceptEightFractionalPlacesAndRejectNonzeroNinthPlacesWithoutChangingSettings() throws Exception {
+        try (Fixture fixture = new Fixture(directory.resolve("prices.db"), directory.resolve("prices-settings"))) {
+            var controller = new WorkbenchConfigurationController(fixture.workbench);
+            var mapper = new ObjectMapper();
+            var snapshot = fixture.workbench.saveProvider(new ProviderInput(0, null, "Price fixture", "codex", false,
+                    "", "", null, false, false, "unconfigured-price-fixture", List.of(), 20, 300));
+            var body = mapper.readTree("""
+                    {"expectedRevision":%d,"providerId":"%s","name":"Small price","model":"fixture",
+                     "inputPricePerMillion":1e-8,"outputPricePerMillion":1e-8,"currency":"USD"}
+                    """.formatted(snapshot.revision(), snapshot.providers().getFirst().id()));
+            snapshot = controller.model(body).block();
+            assertNotNull(snapshot);
+            assertEquals(new BigDecimal("0.00000001"), snapshot.models().getFirst().inputPricePerMillion());
+            assertEquals(new BigDecimal("0.00000001"), snapshot.models().getFirst().outputPricePerMillion());
+            long revision = snapshot.revision();
+            byte[] encoded = Files.readAllBytes(fixture.workbench.directory().resolve("settings.bin"));
+            for (String field : List.of("inputPricePerMillion", "outputPricePerMillion")) {
+                var invalid = (com.fasterxml.jackson.databind.node.ObjectNode) body.deepCopy();
+                invalid.put("expectedRevision", revision);
+                invalid.set(field, mapper.readTree("1e-9"));
+                assertThrows(IllegalArgumentException.class, () -> controller.model(invalid).block());
+                assertEquals(revision, fixture.workbench.snapshot().revision());
+                assertArrayEquals(encoded, Files.readAllBytes(fixture.workbench.directory().resolve("settings.bin")));
+            }
+        }
+    }
+
+    @Test
     void privateSettingsCannotBeExposedThroughAnOverlappingWorkspaceGrant() throws Exception {
         Path settings = directory.resolve("protected-settings");
         try (Fixture fixture = new Fixture(directory.resolve("protected.db"), settings)) {

@@ -13,7 +13,7 @@ const probes=ref<Record<string,Runtime>>({})
 let disposed=false, epoch=0
 const blocked=computed(()=>props.parentBusy || busy.value || loading.value || needsReload.value)
 const provider=reactive({id:'',name:'',kind:'native-api' as ProviderKind,enabled:true,endpoint:'https://api.openai.com/v1/chat/completions',apiKeyEnvironment:'EX_NATIVE_API_KEY',apiKey:'',clearApiKey:false,hasApiKey:false,allowLoopbackHttp:false,executable:'',arguments:'',startupTimeoutSeconds:30,runTimeoutSeconds:300,expectedRevision:0})
-const model=reactive({id:'',name:'',providerId:'',model:'',maxTurns:8,maxToolCalls:24,maxReportedTokens:100000,maxCompletionTokens:4096,requestTimeoutSeconds:30,inputPricePerMillion:'',outputPricePerMillion:'',currency:'USD',expectedRevision:0})
+const model=reactive({id:'',name:'',providerId:'',model:'',maxTurns:8,maxToolCalls:24,maxReportedTokens:100000,maxCompletionTokens:4096,requestTimeoutSeconds:30,inputPricePerMillion:'' as string|number,outputPricePerMillion:'' as string|number,currency:'USD',expectedRevision:0})
 const template=reactive({id:'',name:'',modelId:'',instructions:'',approvalPolicy:'ASK' as ApprovalPolicy,expectedRevision:0})
 const selectedProvider=computed(()=>snapshot.value?.providers.find(item=>item.id===model.providerId))
 const templateProvider=computed(()=>{
@@ -81,8 +81,10 @@ async function saveProvider(){
   await mutate('/workbench/providers',body)
 }
 async function saveModel(){
-  if((model.inputPricePerMillion.trim()==='')!==(model.outputPricePerMillion.trim()==='')){error.value=t('workbenchPricePair');return}
-  const body:Record<string,unknown>={...model,name:model.name.trim(),model:model.model.trim(),inputPricePerMillion:model.inputPricePerMillion.trim()===''?null:Number(model.inputPricePerMillion),outputPricePerMillion:model.outputPricePerMillion.trim()===''?null:Number(model.outputPricePerMillion),currency:model.currency.trim().toUpperCase()}
+  // Vue number inputs yield numbers when edited and an empty string when cleared.
+  const inputPrice=price(model.inputPricePerMillion).trim(),outputPrice=price(model.outputPricePerMillion).trim()
+  if((inputPrice==='')!==(outputPrice==='')){error.value=t('workbenchPricePair');return}
+  const body:Record<string,unknown>={...model,name:model.name.trim(),model:model.model.trim(),inputPricePerMillion:inputPrice===''?null:Number(inputPrice),outputPricePerMillion:outputPrice===''?null:Number(outputPrice),currency:model.currency.trim().toUpperCase()}
   if(!model.id)delete body.id
   await mutate('/workbench/models',body)
 }
