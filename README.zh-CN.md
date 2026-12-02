@@ -17,9 +17,29 @@ M11 新增完整安装包校验、统一产品与构建标识、自带的离线�
 完整支持英文／中文和四种主题；本机“关于”界面提供明确限制字段的诊断摘要。三种适配器使用统一任务评测入口，
 协议契约通过与独立验证后的任务成功分别记录。
 
-产品版本已统一为 **0.11.0-SNAPSHOT／0.11.0**。实现与首轮本机验收已完成，最终源码的三平台、浏览器和原生包
-验收正在 `milestone/m11-quality-productization` 分支推进，叠加于 M10。详见[产品质量与数据保护指南](docs/product-quality.md)
-和[M11 验收记录](docs/verification/m11.md)。真实供应商及账号验收继续单独保留；软件包仍未签名，升级采用手动更换完整包。
+产品版本已统一为 **0.11.0-SNAPSHOT／0.11.0**。**M11 实现与本阶段无需外部账号的全部验收项已完成。**
+已验收源码 [8ff15d30](https://github.com/xzcode/execvori-ex/commit/8ff15d30fd1f16384d87c3c3ecc53973d245aa3a)
+通过[核心 CI](https://github.com/xzcode/execvori-ex/actions/runs/46805409032)和
+[原生包 CI](https://github.com/xzcode/execvori-ex/actions/runs/46805408890)：
+
+| 平台 | Java 通过 | Java 显式跳过 | 打包检查通过组数 |
+| --- | ---: | ---: | ---: |
+| Linux | 342 | 0 | 83 |
+| Windows | 301 | 41 | 59 |
+| macOS | 302 | 40 | 59 |
+
+Linux 还通过全部 16 项浏览器用例和 4 项原生 WebView 检查。三平台的实际包生命周期均通过，
+涵盖 Linux Debian 包解包后的程序、Windows NSIS 安装后的程序以及 macOS ARM64 应用。
+M11 夹具评测在 Linux 和 macOS 各通过 18 项契约；Windows 实际执行并通过 6 项契约，
+另有 12 项明确记录为 `NOT_RUN_UNSUPPORTED`，并通过针对不受支持适配器的 2 项实际创建会话拒绝检查。
+独立任务验证器的结果与协议契约结果分别记录。
+
+[草稿 PR #10](https://github.com/xzcode/execvori-ex/pull/10)仍位于
+`milestone/m11-quality-productization` 分支，基线为 `milestone/m10-engineering-automation`。
+本次仅文档收尾，不改变已验收实现；CI 证据仍绑定上述实现提交。
+完整范围、任务与产物标识见[产品质量与数据保护指南](docs/product-quality.md)和
+[M11 验收记录](docs/verification/m11.md)。真实供应商及账号验收继续延期并单独跟踪；
+软件包仍是未签名的开发候选版本，升级采用手动更换完整包。**M12 尚未启动。**
 
 M10 新增默认关闭的宿主固定命令目录：按顺序执行 **构建 → 测试 → 审查**，逐步审批，
 持久化不可变计划与证据，再由用户明确审阅结果、接纳具体里程碑。Git 精确 index 提交、
@@ -70,7 +90,7 @@ CLI、Vue 控制台和 Tauri 桌面端。可选 Codex、Claude Code、OpenCode �
 共用工作区授权、持久化事件、取消和恢复流程。原生 Harness 提供直连流式模型 HTTP、类型化文件工具、
 逐次审批的固定命令、上下文压缩及显式检查点续跑。M6 新增可选本地 MCP 工具、版本与 SHA-256
 固定的 Skills，以及按目录生效的仓库指令优先级，继续保留持久化操作日志和 HTTP/CLI 提交去重。
-**所有模型运行时、本地扩展、远程执行和用户 HTTPS 入口默认关闭。** 确定性 stub 和 M4/M5/M6/M7/M8/M9/M10 模拟验收无需供应商账号。
+**所有模型运行时、本地扩展、远程执行和用户 HTTPS 入口默认关闭。** 确定性 stub 和 M4/M5/M6/M7/M8/M9/M10/M11 模拟验收无需供应商账号。
 
 | 已实现 | 后续阶段 |
 | --- | --- |

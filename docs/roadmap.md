@@ -1,6 +1,6 @@
 # Development roadmap
 
-Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages; M7 local multi-agent implementation and all account-independent gates passed, including final-source three-platform core CI and native packages; M8 secure remote Worker implementation and all account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles. M9 authenticated remote human supervision implementation and all scoped account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles; M10 engineering automation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all twelve Linux browser cases and actual native package lifecycles; M11 quality/productization implementation and final-source acceptance are in progress**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M10 verification](verification/m10.md), [M9 verification](verification/m9.md), [M8 verification](verification/m8.md), [M7 verification](verification/m7.md), [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
+Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages; M7 local multi-agent implementation and all account-independent gates passed, including final-source three-platform core CI and native packages; M8 secure remote Worker implementation and all account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles. M9 authenticated remote human supervision implementation and all scoped account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles; M10 engineering automation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all twelve Linux browser cases and actual native package lifecycles; M11 quality/productization implementation and all scoped account-independent acceptance gates passed, including final-source three-platform core CI, all sixteen Linux browser cases and actual native package lifecycles; M12 has not started**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M11 verification](verification/m11.md), [M10 verification](verification/m10.md), [M9 verification](verification/m9.md), [M8 verification](verification/m8.md), [M7 verification](verification/m7.md), [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
 
 | Stage | Scope | Acceptance gate |
 | --- | --- | --- |
@@ -15,8 +15,8 @@ Milestones are acceptance gates, not delivery-date promises. Status: **M1 comple
 | M8 — implementation/account-independent gates passed | Secure remote worker | Authenticated enrollment, pinned TLS, durable leases/evidence, heartbeat, revocation and retained workspace claims |
 | M9 — implementation/account-independent gates passed | Remote/Web/mobile control | Authenticated multi-device run supervision, approvals, logs, artifacts and cancellation |
 | M10 — implementation/account-independent gates passed | Engineering automation | Build/test/review pipeline, milestone tracking, scoped Git/CI/deployment integrations |
-| M11 — implementation candidate; acceptance in progress | Quality and productization | Cross-platform packaging, localization, themes, upgrades, adapter contract tests, task-level evaluations |
-| M12 | Optional commercial services | Evaluate hosted workers, team access, billing and enterprise policies only after local product viability |
+| M11 — implementation/account-independent gates passed | Quality and productization | Verified cross-platform packages, localization/themes, manual upgrades and isolated recovery, adapter contracts and independently verified fixture tasks |
+| M12 — not started | Optional commercial services | Evaluate hosted workers, team access, billing and enterprise policies only after local product viability |
 
 Security, observability, accessibility and validation are continuous requirements, not deferred until late milestones. Do not claim a stage complete if critical real-world acceptance is missing.
 
@@ -87,7 +87,8 @@ package checks, actual CLI handshakes and live model tasks. A blocked provider a
 model task. The current OpenCode live gate additionally requires the explicit external-destination
 authorization described in [its reviewable input scope](verification/m3-live-scope.md); an automatic
 approval rejection must not be bypassed through another execution route. Signed/notarized
-distribution, upgrades and broad platform productization remain M11.
+distribution remains a separate gate; M11 below records the implemented packaging, manual upgrade
+and data protection scope.
 
 ## M4 implementation and acceptance checklist
 
@@ -217,8 +218,8 @@ real-provider and trusted-Worker limits remain unchanged. M10 engineering automa
 
 See [engineering automation](engineering-automation.md), [ADR 0009](adr/0009-engineering-automation.md)
 and [M10 verification](verification/m10.md). A receipt does not establish a remote CI pass or a
-completed deployment. Live account/provider gates remain separately deferred. The next planned
-feature milestone M11 quality and productization is implemented below.
+completed deployment. Live account/provider gates remain separately deferred. M11 quality and
+productization is recorded below.
 
 
 ## M11 implementation and acceptance checklist
@@ -231,12 +232,27 @@ feature milestone M11 quality and productization is implemented below.
 - [x] Enforce verifiable single-link database identity, including native Windows metadata, so aliases cannot select the wrong WAL.
 - [x] Share EN/ZH/system-language and four-theme preferences across panels/tabs without sharing authentication; localize dates/accessibility names and provide keyboard/mobile About behavior.
 - [x] Add a versioned three-adapter contract/task evaluator using actual Git edits, separate approvals and an independent verifier; distinguish false success, expected negative cases, platform refusal and live-account prerequisites.
-- [ ] Complete final-source local regression, three-platform core CI, all sixteen Linux browser cases and visual inspection of the four-theme/Chinese-mobile success screenshots.
-- [ ] Complete final-source actual native package lifecycles and bundled-Java/CLI data-upgrade gates, recording actual execution jobs and artifact identities.
+- [x] Complete local regressions and final-source three-platform core CI: Linux 342 Java/0 skips/83 packaged groups; Windows 301 Java/41 skips/59 packaged groups; macOS 302 Java/40 skips/59 packaged groups. Pass all sixteen Linux browser cases and visually inspect the four-theme/Chinese-mobile success screenshots.
+- [x] Complete final-source actual native package lifecycles on Linux, Windows and macOS, including bundled-Java/CLI data-upgrade gates and four Linux native WebView checks; record actual execution jobs and artifact identities.
+
+Accepted source [8ff15d30](https://github.com/xzcode/execvori-ex/commit/8ff15d30fd1f16384d87c3c3ecc53973d245aa3a)
+passes [core CI](https://github.com/xzcode/execvori-ex/actions/runs/46805409032) and
+[native package CI](https://github.com/xzcode/execvori-ex/actions/runs/46805408890). The M11 fixture
+evaluator passes eighteen contract cases on each of Linux and macOS. Windows passes six executed
+contract cases, records twelve as `NOT_RUN_UNSUPPORTED`, and passes two actual session-creation
+refusal checks for unsupported adapters. Contract results remain separate from independent task
+verification; fixture checks do not establish real-provider quality.
+
+[Draft PR #10](https://github.com/xzcode/execvori-ex/pull/10) remains on
+`milestone/m11-quality-productization`, with base `milestone/m10-engineering-automation`.
+This documentation-only closeout leaves the accepted implementation unchanged; its CI evidence
+remains bound to the implementation commit above.
 
 See [product quality and data protection](product-quality.md), [ADR 0010](adr/0010-product-quality-and-data-protection.md)
 and [M11 verification](verification/m11.md). Manual package replacement, schema migration, isolated
 snapshot recovery and deterministic task-contract checks are the implemented scope. Signed public
 distribution, automatic updates, automatic recovery activation and real-provider task quality are
-not inferred from those gates. M12 commercial services remain an optional evaluation after local
-product viability; no hosted service, billing or public deployment is started by M11.
+not inferred from those gates. Real-provider/account acceptance remains separately deferred, and
+packages remain unsigned development candidates. **M12 has not started.** Its commercial services
+remain an optional evaluation after local product viability; no hosted service, billing or public
+deployment is started by M11.

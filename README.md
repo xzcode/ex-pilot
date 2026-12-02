@@ -19,11 +19,32 @@ preferences keep complete English/Chinese UI and four themes consistent across p
 a local About dialog provides a deliberately redacted support summary. A reusable three-adapter
 evaluator separates protocol contracts from independently verified task results.
 
-The product version is now **0.11.0-SNAPSHOT / 0.11.0**. Implementation and initial local gates are
-complete; final-source cross-platform/browser/native acceptance is in progress on
-`milestone/m11-quality-productization`, stacked on M10. See [product quality and data protection](docs/product-quality.md)
-and [M11 verification](docs/verification/m11.md). Real-provider/account gates remain deferred,
-packages remain unsigned, and updates require manual replacement of a complete package.
+The product version is **0.11.0-SNAPSHOT / 0.11.0**. **M11 implementation and all scoped
+account-independent acceptance gates are complete.** Accepted source
+[8ff15d30](https://github.com/xzcode/execvori-ex/commit/8ff15d30fd1f16384d87c3c3ecc53973d245aa3a)
+passes [core CI](https://github.com/xzcode/execvori-ex/actions/runs/46805409032) and
+[native package CI](https://github.com/xzcode/execvori-ex/actions/runs/46805408890):
+
+| Platform | Java tests passed | Explicit Java skips | Packaged groups passed |
+| --- | ---: | ---: | ---: |
+| Linux | 342 | 0 | 83 |
+| Windows | 301 | 41 | 59 |
+| macOS | 302 | 40 | 59 |
+
+Linux also passes all sixteen browser cases and four native WebView checks. Actual package
+lifecycles pass for the extracted Linux Debian package, the installed Windows NSIS application
+and the macOS ARM64 application. The M11 fixture evaluator passes eighteen contract cases on
+Linux and macOS. Windows passes six executed contract cases, records twelve as
+`NOT_RUN_UNSUPPORTED`, and passes two actual session-creation refusal checks for unsupported adapters.
+Independent task-verifier results remain separate from protocol-contract results.
+
+[Draft PR #10](https://github.com/xzcode/execvori-ex/pull/10) remains on
+`milestone/m11-quality-productization`, with base `milestone/m10-engineering-automation`.
+This documentation-only closeout leaves the accepted implementation unchanged; CI evidence stays
+bound to that implementation commit. See [product quality and data protection](docs/product-quality.md)
+and [M11 verification](docs/verification/m11.md) for scope, jobs and artifact identities.
+Real-provider/account acceptance remains separately deferred. Packages remain unsigned development
+candidates, and updates require manual replacement of a complete package. **M12 has not started.**
 
 Execvori has SQLite-backed projects, sessions, runs, ordered events and approvals, with a local
 WebFlux API, CLI, Vue console and Tauri desktop shell. Optional Codex, Claude Code and OpenCode
@@ -33,7 +54,7 @@ reviewed named host commands, bounded context compaction and explicit checkpoint
 M6 adds optional local MCP tools, version/SHA-256-pinned Skills and scoped repository instruction
 precedence, preserving the durable operation journal and idempotent HTTP/CLI submissions.
 **All model runtimes and local extensions are disabled by default.** The deterministic stub and
-M4/M5/M6/M7/M8/M9/M10 fixture acceptance need no provider account. Remote execution and human HTTPS access are also disabled by default.
+M4/M5/M6/M7/M8/M9/M10/M11 fixture acceptance need no provider account. Remote execution and human HTTPS access are also disabled by default.
 M7 adds durable dependency graphs, bounded parallel tasks in independent managed worktrees,
 whole-group cancellation and checksummed Git-overlap/tool-evidence reports.
 M8 adds a separate authenticated TLS Worker channel, short-lived enrollment, explicit remote
