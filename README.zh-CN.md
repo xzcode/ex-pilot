@@ -1,6 +1,6 @@
 # EX Pilot
 
-> 原名 Execvori EX；现有仓库、应用标识、CLI 与数据路径保持兼容，目标仓库名为 ex-pilot。
+> 原名 Execvori EX；仓库已原地改名为 xzcode/ex-pilot；应用标识、CLI 与数据路径保持兼容。
 
 <img src="assets/ex-brand/icon.png" width="80" height="80" alt="EX Pilot logo" />
 

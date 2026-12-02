@@ -1,6 +1,6 @@
 # EX Pilot
 
-> Formerly Execvori EX. Existing repository, application identity, CLI and data paths are unchanged. The planned repository name is ex-pilot.
+> Formerly Execvori EX. The repository moved in place to xzcode/ex-pilot; application identity, CLI and data paths are unchanged.
 
 <img src="assets/ex-brand/icon.png" width="80" height="80" alt="EX Pilot logo" />
 
