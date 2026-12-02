@@ -1,9 +1,11 @@
 # Product quality, data protection and manual upgrades
 
-M12 uses development application **0.12.0-SNAPSHOT**, with Web/native packages at
-**0.12.0**, retaining the M11 package and data-protection contract. Runtime protocol profiles keep their own versions. This is an unsigned development
+M14 uses development application **0.14.0-SNAPSHOT**, with Web/native packages at
+**0.14.0** and database schema 10, retaining the M11 package and data-protection contract. Runtime
+protocol profiles keep their own versions. This is an unsigned development
 candidate with manual package replacement; it has no automatic update download or installation.
-Observed platform, browser and task-contract results belong in [M11 verification](verification/m11.md).
+Current platform and browser results are recorded in [M14 verification](verification/m14.md).
+The original quality and task-contract baseline remains in [M11 verification](verification/m11.md).
 
 ## Product information
 
@@ -14,7 +16,7 @@ database locations, environment variables, prompts, logs, device identities or p
 The same read-only result is available through:
 
 ```sh
-java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar system info
+java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar system info
 ```
 
 The local endpoint is `GET /api/v1/system/info`. M9 remote devices do not receive this endpoint or
@@ -67,10 +69,10 @@ its link-count attribute; Windows queries an actual file handle through the narr
 These checks do not create an OS sandbox or protect against a malicious host owner.
 
 ```sh
-java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar \
   storage inspect --database /absolute/path/execvori.db
 
-java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar \
   storage backup --database /absolute/path/execvori.db \
   --output /absolute/path/backups/before-update.sqlite
 ```
@@ -133,12 +135,12 @@ could repeat queued work or restore an older device-revocation state. M11 theref
 **restoration for offline inspection and extraction**, with no automatic reactivation:
 
 ```sh
-java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar \
   storage restore --backup /absolute/path/backups/before-update.sqlite \
   --sha256 FULL_64_CHARACTER_SNAPSHOT_SHA256 \
   --output /absolute/path/recovery/inspection-copy.sqlite
 
-java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar \
   storage inspect --database /absolute/path/recovery/inspection-copy.sqlite
 ```
 
