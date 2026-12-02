@@ -17,10 +17,29 @@ M12 新增团队对项目和已有 Worker 的明确归属、成员范围内的�
 才受团队策略约束，团队不会扩大 M9 人类访问权限，也不会替代 M8 Worker 或工程操作的授权。
 
 Java 工件版本为 **0.12.0-SNAPSHOT**，Web／桌面版本为 **0.12.0**。数据库新增 schema 9，
-升级继续使用 M11 的迁移前验证快照。实现和最终源码验收正在 `milestone/m12-team-governance`
-分支推进，叠加于已经完成验收的 M11 文档版本。[团队服务指南](docs/team-services.md)说明归属、
-配对、策略、用量与商业边界；[M12 验收记录](docs/verification/m12.md)按实际执行记录各项结果。
-本阶段不创建云资源、订阅、发票或扣款；托管资源采购、外部身份、定价结算和公网部署保留为独立接入项。
+升级继续使用 M11 的迁移前验证快照。**M12 实现与本阶段无需外部账号的全部验收项已完成。**
+已验收源码 [5e45bd57](https://github.com/xzcode/execvori-ex/commit/5e45bd57451522d1a28ec7db22d9168f50e172fd)
+通过[核心 CI](https://github.com/xzcode/execvori-ex/actions/runs/46826134793)和
+[原生包 CI](https://github.com/xzcode/execvori-ex/actions/runs/46826134795)，两项工作流均在 attempt 1 成功：
+
+| 平台 | Java 通过 | Java 显式跳过 | 打包检查通过组数 |
+| --- | ---: | ---: | ---: |
+| Linux | 355 | 0 | 92 |
+| Windows | 314 | 41 | 68 |
+| macOS | 315 | 40 | 68 |
+
+三平台均实际执行原有 10 组 M9 HTTPS 检查和 9 组 M12 团队治理检查。Linux 通过全部 18 项浏览器用例，
+其中 15 项为实际页面流程、3 项为客户端状态检查；英文桌面、中文手机及四主题成功截图均已查看。
+Linux Debian 包解包后的程序、Windows NSIS 安装后的程序和 macOS ARM64 应用均通过实际生命周期验收，
+Linux 另外通过 4 项真实原生 WebView 检查。桌面包中的 M12 执行 4 组子集，
+人类 HTTPS 入口与独立 Worker 场景由核心 CI 单独验证。
+
+[草稿 PR #11](https://github.com/xzcode/execvori-ex/pull/11)位于 `milestone/m12-team-governance`，
+叠加于 M11 已验收的文档版本，目前未合并。本次文档收尾不改变已测试实现或随包指南。
+[团队服务指南](docs/team-services.md)说明归属、配对、策略、用量与商业边界；
+[M12 验收记录](docs/verification/m12.md)保存准确源码与实际构建身份、平台覆盖、此前修正及产物摘要。
+软件包仍是未签名的开发候选版本。托管资源采购、外部身份、定价结算、真实供应商验收和公网部署
+保留为独立接入项；本阶段不创建云资源、订阅、发票或扣款。
 
 ## 已验收 M11 基线：质量与产品化
 

@@ -18,12 +18,34 @@ The local administrator remains the deployment owner. Team constraints only appl
 resource assignment, and they cannot enlarge M9 human access or bypass M8 Worker/engineering authority.
 
 Application artifacts are **0.12.0-SNAPSHOT**; Web/native packages are **0.12.0**, with additive
-schema 9 and M11's verified pre-migration snapshot. Implementation and final-source acceptance are
-in progress on `milestone/m12-team-governance`, stacked on the accepted M11 documentation HEAD.
+schema 9 and M11's verified pre-migration snapshot. **M12 implementation and all scoped
+account-independent acceptance gates are complete.** Accepted source
+[5e45bd57](https://github.com/xzcode/execvori-ex/commit/5e45bd57451522d1a28ec7db22d9168f50e172fd)
+passes [core CI](https://github.com/xzcode/execvori-ex/actions/runs/46826134793) and
+[native package CI](https://github.com/xzcode/execvori-ex/actions/runs/46826134795), both on attempt 1:
+
+| Platform | Java tests passed | Explicit Java skips | Packaged groups passed |
+| --- | ---: | ---: | ---: |
+| Linux | 355 | 0 | 92 |
+| Windows | 314 | 41 | 68 |
+| macOS | 315 | 40 | 68 |
+
+All platforms execute the original ten M9 HTTPS groups and nine M12 governance groups. Linux
+passes all eighteen browser cases: fifteen rendered flows and three client-state checks. The
+English desktop, Chinese mobile and four-theme success screenshots are inspected. Actual native
+lifecycles pass for the extracted Linux Debian package, installed Windows NSIS application and
+macOS ARM64 application; Linux also passes four real native WebView checks. Bundled M12 executes
+its four-group subset, with human HTTPS and a separate Worker exercised by core CI instead.
+
+[Draft PR #11](https://github.com/xzcode/execvori-ex/pull/11) remains on
+`milestone/m12-team-governance`, stacked on the accepted M11 documentation HEAD; it is not merged.
+The documentation-only closeout leaves the tested implementation and packaged guides unchanged.
 The [team services guide](docs/team-services.md) explains ownership, pairing, policy, usage and
-commercial boundaries; [M12 verification](docs/verification/m12.md) records actual gates as they execute.
-No cloud resources, subscriptions, invoices or payments are created. Hosted provisioning, external
-identity, pricing/settlement and public deployment remain separate integrations.
+commercial boundaries; [M12 verification](docs/verification/m12.md) records exact source/checkout
+identity, platform coverage, earlier corrections and artifact digests. Hosted provisioning,
+external identity, pricing/settlement, real-provider acceptance and public deployment remain
+separate integrations. Packages remain unsigned development candidates; no cloud resources,
+subscriptions, invoices or payments are created.
 
 ## Accepted M11 baseline: quality and productization
 
@@ -59,7 +81,7 @@ This documentation-only closeout leaves the accepted implementation unchanged; C
 bound to that implementation commit. See [product quality and data protection](docs/product-quality.md)
 and [M11 verification](docs/verification/m11.md) for scope, jobs and artifact identities.
 Real-provider/account acceptance remains separately deferred. Packages remain unsigned development
-candidates, and updates require manual replacement of a complete package. M12 development is described above.
+candidates, and updates require manual replacement of a complete package. M12 acceptance is described above.
 
 Execvori has SQLite-backed projects, sessions, runs, ordered events and approvals, with a local
 WebFlux API, CLI, Vue console and Tauri desktop shell. Optional Codex, Claude Code and OpenCode
