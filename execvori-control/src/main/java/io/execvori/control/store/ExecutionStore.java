@@ -43,6 +43,7 @@ public interface ExecutionStore extends AutoCloseable {
                                              ManagedWorktree.State next, String problem, Instant now);
     void recoverInterruptedWorktrees(Instant now);
     boolean hasUnfinishedRuns(UUID projectId);
+    boolean hasUnfinishedRuntime(String runtimeId);
     /** Includes canonical-path aliases, retained guards and active workflow reservations. */
     boolean hasUnfinishedWorkspaceWork(String canonicalWorkspace);
     Optional<WorkspaceAuthorization> findWorkspaceAuthorization(UUID projectId);
@@ -55,6 +56,8 @@ public interface ExecutionStore extends AutoCloseable {
     List<Session> listSessions(UUID projectId, int limit, long offset);
     ManagedRun createRun(ManagedRun run);
     ManagedRun createRun(ManagedRun run, IdempotencyRequest idempotency);
+    ManagedRun createFollowUpRun(Session session, ManagedRun run, String contextSha256, String userPrompt, IdempotencyRequest idempotency);
+    Optional<RunFollowUp> findFollowUp(UUID runId);
     Optional<ManagedRun> findIdempotentRun(IdempotencyRequest idempotency);
     ManagedRun createResumedRun(ManagedRun child, UUID sourceRunId, long expectedRevision,
                                 String expectedSha256, IdempotencyRequest idempotency);

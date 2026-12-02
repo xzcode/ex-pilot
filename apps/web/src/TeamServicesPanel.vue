@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ApiError, get, post } from './api'
 import type { Project, RemoteWorker } from './api'
+import type { WorkbenchSnapshot } from './workbench'
 import type { AccessCode, AccessGateway } from './remoteAccess'
 import { formatDate as date, usePreferences, type MessageKey } from './preferences'
 import { initialTeamPolicy, TEAM_RUNTIME_IDS } from './teamServices'
@@ -11,6 +12,8 @@ import './teamServices.css'
 const props = defineProps<{project?:Project;parentBusy:boolean;t:(key:MessageKey)=>string}>()
 const emit = defineEmits<{close:[]}>()
 const { effective } = usePreferences()
+const workbenchProfiles = ref<WorkbenchSnapshot['profiles']>([])
+const runtimeChoices = computed(()=>[...new Set([...TEAM_RUNTIME_IDS,...workbenchProfiles.value.filter(p=>p.selectable).map(p=>p.runtimeId),...allowedRuntimes.value])])
 const PAGE = 20, DIRECTORY_PAGE = 100
 const teams = ref<Team[]>([]), teamOffset = ref(0), selectedId = ref(''), selected = ref<Team>()
 const assignedProjects = ref<TeamProjectAssignment[]>([]), assignedWorkers = ref<TeamWorkerAssignment[]>([])
@@ -70,7 +73,7 @@ function workerName(id:string) { return workerNames.value[id] ?? props.t('teamsU
 function roleName(role:TeamRole) { return props.t(role === 'OPERATOR' ? 'teamsOperator' : 'teamsViewer') }
 function runtimeName(id:string) {
   const names:Record<string,MessageKey> = {stub:'teamsRuntimeStub',codex:'teamsRuntimeCodex','claude-code':'teamsRuntimeClaude',opencode:'teamsRuntimeOpenCode','native-api':'teamsRuntimeNative',remote:'teamsRuntimeRemote',engineering:'teamsRuntimeEngineering'}
-  return names[id] ? props.t(names[id]) : id
+  return names[id] ? props.t(names[id]) : (workbenchProfiles.value.find(p=>p.runtimeId===id)?.name ?? id)
 }
 function stateName(state:string) {
   const states:Record<string,MessageKey> = {QUEUED:'queued',RUNNING:'running',WAITING_APPROVAL:'waiting',PAUSED:'paused',RECOVERING:'recovering',SUCCEEDED:'succeeded',FAILED:'failed',CANCELED:'canceled'}
@@ -334,6 +337,7 @@ async function checkCode() {
 }
 watch(projectChoice,() => { projectConfirmed.value = false })
 onMounted(() => {
+  void get<WorkbenchSnapshot>('/workbench',lifetime.signal).then(value=>{if(!disposed)workbenchProfiles.value=value.profiles}).catch(reason=>{if(!disposed)error.value=message(reason)})
   void refresh()
   let tick = 0
   clock = setInterval(() => {
@@ -380,7 +384,7 @@ onUnmounted(() => { disposed = true; ++epoch; lifetime.abort(); selection.abort(
           <form v-if="editingPolicy" class="teams-form" @submit.prevent="savePolicy">
             <p class="muted">{{t('teamsPolicyNote')}}</p>
             <div class="teams-fields"><label>{{t('teamsName')}}<input v-model="policyName" maxlength="120" :disabled="writeDisabled" required></label><label>{{t('teamsStatus')}}<select v-model="policyStatus" :aria-label="t('teamsStatus')" :disabled="writeDisabled"><option value="ACTIVE">{{t('teamsActive')}}</option><option value="SUSPENDED">{{t('teamsSuspended')}}</option></select></label></div>
-            <fieldset><legend>{{t('teamsAllowedRuntimes')}}</legend><div class="teams-checkboxes"><label v-for="runtime in TEAM_RUNTIME_IDS" :key="runtime" class="teams-checkbox"><input v-model="allowedRuntimes" type="checkbox" :value="runtime" :disabled="writeDisabled">{{runtimeName(runtime)}}</label></div></fieldset>
+            <fieldset><legend>{{t('teamsAllowedRuntimes')}}</legend><div class="teams-checkboxes"><label v-for="runtime in runtimeChoices" :key="runtime" class="teams-checkbox"><input v-model="allowedRuntimes" type="checkbox" :value="runtime" :disabled="writeDisabled">{{runtimeName(runtime)}}</label></div></fieldset>
             <p class="muted">{{t('teamsRemoteRuntimeNote')}}</p>
             <div class="teams-fields"><label>{{t('teamsMaxActive')}}<input v-model.number="maxActiveRuns" type="number" min="0" max="2147483647" step="1" :disabled="writeDisabled" required></label><label>{{t('teamsSessionSeconds')}}<input v-model.number="maxSessionSeconds" type="number" min="60" max="604800" step="1" :disabled="writeDisabled" required></label></div>
             <p class="muted">{{t('teamsMaxActiveNote')}}</p><label class="teams-checkbox"><input v-model="remoteOperatorAllowed" type="checkbox" :disabled="writeDisabled">{{t('teamsOperatorAllowed')}}</label><p class="muted">{{t('teamsOperatorNote')}}</p>

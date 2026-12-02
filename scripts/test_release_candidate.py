@@ -66,7 +66,7 @@ class Fixture:
             package = (platform["os"].encode("ascii") + b"\x00\xff fixture package\n") * 31
             self.package_bytes[filename] = package
             suffix = ".exe" if platform["os"] == "windows" else ""
-            resources = ["LICENSE", "NOTICE", "DATA-AND-UPGRADES.md", "TEAMS-AND-USAGE.md",
+            resources = ["LICENSE", "NOTICE", "DATA-AND-UPGRADES.md", "TEAMS-AND-USAGE.md", "AGENT-WORKBENCH.md",
                          "notices/java/index.json", "third-party/index.json", "server/execvori-server.jar",
                          "cli/execvori-cli.jar", f"runtime/bin/java{suffix}", "runtime/legal/java.base/LICENSE"]
             inventory = {"formatVersion": 1, "product": self.product["product"],

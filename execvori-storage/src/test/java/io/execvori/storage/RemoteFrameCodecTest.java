@@ -33,6 +33,27 @@ class RemoteFrameCodecTest {
         assertThrows(IllegalArgumentException.class,()->codec.decode(usage.replace("\"turn\":1","\"turn\":1.5")));
         assertThrows(IllegalArgumentException.class,()->codec.decode(usage.replace("\"turn\":1,","")));
     }
+    @Test void legacyApprovalWireRoundTripsAndRemoteFieldsCannotClaimTypedLocalReadAuthority() {
+        String legacy = "{\"sequence\":1,\"kind\":\"APPROVAL\",\"eventType\":null,\"payload\":null,"
+                + "\"approval\":{\"providerRequestId\":\"request\",\"operation\":\"localRead\",\"description\":\"Review local bytes\"},"
+                + "\"result\":null,\"summary\":null,\"cleanupConfirmed\":false}";
+        Frame expected = Frame.approval(1,new RuntimeApproval("request","localRead","Review local bytes"));
+        assertEquals(expected,codec.decode(legacy));
+        assertEquals(legacy,codec.encode(expected));
+
+        var local = new RuntimeApproval("request","localRead","Review local bytes","read_file","notes.txt",true);
+        assertEquals(legacy,codec.encode(Frame.approval(1,local)),"Local-only context is absent from the wire schema");
+        var remote = codec.decode(codec.encode(Frame.approval(1,local))).approval();
+        assertFalse(remote.localRead()); assertEquals("",remote.toolName()); assertEquals("",remote.resource());
+
+        for (String fields : List.of("\"toolName\":\"read_file\"", "\"resource\":\"notes.txt\"", "\"localRead\":true",
+                "\"toolName\":\"read_file\",\"resource\":\"notes.txt\",\"localRead\":true")) {
+            String forged = legacy.replace("\"description\":\"Review local bytes\"",
+                    "\"description\":\"Review local bytes\"," + fields);
+            assertThrows(IllegalArgumentException.class,()->codec.decode(forged));
+        }
+        assertThrows(IllegalArgumentException.class,()->codec.decode(legacy.replace("\"operation\":\"localRead\",","")));
+    }
     @Test void frameBytesAndApprovalIdentityAreBoundedBeforePersistence() {
         assertThrows(IllegalArgumentException.class,()->codec.encode(Frame.event(1,new EventPayload.TextDelta("汉".repeat(400000)))));
         assertThrows(IllegalArgumentException.class,()->Frame.approval(1,new RuntimeApproval("a".repeat(193),"write","description")));

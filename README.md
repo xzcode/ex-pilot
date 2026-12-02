@@ -17,6 +17,27 @@ and standardized desktop download names. The [branding verification record](docs
 tracks the follow-up source separately from the original M12 acceptance below. Existing installation
 identifiers and data paths remain compatible; internal installer names may still use Execvori EX.
 
+## M14: Agent workbench
+
+M14 adds a graphical workspace for providers, model configurations and reusable Agent templates.
+Configure native API credentials or installed Codex, Claude Code and OpenCode executables once;
+saved settings survive restart. Native keys are write-only in the UI and stored in private,
+authenticated encrypted files with an application-generated local key.
+
+Completed tasks can continue through a reviewed conversation transcript and an explicit model
+selection. Each follow-up records its source and context hash; existing sessions retain their
+original model, policy and price snapshot. Native templates support manual review, automatic
+validated local reads and read-only execution with durable approval records. CLI templates use
+manual review. Chat renders actual streamed Markdown, code and tool events, with reported token
+usage, observed calls/timing and optional snapshot-priced estimates.
+
+Current application artifacts are **0.14.0-SNAPSHOT**, Web/desktop packages are **0.14.0**, and the
+database schema is **10**. The [workbench guide](docs/agent-workbench.md) explains configuration,
+continuation, credential history and backup. [M14 verification](docs/verification/m14.md) tracks
+acceptance of the current source; implementation is under verification. The DEVELOPMENT channel,
+unsigned/non-notarized packages and separately deferred live-provider gates remain explicit.
+The accepted M13 draft below continues to identify its original 0.12 source and assets.
+
 ## Accepted M13: verifiable preview distribution
 
 M3–M12 and the EX Pilot branding follow-up are integrated into `master` through
@@ -310,7 +331,7 @@ anchor; files are not copied or synchronized. M7 local task graphs reject remote
 The same server JAR provides the separate Worker entry point:
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar worker --config /absolute/private/worker.json
+java -jar execvori-server/target/execvori-server-0.14.0-SNAPSHOT.jar worker --config /absolute/private/worker.json
 ```
 
 Each Worker handles one unresolved lease at a time. Heartbeats renew that lease; reconnect only
@@ -368,7 +389,7 @@ MCP processes, approvals, effects and recovery against synthetic peers without p
 For Claude Code, install and authenticate with its supported CLI, then explicitly enable the adapter:
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.14.0-SNAPSHOT.jar \
   --execvori.providers.claude.enabled=true \
   --execvori.providers.claude.executable=/absolute/path/to/claude
 ```
@@ -411,13 +432,13 @@ On Windows, use `mvnw.cmd` instead of `./mvnw`, and `python` or `py -3` for Pyth
 ## Start and use the local service
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar
+java -jar execvori-server/target/execvori-server-0.14.0-SNAPSHOT.jar
 ```
 
 The server listens on `http://127.0.0.1:7820` and stores data at `~/.execvori/execvori.db` by default. To use another local database or port:
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.14.0-SNAPSHOT.jar \
   --execvori.database.path=/absolute/local/path/execvori.db \
   --server.port=7830
 ```
@@ -425,16 +446,16 @@ java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar \
 In another terminal, use the CLI. Place `--server` before the command; omit it for the default URL:
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar --help
-java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar projects list
-java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar projects create \
+java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar --help
+java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar projects list
+java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar projects create \
   --name "Example" --workspace /absolute/path/to/project
-java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar sessions create --project PROJECT_ID
-java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar runs start \
+java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar sessions create --project PROJECT_ID
+java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar runs start \
   --session SESSION_ID --prompt "Check the execution flow" --scenario approval
-java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar approvals list --run RUN_ID
-java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar approvals approve APPROVAL_ID
-java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar runs watch RUN_ID
+java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar approvals list --run RUN_ID
+java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar approvals approve APPROVAL_ID
+java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar runs watch RUN_ID
 ```
 
 Replace the uppercase IDs with values returned by the preceding commands. Persistent CLI commands return JSON; `runs watch` reads SSE. This example uses the default `stub` runtime: its `normal`, `approval` and `wait` scenarios exercise orchestration without a model or workspace tools. The standalone `demo` also remains available without a server and does not persist a run.
@@ -444,7 +465,7 @@ Replace the uppercase IDs with values returned by the preceding commands. Persis
 Install Codex separately and authenticate through its supported CLI. Start the server with the adapter enabled and an operator-selected executable:
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.14.0-SNAPSHOT.jar \
   --execvori.codex.enabled=true \
   --execvori.codex.executable=/absolute/path/to/codex
 ```
@@ -452,14 +473,14 @@ java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar \
 Use an existing Git repository root as the project workspace. Project registration alone grants no execution permission. After creating the project, confirm its exact path and create a Codex session:
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar runtimes status
-java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar projects authorize PROJECT_ID \
+java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar runtimes status
+java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar projects authorize PROJECT_ID \
   --workspace /absolute/path/to/project
-java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar sessions create \
+java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar sessions create \
   --project PROJECT_ID --runtime codex
-java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar runs start \
+java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar runs start \
   --session CODEX_SESSION_ID --prompt "Describe the failing test and implement a focused fix"
-java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar runs artifacts RUN_ID
+java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar runs artifacts RUN_ID
 ```
 
 Codex sessions support `normal` only. Each attempt gets a fresh app-server process and provider thread. The adapter requests a workspace-write sandbox, no tool network access and `on-request` approval, and verifies the effective workspace/policy before starting the turn. Optional inherited integrations are disabled for this narrow execution path.

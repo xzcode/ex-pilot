@@ -54,6 +54,13 @@ public class ExecvoriServer {
         return new SqliteExecutionStore(Path.of(databasePath));
     }
 
+    @Bean(destroyMethod = "close")
+    WorkbenchService workbenchService(ExecutionStore store, @Value("${execvori.database.path}") String databasePath) {
+        // The database lease is acquired first. Each database owns a separate encrypted settings directory.
+        Path database = Path.of(databasePath).toAbsolutePath().normalize();
+        return new WorkbenchService(database.resolveSibling(database.getFileName() + ".workbench"));
+    }
+
     @Bean
     RemoteCoordinator remoteCoordinator(ExecutionStore store, RemoteWorkerProperties properties) {
         return new RemoteCoordinator((RemoteWorkerStore) store, store, Duration.ofSeconds(properties.leaseSeconds()));
@@ -95,7 +102,8 @@ public class ExecvoriServer {
     ExecutionService executionService(ExecutionStore store,
             @Value("${execvori.execution.max-concurrency:4}") int maxConcurrency, CodexProperties codex,
             ExternalRuntimeProperties providers, NativeProperties nativeApi,
-            RemoteCoordinator remote, RemoteWorkerProperties remoteProperties, EngineeringCatalog engineering) {
+            RemoteCoordinator remote, RemoteWorkerProperties remoteProperties, EngineeringCatalog engineering,
+            WorkbenchService workbench) {
         if (maxConcurrency < 1 || maxConcurrency > 256) {
             throw new IllegalArgumentException("execvori.execution.max-concurrency must be between 1 and 256");
         }
@@ -106,7 +114,10 @@ public class ExecvoriServer {
                         new NativeRuntime(nativeApi.options())));
         runtimes.add(new RemoteRuntime(remote, remoteProperties.enabled()));
         runtimes.add(new EngineeringRuntime(engineering, (EngineeringStore) store));
-        return new ExecutionService(store, maxConcurrency, runtimes);
+        runtimes.addAll(workbench.runtimes());
+        ExecutionService executions = new ExecutionService(store, maxConcurrency, runtimes, List.of(workbench.directory()));
+        workbench.attach(executions);
+        return executions;
     }
 
     @Bean

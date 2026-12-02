@@ -46,6 +46,7 @@ NATIVE_STEPS = (
     "Verify download metadata and archive handling", "Prepare self-contained runtime",
     "Test native navigation boundary", "Test bundled Java lifecycle",
     "Test bundled product upgrade and offline data protection", "Test bundled team governance and usage",
+    "Test bundled Agent workbench and configuration recovery",
     "Build native package", "Verify native display names and stage EX Pilot downloads",
     "Preserve unsigned native candidates and evidence",
 )
@@ -311,7 +312,7 @@ def validate_inventory_files(inventory, platform):
         require(isinstance(entry.get("sha256"), str) and re.fullmatch(r"[0-9a-f]{64}", entry["sha256"]),
                 "Native inventory contains an invalid resource checksum")
     suffix = ".exe" if platform["os"] == "windows" else ""
-    required = {"LICENSE", "NOTICE", "DATA-AND-UPGRADES.md", "TEAMS-AND-USAGE.md",
+    required = {"LICENSE", "NOTICE", "DATA-AND-UPGRADES.md", "TEAMS-AND-USAGE.md", "AGENT-WORKBENCH.md",
                 "notices/java/index.json", "third-party/index.json", "server/execvori-server.jar",
                 "cli/execvori-cli.jar", f"runtime/bin/java{suffix}"}
     require(required <= names and any(name.startswith("runtime/legal/") for name in names),

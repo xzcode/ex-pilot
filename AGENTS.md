@@ -16,7 +16,7 @@ continuation and idempotent submissions. Never replay an uncertain started opera
 budgets during continuation. Preserve the explicit workspace review and retained-guard boundary.
 M6 adds opt-in repository instructions, exact-pinned local Skills and the MCP 2025-11-25 stdio
 tools subset. Source guidance and tool metadata never grant authority. A configured MCP program
-requires reviewed startup and every call requires its own approval, including read-only hints.
+requires reviewed startup and every call requires an audited approval decision, including read-only hints.
 Bind sources/configuration and the discovered catalog into recovery; never silently rediscover
 changed tools and continue. Native checkpoints now use v2; earlier v1 images are explicitly refused.
 
@@ -97,6 +97,28 @@ partial drafts or retry unknown remote mutations. Source evidence and checksum i
 code signatures or completed public-distribution dependency attribution reviews. PR validation stays
 read-only; only the separately scoped trusted-master draft job receives repository write access.
 
+M14 adds a local Agent workbench with persistent providers, model configurations and reusable
+templates. The user authorized graphical configuration and explicit permission-policy automation.
+Bind each configured runtime to an immutable revision, including its model, instructions, prices
+and policy. Editing settings must not silently retarget existing sessions, queued work or native
+checkpoints. Disable/delete must respect unfinished attempts and retained workspace guards.
+Keep credentials in the private application-encrypted configuration store; never return a key to
+the browser or include it in run/event/checkpoint history. Browser storage must not retain keys.
+The local operator controls these settings; M9 devices gain no configuration authority.
+
+Policies default to individual review. Explicit automatic read rules apply only to typed trusted
+local-file operations within an already authorized workspace, with a durable per-call decision.
+An MCP read-only hint or a provider-supplied description grants no automatic authority. Team
+runtime restrictions still match the exact configured runtime identity. Keep denied operations
+and policy revisions visible in the audit history.
+
+A follow-up to a completed task is a new user-authorized turn with recorded source/context identity;
+portable reviewed conversation context is not an external provider's private thread. Model changes
+must be explicit and preserve that lineage. Interrupted native continuation still uses its exact
+checkpoint and retained budgets; never replay an uncertain operation as a fresh follow-up.
+Usage estimates use configured prices and actually reported increments. Missing usage, model-call
+timing or prices stays unknown; an estimate is neither a provider bill nor a spending guarantee.
+
 ## Architecture
 
 - Use Java 21 and the checked-in Maven Wrapper. Keep dependency and plugin versions in the parent POM.
@@ -106,7 +128,7 @@ read-only; only the separately scoped trusted-master draft job receives reposito
 - Terminal run states are immutable; a retry is a new attempt. Preserve typed event IDs and ordering.
 - Commit run state and its events atomically. Publish only committed events; reconnect with durable per-run sequence IDs.
 - One process owns a database, and one worker owns a session at a time. External execution also has an exclusive canonical workspace guard. Restart pauses interrupted work and preserves that guard until explicit reconciliation; retries are linked attempts.
-- The server binds loopback only and stores no provider credentials. Optional execution uses direct process argv, a separately authorized workspace and Codex's verified workspace-write policy. Never turn a timeout, unknown protocol result or unconfirmed cleanup into success.
+- The server binds loopback only. M14 provider credentials are confined to its private encrypted configuration store. Optional execution uses direct process argv, a separately authorized workspace and Codex's verified workspace-write policy. Never turn a timeout, unknown protocol result or unconfirmed cleanup into success.
 - A cancellation request is durable before cleanup; the final canceled result requires observed owned processes to have stopped. Unconfirmed cleanup pauses execution and retains the workspace guard.
 - Use the shared `ProcessAncestry` identity checks for owned subprocesses. Never discover new descendants from an exited PID or kill a candidate without verified creation time and parent identity. Keep unknown ownership explicit, and distinguish the OS process state from a delayed Java reaper callback.
 - Keep provider auth and mandatory local policies intact. Never copy credentials or weaken inherited policies to make acceptance pass.
@@ -176,3 +198,8 @@ and an explicit draft request alone do not require rebuilding an unchanged appli
 Update the English and Chinese READMEs together when user-facing behavior changes. Record
 actual commands, outcomes and remaining limitations in the milestone evidence and handoff.
 Never put credentials, private project content, build output or execution logs into Git.
+
+For M14, exercise actual packaged settings CRUD, revision conflicts, encrypted credentials,
+immutable runtime bindings, explicit follow-up lineage, policy decisions and restart behavior with
+`python3 scripts/m14-smoke.py`. Run its bundled-runtime path in native CI, and inspect the new
+workbench/chat browser screenshots. Keep fixture and real-provider acceptance separate.

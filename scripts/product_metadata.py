@@ -63,7 +63,7 @@ def validate_metadata(raw, expected):
     revision = metadata.get("buildRevision", "")
     if revision != "unknown" and not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("Packaged source revision is invalid")
-    if metadata.get("milestone") != "M12":
+    if metadata.get("milestone") != "M14":
         raise ValueError("Packaged service milestone differs from this product stage")
     return {**expected, "milestone": metadata["milestone"], "channel": metadata["channel"], "buildRevision": revision}
 

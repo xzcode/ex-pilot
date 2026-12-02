@@ -38,6 +38,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Bounded, single-choice Chat Completions SSE transport. No automatic retry, redirect, model
@@ -57,12 +58,19 @@ public final class OpenAiChatModel implements NativeModel {
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     private final NativeOptions options;
+    private final Supplier<String> apiKeys;
     private final HttpClient client;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicReference<Exchange> active = new AtomicReference<>();
 
     public OpenAiChatModel(NativeOptions options) {
+        this(options, () -> options.apiKeyEnvironment().isEmpty() ? null : System.getenv(options.apiKeyEnvironment()));
+    }
+
+    /** The local operator's credential resolver is evaluated only for this configured destination. */
+    public OpenAiChatModel(NativeOptions options, Supplier<String> apiKeys) {
         this.options = Objects.requireNonNull(options, "options");
+        this.apiKeys = Objects.requireNonNull(apiKeys, "apiKeys");
         client = HttpClient.newBuilder().connectTimeout(options.requestTimeout())
                 .followRedirects(HttpClient.Redirect.NEVER).build();
     }
@@ -87,7 +95,7 @@ public final class OpenAiChatModel implements NativeModel {
                     .header("Accept", "text/event-stream").POST(HttpRequest.BodyPublishers.ofByteArray(body));
             String environment = options.apiKeyEnvironment();
             if (environment != null && !environment.isBlank()) {
-                String key = System.getenv(environment);
+                String key = apiKeys.get();
                 if (key == null || key.isBlank() || key.length() > 8192
                         || key.chars().anyMatch(c -> c < 33 || c > 126)) {
                     throw failure("Native model API key is unavailable or invalid");

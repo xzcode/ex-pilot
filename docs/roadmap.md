@@ -1,5 +1,16 @@
 # Development roadmap
 
+## Current work: M14 Agent workbench
+
+M14.1–M14.10 implement graphical provider/model settings, installed-runtime discovery, private
+encrypted configuration, reviewed conversation follow-ups, reusable Agent templates, audited native
+permission policies, compatible model selection, reported usage/cost estimates and streamed
+Markdown/tool chat. Current versions are `0.14.0-SNAPSHOT` / `0.14.0`, schema 10. Implementation is
+under verification; [M14 acceptance](verification/m14.md) records the current source and actual gates.
+The [workbench guide](agent-workbench.md) documents persistent and immutable configuration behavior.
+
+## Accepted earlier milestones
+
 The EX Pilot naming follow-up repairs the post-M12 branding regression and normalizes public
 desktop downloads while retaining installation/data compatibility. Its current-source acceptance
 is tracked separately in [branding verification](verification/branding.md); the historical M12
@@ -36,6 +47,7 @@ Milestones are acceptance gates, not delivery-date promises. Status: **M1 comple
 | M11 — implementation/account-independent gates passed | Quality and productization | Verified cross-platform packages, localization/themes, manual upgrades and isolated recovery, adapter contracts and independently verified fixture tasks |
 | M12 — implementation/account-independent gates passed | Team governance and commercial-service foundations | Enforced resource/member policies, fixed observed usage, and an explicit hosted-service/billing integration evaluation |
 | M13 — scoped preview delivery and draft acceptance complete | Verifiable preview distribution | Verified exact-source master artifacts, unchanged three-platform packages, truthful development metadata and an observed eight-asset draft prerelease with matching server digests |
+| M14 — implementation under verification | Agent workbench | Persisted graphical provider/model/template configuration, audited native policies, reviewed model-switching follow-ups, observed usage and streamed chat; fresh packaged/browser/native acceptance |
 
 Security, observability, accessibility and validation are continuous requirements, not deferred until late milestones. Do not claim a stage complete if critical real-world acceptance is missing.
 

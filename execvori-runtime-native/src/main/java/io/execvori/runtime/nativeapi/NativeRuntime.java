@@ -26,14 +26,26 @@ public final class NativeRuntime implements AgentRuntime {
     static final String VERSION = "0.6.0";
     private final NativeOptions options;
     private final Supplier<NativeModel> models;
+    private final Supplier<String> apiKeys;
     private final Set<NativeSession> sessions = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean closed = new AtomicBoolean();
 
     public NativeRuntime(NativeOptions options) { this(options, () -> new OpenAiChatModel(options)); }
 
+    /** Credentials stay in the local operator's resolver, outside task payloads and option records. */
+    public static NativeRuntime withApiKey(NativeOptions options, Supplier<String> apiKeys) {
+        Objects.requireNonNull(apiKeys, "apiKeys");
+        return new NativeRuntime(options, () -> new OpenAiChatModel(options, apiKeys), apiKeys);
+    }
+
     NativeRuntime(NativeOptions options, Supplier<NativeModel> models) {
+        this(options, models, () -> options.apiKeyEnvironment().isEmpty() ? null : System.getenv(options.apiKeyEnvironment()));
+    }
+
+    private NativeRuntime(NativeOptions options, Supplier<NativeModel> models, Supplier<String> apiKeys) {
         this.options = Objects.requireNonNull(options, "options");
         this.models = Objects.requireNonNull(models, "models");
+        this.apiKeys = Objects.requireNonNull(apiKeys, "apiKeys");
     }
 
     @Override public RuntimeDescriptor descriptor() {
@@ -86,8 +98,8 @@ public final class NativeRuntime implements AgentRuntime {
             return status(false, "The M4 POSIX secure-directory file profile could not be verified on this host.");
         }
         if (!options.apiKeyEnvironment().isEmpty()) {
-            String key = System.getenv(options.apiKeyEnvironment());
-            if (key == null || key.isBlank()) return status(false, "The configured native API key environment variable is not available.");
+            String key = apiKeys.get();
+            if (key == null || key.isBlank()) return status(false, "The configured native API credential is not available.");
         }
         return status(true, "Configured destination: " + options.endpoint() + "; model: " + options.model()
                 + ". Prompt and selected tool results are sent there. Model access is unverified; named commands run on the host after individual approval.");

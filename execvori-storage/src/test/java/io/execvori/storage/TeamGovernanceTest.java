@@ -286,7 +286,7 @@ class TeamGovernanceTest {
         Path database=temporary.resolve("v8.db"); UUID projectId=UUID.randomUUID();
         seedV8(database,projectId);
         try(var store=new SqliteExecutionStore(database)) {
-            assertEquals(9,store.schemaVersion()); assertEquals("Before teams",store.findProject(projectId).orElseThrow().name());
+            assertEquals(10,store.schemaVersion()); assertEquals("Before teams",store.findProject(projectId).orElseThrow().name());
             var backup=store.upgradeBackup().orElseThrow(); assertEquals(8,backup.schemaVersion());
             assertEquals(8,StorageMaintenance.inspect(Path.of(backup.file())).schemaVersion());
             assertTrue(StorageMaintenance.inspect(Path.of(backup.file())).recoveryQuarantined());

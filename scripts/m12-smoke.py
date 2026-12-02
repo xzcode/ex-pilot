@@ -254,7 +254,7 @@ def exercise(args, jars, evidence, checks, facts, secret_values):
         try:
             controller, base = start("controller-initial")
             information = call("/api/v1/system/info")
-            require(information["milestone"] == "M12" and information["database"]["schemaVersion"] == 9
+            require(information["milestone"] == product["milestone"] and information["database"]["schemaVersion"] == 10
                     and information["buildRevision"] == product["buildRevision"], "M12 product/schema identity is incorrect")
             require(cli("system", "info") == information, "Packaged HTTP and CLI diagnostics differ")
             project_a, project_b = project("team-a"), project("team-b")
