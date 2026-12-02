@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { ApiError, get, terminal } from './api'
+import { isDefinitiveSubmissionRejection, get, terminal } from './api'
 import type { Approval, ExecutionEvent, ManagedRun, Project } from './api'
 import { formatDate as date, type MessageKey } from './preferences'
 import { engineeringPost } from './engineering'
@@ -195,7 +195,7 @@ async function transmit(request: EngineeringSubmission) {
     if (current(version)) await completed(request, result)
   } catch(reason) {
     if (!current(version)) return
-    if (reason instanceof ApiError && reason.status >= 400 && reason.status < 500 && ![408,429].includes(reason.status)) {
+    if (isDefinitiveSubmissionRejection(reason)) {
       clearEngineeringSubmission(); pending.value = undefined
     }
     error.value = message(reason)

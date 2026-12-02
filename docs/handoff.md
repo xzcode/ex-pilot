@@ -1,4 +1,28 @@
-# M12 team governance handoff
+# M3–M12 integration and M13 preview-distribution handoff
+
+## Current source and next scope
+
+M3–M12 and the branding follow-up are merged into `master` through
+[PR #12](https://github.com/xzcode/ex-pilot/pull/12) at
+`8987ced11c98816da3b976fac4d1c59e47126c53`. All ten milestone PRs #2–#11 are merged, and their
+original heads remain ancestors of master. Integration preserves the complete M12 HEAD tree
+`8713c06dfed31a4e37b328177e0c6186c44c95b0`. The [integration record](verification/integration.md)
+separates this history/tree verification from original acceptance and the final-master CI runs.
+
+M13 is in development on `milestone/m13-preview-distribution`. Its scope is an offline artifact
+verifier/assembler and a separately invoked workflow that creates only a draft prerelease. Download candidates must
+retain their actual source/build identity, complete platform coverage and checksums. The work
+preserves `0.12.0-SNAPSHOT` / `0.12.0`, schema 9 and the DEVELOPMENT channel. Packages remain
+unsigned and macOS packages remain non-notarized. M13 completion or public release is not inferred
+from the older application and native acceptance. The [preview distribution guide](preview-distribution.md)
+and [draft release notes](releases/0.12.0-preview.md) describe the planned reviewable draft;
+public-distribution dependency attribution review remains incomplete.
+
+The same follow-up fixes seven confirmed review findings across worktree aliases, native durable
+uncertainty, external cleanup cancellation, staged-only Git evidence, lost-submission recovery and
+native tool schema/catalog limits. These changes require fresh source CI and fresh native packages;
+the successful `8987ced` integration builds cannot establish their acceptance. See
+[M13 verification](verification/m13.md) for the source-specific results and remaining gates.
 
 ## EX Pilot branding follow-up
 
@@ -13,7 +37,8 @@ consistently named desktop downloads. Native installation keys, resource invento
 application data, CLI/configuration/protocol names and logo bytes remain compatible. Native
 installer identity is not silently migrated. See [branding](branding.md) and the separate
 [branding verification record](verification/branding.md) for current-source evidence and remaining
-limitations. This work remains on M12's draft PR #11; it does not merge the stacked milestone PRs.
+limitations. This follow-up was developed on M12's PR #11 and subsequently integrated with the
+milestone stack through PR #12; the merge has its own [source record](verification/integration.md).
 
 The follow-up implementation `edc90410e2ea7378ced081e41f6bdfda13c7e655` now passes
 [three-platform core CI](https://github.com/xzcode/ex-pilot/actions/runs/46864415308) and
@@ -27,22 +52,23 @@ actual PR checkout `23dcafc38134d5eb29f2081383b2c16bc8a442a3` share tree
 
 Master's minimal smoke repair is `b38e6a90d925ed6e989c0d0c75bdd299414d83f6`. Its Linux/Windows gates
 pass; its macOS job is cancelled twice after waiting without a Runner or executing any steps, so
-that separate master gate remains pending. M12's executed macOS core/native acceptance is complete.
+that historical standalone master run remains incomplete. M12's executed macOS core/native
+acceptance is complete; the integrated master's new results are recorded separately.
 The documentation-only closeout leaves the accepted implementation, workflows and packaged guides
 unchanged. Full job/artifact identities and the retained failures are in the branding record above.
 
-## Current implementation and acceptance status
+## Original M12 implementation and acceptance
 
 M12 implements single-deployment team governance and observed usage. Implementation and all scoped
 account-independent acceptance gates are complete on 2026-12-02 (Asia/Kuala_Lumpur).
 Application artifacts are `0.12.0-SNAPSHOT`;
 Web/native packages are `0.12.0`; the additive database schema is 9.
 
-Branch `milestone/m12-team-governance` is published in
-[draft PR #11](https://github.com/xzcode/ex-pilot/pull/11), stacked on the accepted M11
+Branch `milestone/m12-team-governance` was developed in
+[PR #11](https://github.com/xzcode/ex-pilot/pull/11), originally stacked on the accepted M11
 branch `milestone/m11-quality-productization` at `8411d70fc6ba35f8259a34bd5c02ca74ba0cac97`.
-The PR remains open and unmerged. M11's accepted implementation, corrections and artifacts remain
-in [its original verification record](verification/m11.md).
+It is now merged into `master` through PR #12. M11's accepted implementation, corrections and
+artifacts remain in [its original verification record](verification/m11.md).
 
 | Identity | Accepted implementation |
 | --- | --- |
@@ -155,9 +181,11 @@ live-provider quality, WAN availability or completed external deployment.
 The existing account-dependent gates remain deferred, including the earlier rejected
 `models.opencode.ai` destination. Preserve its rejection; do not retry through another route or
 alter provider credentials/mandatory policies. Packages remain unsigned development candidates,
-with manual complete-package replacement and isolated data recovery. No merge, release, cloud
-purchase, payment or public deployment is performed by this milestone.
+with manual complete-package replacement and isolated data recovery. The original M12 acceptance
+did not itself merge the milestone stack or publish a release. The later authorized integration is
+recorded separately and creates no cloud resources, payments or hosted deployment.
 
-M12's scoped implementation/acceptance is closed. A subsequent stage must preserve the accepted
-source and evidence and explicitly choose its next integration scope; it must not reopen deferred
-provider destinations or activate paid/public services by inferring authorization from fixture passes.
+M12's scoped implementation/acceptance is closed. M13's chosen preview-distribution scope preserves
+the accepted source/evidence and deferred provider destinations. Its remaining gates concern artifact
+identity, failure handling and explicit publication; they do not authorize paid/public runtime services
+or turn fixture passes into live-provider acceptance.

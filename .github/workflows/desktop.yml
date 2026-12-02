@@ -2,8 +2,26 @@ name: Native desktop packages
 
 on:
   pull_request:
+    paths-ignore:
+      - '.github/preview-request.json'
+      - 'docs/releases/**'
+      - 'docs/preview-distribution.md'
+      - 'docs/verification/**'
+      - 'docs/handoff.md'
+      - 'docs/roadmap.md'
+      - 'README.md'
+      - 'README.zh-CN.md'
   push:
     branches: [master]
+    paths-ignore:
+      - '.github/preview-request.json'
+      - 'docs/releases/**'
+      - 'docs/preview-distribution.md'
+      - 'docs/verification/**'
+      - 'docs/handoff.md'
+      - 'docs/roadmap.md'
+      - 'README.md'
+      - 'README.zh-CN.md'
   workflow_dispatch:
 
 permissions:

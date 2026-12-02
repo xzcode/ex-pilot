@@ -96,6 +96,121 @@ class OpenAiChatModelTest {
     }
 
     @Test
+    void preservesOptionalAndOpenMcpSchemasOnTheWireInsteadOfForcingStrictMode() throws Exception {
+        List<NativeModel.ToolDefinition> definitions = new ArrayList<>(tools());
+        List<String> schemas = List.of(
+                """
+                {"type":"object","properties":{"path":{"type":"string"}},"required":[],"additionalProperties":false}
+                """,
+                """
+                {"type":"object","properties":{},"required":[]}
+                """,
+                """
+                {"type":"object","properties":{"settings":{"type":"object","properties":{"mode":{"type":"string"}},"required":[],"additionalProperties":false}},"required":["settings"],"additionalProperties":false}
+                """,
+                """
+                {"type":"object","properties":{"rows":{"type":"array","items":{"type":"object","properties":{},"required":[],"additionalProperties":true}}},"required":["rows"],"additionalProperties":false}
+                """,
+                """
+                {"type":"object","properties":{"path":{"type":"string","default":"notes.txt"}},"required":["path"],"additionalProperties":false}
+                """,
+                """
+                {"type":"object","properties":{"rows":{"type":"array","items":{"type":"object","properties":{"mode":{"type":"string","enum":["read","write"]}},"required":["mode"],"additionalProperties":false}}},"required":["rows"],"additionalProperties":false}
+                """,
+                """
+                {"type":"object","properties":{},"required":[],"additionalProperties":{"type":"string"}}
+                """
+        );
+        for (int i = 0; i < schemas.size(); i++) {
+            JsonNode schema = JSON.readTree(schemas.get(i));
+            McpSchema.validateSchema(schema);
+            definitions.add(new NativeModel.ToolDefinition("mcp_fixture_" + i, "Synthetic MCP schema", schema));
+        }
+        List<Boolean> expectedStrict = List.of(true, false, false, false, false, false, true, false);
+        AtomicReference<JsonNode> wire = new AtomicReference<>();
+        try (Fixture fixture = new Fixture(exchange -> {
+            wire.set(JSON.readTree(exchange.getRequestBody())); send(exchange, 200, textResponse("ok"));
+        }); OpenAiChatModel model = new OpenAiChatModel(options(fixture.uri(), Duration.ofSeconds(3), 16384, 8192, ""))) {
+            assertEquals("ok", model.stream(MESSAGES, definitions, 64, ignored -> {}, CancellationToken.NONE).text());
+            JsonNode encoded = wire.get().path("tools");
+            assertEquals(definitions.size(), encoded.size());
+            for (int i = 0; i < definitions.size(); i++) {
+                JsonNode function = encoded.get(i).path("function");
+                assertTrue(function.path("strict").isBoolean());
+                assertEquals(expectedStrict.get(i).booleanValue(), function.path("strict").booleanValue(), definitions.get(i).name());
+                assertEquals(definitions.get(i).parameters(), function.get("parameters"), definitions.get(i).name());
+            }
+            // Omitting an optional field and supplying an open object's extra field remain legal.
+            McpSchema.validateArguments(encoded.get(1).path("function").path("parameters"), JSON.readTree("{}"));
+            McpSchema.validateArguments(encoded.get(2).path("function").path("parameters"), JSON.readTree("{\"extra\":42}"));
+            assertFalse(wire.get().path("parallel_tool_calls").asBoolean(true));
+        }
+    }
+
+    @Test
+    void catalogCapacityIsSeparateFromResponseCallsAndMeasuredAgainstTheWireBudget() throws Exception {
+        AtomicInteger requests = new AtomicInteger();
+        AtomicReference<byte[]> wire = new AtomicReference<>();
+        try (Fixture fixture = new Fixture(exchange -> {
+            requests.incrementAndGet();
+            byte[] request = exchange.getRequestBody().readAllBytes(); wire.set(request);
+            JsonNode definitions = JSON.readTree(request).path("tools");
+            String lastName = definitions.get(definitions.size() - 1).path("function").path("name").asText();
+            send(exchange, 200, toolChunk(lastName, "{\"path\":\"notes.txt\"}", "tool_calls") + usage(20, 10) + done());
+        })) {
+            NativeOptions settings = options(fixture.uri(), Duration.ofSeconds(3), 65536, 8192, "");
+            try (OpenAiChatModel model = new OpenAiChatModel(settings)) {
+                // The configured maximum is 64 combined MCP tools + three file tools, command and skill.
+                for (int size : List.of(69, 128)) {
+                    List<NativeModel.ToolDefinition> catalog = catalog(size);
+                    NativeModel.Turn turn = model.stream(MESSAGES, catalog, 64, ignored -> {}, CancellationToken.NONE);
+                    assertEquals(size, JSON.readTree(wire.get()).path("tools").size());
+                    assertEquals("tool_" + (size - 1), turn.toolCalls().getFirst().name());
+                    assertEquals(wire.get().length, OpenAiChatModel.requestBytes(settings, MESSAGES, catalog, 64));
+                }
+                NativeModelException overflow = assertThrows(NativeModelException.class,
+                        () -> model.stream(MESSAGES, catalog(129), 64, ignored -> {}, CancellationToken.NONE));
+                assertTrue(overflow.getMessage().contains("catalog"));
+                assertThrows(NativeModelException.class, () -> OpenAiChatModel.requestBytes(settings, MESSAGES, catalog(129), 64));
+            }
+            NativeOptions small = options(fixture.uri(), Duration.ofSeconds(3), 1024, 8192, "");
+            assertTrue(OpenAiChatModel.requestBytes(small, MESSAGES, catalog(69), 64) > small.maxRequestBytes());
+            try (OpenAiChatModel model = new OpenAiChatModel(small)) {
+                assertThrows(NativeModelException.class,
+                        () -> model.stream(MESSAGES, catalog(69), 64, ignored -> {}, CancellationToken.NONE));
+            }
+            assertEquals(2, requests.get(), "Oversized catalogs and wire bodies must fail before HTTP");
+        }
+    }
+
+    @Test
+    void aLargerCatalogStillRefusesMoreThanThirtyTwoCallsInAResponseOrHistory() throws Exception {
+        List<String> responses = List.of(
+                chunk(toolBatch(0, 32), "tool_calls") + usage(20, 10) + done(),
+                chunk(toolBatch(0, 33), "tool_calls") + usage(20, 10) + done(),
+                chunk(toolBatch(0, 32), null) + chunk(toolBatch(32, 1), "tool_calls") + usage(20, 10) + done());
+        AtomicInteger requests = new AtomicInteger();
+        try (Fixture fixture = new Fixture(exchange -> {
+            exchange.getRequestBody().readAllBytes(); send(exchange, 200, responses.get(requests.getAndIncrement()));
+        }); OpenAiChatModel model = new OpenAiChatModel(options(fixture.uri(), Duration.ofSeconds(3), 65536, 65536, ""))) {
+            List<NativeModel.ToolDefinition> catalog = catalog(69);
+            NativeModel.Turn bounded = model.stream(MESSAGES, catalog, 64, ignored -> {}, CancellationToken.NONE);
+            assertEquals(32, bounded.toolCalls().size());
+            for (int i = 0; i < 2; i++) {
+                assertThrows(NativeModelException.class,
+                        () -> model.stream(MESSAGES, catalog, 64, ignored -> {}, CancellationToken.NONE));
+            }
+            List<NativeModel.ToolCall> excessive = new ArrayList<>(bounded.toolCalls());
+            excessive.add(new NativeModel.ToolCall("call_32", "tool_68", "{\"path\":\"notes.txt\"}"));
+            List<NativeModel.Message> history = new ArrayList<>(MESSAGES);
+            history.add(new NativeModel.Message("assistant", "", excessive, null));
+            assertThrows(NativeModelException.class,
+                    () -> model.stream(history, catalog, 64, ignored -> {}, CancellationToken.NONE));
+            assertEquals(3, requests.get(), "An excessive history batch must be refused before HTTP");
+        }
+    }
+
+    @Test
     void incompleteAmbiguousTruncatedOrUnaccountedStreamsNeverYieldAnExecutableTurn() throws Exception {
         String valid = textResponse("ok");
         List<String> invalid = List.of(
@@ -261,6 +376,23 @@ class OpenAiChatModelTest {
     private static List<NativeModel.ToolDefinition> tools() throws IOException {
         return List.of(new NativeModel.ToolDefinition("read_file", "Read a scoped file", JSON.readTree(
                 "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"],\"additionalProperties\":false}")));
+    }
+
+    private static List<NativeModel.ToolDefinition> catalog(int count) throws IOException {
+        JsonNode schema = tools().getFirst().parameters();
+        List<NativeModel.ToolDefinition> definitions = new ArrayList<>();
+        for (int i = 0; i < count; i++) definitions.add(new NativeModel.ToolDefinition("tool_" + i, "Synthetic tool", schema));
+        return List.copyOf(definitions);
+    }
+
+    private static String toolBatch(int first, int count) {
+        var delta = JSON.createObjectNode();
+        var calls = delta.putArray("tool_calls");
+        for (int i = first; i < first + count; i++) {
+            calls.addObject().put("index", i).put("id", "call_" + i).put("type", "function")
+                    .putObject("function").put("name", "tool_68").put("arguments", "{\"path\":\"notes.txt\"}");
+        }
+        return delta.toString();
     }
 
     private static String textResponse(String text) throws IOException {

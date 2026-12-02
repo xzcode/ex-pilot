@@ -73,6 +73,12 @@ let pendingToken: Promise<string> | undefined
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message) }
 }
+export function isDefinitiveSubmissionRejection(error: unknown): boolean {
+  // A capability, rate or timeout rejection can precede lookup of an already committed
+  // idempotency key. Preserve that original request until its outcome can be confirmed.
+  return error instanceof ApiError && error.status >= 400 && error.status < 500
+    && ![401, 403, 408, 429].includes(error.status)
+}
 async function errorOf(response: Response) {
   const body = await response.json().catch(() => null)
   return new ApiError(body?.message || 'HTTP ' + response.status, response.status)
@@ -101,7 +107,7 @@ export async function post<T>(path: string, body: unknown = {}, idempotencyKey?:
   }, body: JSON.stringify(body), credentials: 'same-origin', cache: 'no-store' })
   if (!r.ok) {
     // Never automatically retry a mutation, even when a restarted service invalidates its token.
-    if (r.status === 403) token = undefined
+    if (r.status === 401 || r.status === 403) token = undefined
     throw await errorOf(r)
   }
   return r.json()

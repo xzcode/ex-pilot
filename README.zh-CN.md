@@ -16,7 +16,25 @@ EX Pilot 是本地优先的 AI Agent 管理与执行平台，长期采用第三�
 [更名验收记录](docs/verification/branding.md)单独跟踪后续源码的结果，不沿用下方原始 M12 的验收结论。
 现有安装标识与数据路径保持兼容；安装器内部名称仍可能显示 Execvori EX。
 
-## 当前范围：M12 团队治理与商业服务基础
+## 正在开发：M13 可验证预览分发
+
+M3–M12 与 EX Pilot 更名修复已通过 [PR #12](https://github.com/xzcode/ex-pilot/pull/12)
+合入 `master`，保留原始提交历史；PR #2–#11 均已合并。[整合记录](docs/verification/integration.md)
+分别记录原有里程碑／更名验收、源码树一致性，以及本次主分支验证。
+
+M13 正在增加离线构建产物校验与组装工具，以及需要明确启动、只生成预发布草稿的工作流。
+下载文件将绑定实际源码版本、已成功完成的构建工作流和文件校验值。
+Java 工件仍为 **0.12.0-SNAPSHOT**，Web／桌面仍为 **0.12.0**，发布通道仍为 **DEVELOPMENT**。
+软件包尚未签名，macOS 软件包尚未公证；已有 M12 结果不代表 M13 已通过验收或已公开发布。
+[预览分发指南](docs/preview-distribution.md)和[英中草稿说明](docs/releases/0.12.0-preview.md)
+说明本轮可审阅草稿的范围；公开分发所需的依赖归属审查尚未完成。
+
+本轮还修复七项审查发现：删除工作树时遗漏路径别名的占用、原生工具／模型结果不明时过早释放占用、
+外部进程清理期间的取消时序、仅暂存于 Git 索引的路径冲突证据、恢复提交时认证失效导致请求键丢失、
+原生工具可选字段的 schema 兼容，以及较大的已配置工具目录。回归覆盖与本次源码验收见
+[M13 验证记录](docs/verification/m13.md)。
+
+## 已验收 M12 基线：团队治理与商业服务基础
 
 M12 新增团队对项目和已有 Worker 的明确归属、成员范围内的设备配对、带版本检查的策略、
 真实任务准入与调度限制，以及不产生费用的用量报告。本机管理员仍管理整个部署；资源经过明确纳管后
@@ -40,8 +58,9 @@ Linux Debian 包解包后的程序、Windows NSIS 安装后的程序和 macOS AR
 Linux 另外通过 4 项真实原生 WebView 检查。桌面包中的 M12 执行 4 组子集，
 人类 HTTPS 入口与独立 Worker 场景由核心 CI 单独验证。
 
-[草稿 PR #11](https://github.com/xzcode/ex-pilot/pull/11)位于 `milestone/m12-team-governance`，
-叠加于 M11 已验收的文档版本，目前未合并。本次文档收尾不改变已测试实现或随包指南。
+[PR #11](https://github.com/xzcode/ex-pilot/pull/11)最初在 `milestone/m12-team-governance` 开发，
+叠加于 M11 已验收的文档版本，现已通过 PR #12 合入 `master`。
+原来的文档收尾未改变已测试实现或随包指南；合并详情见[整合记录](docs/verification/integration.md)。
 [团队服务指南](docs/team-services.md)说明归属、配对、策略、用量与商业边界；
 [M12 验收记录](docs/verification/m12.md)保存准确源码与实际构建身份、平台覆盖、此前修正及产物摘要。
 软件包仍是未签名的开发候选版本。托管资源采购、外部身份、定价结算、真实供应商验收和公网部署
@@ -71,9 +90,9 @@ M11 夹具评测在 Linux 和 macOS 各通过 18 项契约；Windows 实际执�
 另有 12 项明确记录为 `NOT_RUN_UNSUPPORTED`，并通过针对不受支持适配器的 2 项实际创建会话拒绝检查。
 独立任务验证器的结果与协议契约结果分别记录。
 
-[草稿 PR #10](https://github.com/xzcode/ex-pilot/pull/10)仍位于
-`milestone/m11-quality-productization` 分支，基线为 `milestone/m10-engineering-automation`。
-本次仅文档收尾，不改变已验收实现；CI 证据仍绑定上述实现提交。
+[PR #10](https://github.com/xzcode/ex-pilot/pull/10)最初在
+`milestone/m11-quality-productization` 分支开发，基线为 `milestone/m10-engineering-automation`，
+现已通过 PR #12 合入 `master`。原来的文档收尾未改变已验收实现；历史 CI 证据仍绑定上述实现提交。
 完整范围、任务与产物标识见[产品质量与数据保护指南](docs/product-quality.md)和
 [M11 验收记录](docs/verification/m11.md)。真实供应商及账号验收继续延期并单独跟踪；
 软件包仍是未签名的开发候选版本，升级采用手动更换完整包。M12 当前进展见上文。
@@ -88,8 +107,8 @@ M10 新增默认关闭的宿主固定命令目录：按顺序执行 **构建 →
 通过最终源码的三平台核心 CI 与实际原生包生命周期验收。Linux 通过 334 项 Java、77 组打包检查，
 以及 9 条浏览器流程和 3 项客户端状态检查；Windows 为 293 项 Java 通过、41 项显式跳过，
 macOS 为 294 项通过、40 项显式跳过，两者均通过 53 组打包检查。三平台都执行并通过全部 10 组 M10 场景。
-英文桌面与中文手机成功截图已完成视觉检查。[草稿 PR #9](https://github.com/xzcode/ex-pilot/pull/9)
-叠加于 M9 最终版本。完整配置、源码绑定与恢复流程见[工程自动化指南](docs/engineering-automation.md)；
+英文桌面与中文手机成功截图已完成视觉检查。[PR #9](https://github.com/xzcode/ex-pilot/pull/9)
+最初叠加于 M9 最终版本，现已通过 PR #12 合入 `master`。完整配置、源码绑定与恢复流程见[工程自动化指南](docs/engineering-automation.md)；
 [M10 验收记录](docs/verification/m10.md)保留准确源码树、实际任务、产物及此前修正。
 产品 CI/部署适配器的受控验收证明适配器行为，真实账号流程和实际部署完成状态继续单独验证。
 M11 质量与产品化的当前范围见上文。
@@ -104,7 +123,8 @@ M9 新增独立的人类用户 HTTPS 入口、本机一次性设备配对、明�
 8 条浏览器流程和 3 项客户端状态检查；Windows 为 276 项 Java 通过、41 项显式跳过，macOS 为
 277 项通过、40 项显式跳过，两者均通过 43 组打包检查。三个平台都执行并通过全部 10 组 M9 HTTPS 场景。
 [M9 记录](docs/verification/m9.md)保留准确源码树、实际任务、产物、测试夹具修正与 macOS 执行器重试说明。
-[草稿 PR #8](https://github.com/xzcode/ex-pilot/pull/8)叠加在 M8 分支上；手机支持为响应式 Web，
+[PR #8](https://github.com/xzcode/ex-pilot/pull/8)最初叠加在 M8 分支上，现已通过 PR #12 合入 `master`。
+手机支持为响应式 Web，
 公网部署和真实供应商验收继续单独跟踪。
 
 M8 新增独立的认证 TLS Worker 通道、短期注册、明确的远端工作区绑定、持久化租约、审批/事件/产物回传，

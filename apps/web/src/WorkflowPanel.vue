@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, toRaw, watch } from 'vue'
-import { ApiError, get, post, terminal } from './api'
+import { isDefinitiveSubmissionRejection, get, post, terminal } from './api'
 import type { Grant, ManagedWorktree, Project, Session, Workflow, WorkflowEvidence, WorkflowInput, WorkflowNode } from './api'
 import { formatDate as date, type MessageKey } from './preferences'
 import { clearWorkflowDraft, loadWorkflowDraft, saveWorkflowDraft, type DraftNode } from './workflowDrafts'
@@ -174,7 +174,7 @@ async function resolveSubmission() {
     await refreshList(0)
     if (current(version)) await chooseWorkflow(workflow.id)
   } catch(e) {
-    if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408) {
+    if (isDefinitiveSubmissionRejection(e)) {
       clearWorkflowSubmission()
       if (current(version)) pending.value = undefined
     }

@@ -280,7 +280,10 @@ public final class ExecutionService implements AutoCloseable {
     }
 
     private void requireWorktreeIdle(UUID projectId) {
+        Path workspace = Path.of(workspaceAuthorization(projectId).workspace());
         if (store.findWorkspaceGuard(projectId).isPresent() || store.hasUnfinishedRuns(projectId) || store.hasActiveWorkflow(projectId)
+                || store.hasUnfinishedWorkspaceWork(workspace.toString())
+                || activeWorkspacePaths.values().stream().anyMatch(owned -> workspace.startsWith(owned) || owned.startsWith(workspace))
                 || activeWorkspaceProjects.containsKey(projectId)
                 || activeSessions.keySet().stream().map(store::findSession)
                     .anyMatch(session -> session.isPresent() && session.get().projectId().equals(projectId))) {

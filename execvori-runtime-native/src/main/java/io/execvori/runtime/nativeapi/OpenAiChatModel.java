@@ -48,6 +48,8 @@ public final class OpenAiChatModel implements NativeModel {
     private static final int MAX_EVENT_BYTES = 512 * 1024;
     private static final int MAX_ARGUMENT_CHARS = 256 * 1024;
     private static final int MAX_CALLS = 32;
+    // A catalog is not a response batch: NativeToolset can expose 64 MCP tools plus five local tools.
+    private static final int MAX_TOOL_DEFINITIONS = 128;
     private static final ObjectMapper JSON = new ObjectMapper(JsonFactory.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(32)
@@ -164,9 +166,10 @@ public final class OpenAiChatModel implements NativeModel {
 
     private static byte[] request(NativeOptions options, List<Message> messages, List<ToolDefinition> tools,
                                   int completionBudget, boolean enforceBudget) {
-        if (messages == null || messages.isEmpty() || messages.size() > 1024 || tools == null || tools.size() > MAX_CALLS) {
+        if (messages == null || messages.isEmpty() || messages.size() > 1024 || tools == null) {
             throw failure("Native model request structure is invalid");
         }
+        if (tools.size() > MAX_TOOL_DEFINITIONS) throw failure("Native model tool catalog exceeds 128 definitions");
         ObjectNode root = JSON.createObjectNode().put("model", options.model()).put("stream", true)
                 .put("store", false).put("max_completion_tokens", completionBudget);
         root.putObject("stream_options").put("include_usage", true);
@@ -206,10 +209,13 @@ public final class OpenAiChatModel implements NativeModel {
             Set<String> names = new HashSet<>();
             for (ToolDefinition tool : tools) {
                 requireIdentifier(tool.name(), 64); requireUnicode(tool.description());
-                if (!names.add(tool.name()) || !tool.parameters().isObject()) throw failure("Native model tool definitions are invalid");
+                JsonNode parameters = tool.parameters();
+                if (!names.add(tool.name()) || !parameters.isObject()) throw failure("Native model tool definitions are invalid");
                 encodedTools.addObject().put("type", "function").putObject("function")
-                        .put("name", tool.name()).put("description", tool.description()).put("strict", true)
-                        .set("parameters", tool.parameters());
+                        .put("name", tool.name()).put("description", tool.description())
+                        .put("strict", "object".equals(parameters.path("type").asText())
+                                && strictSchema(parameters, 0, new int[3]))
+                        .set("parameters", parameters);
             }
             root.put("tool_choice", "auto").put("parallel_tool_calls", false);
         }
@@ -218,6 +224,62 @@ public final class OpenAiChatModel implements NativeModel {
             if (enforceBudget && encoded.length > options.maxRequestBytes()) throw failure("Native model request exceeds the byte budget");
             return encoded;
         } catch (IOException malformed) { throw failure("Native model request cannot be encoded"); }
+    }
+
+    /**
+     * Conservative recognition of the strict subset, never a rewrite of an MCP schema. Optional
+     * properties, open objects and unrecognized keywords stay non-strict and retain local validation.
+     * See https://developers.openai.com/api/docs/guides/function-calling#strict-mode.
+     */
+    private static boolean strictSchema(JsonNode schema, int depth, int[] bounds) {
+        // Keep this recognized subset below the provider's nesting/property/enum/string limits.
+        if (schema == null || !schema.isObject() || depth >= 10 || ++bounds[0] > 1000) return false;
+        String type = schema.path("type").asText();
+        Set<String> keys = switch (type) {
+            case "object" -> Set.of("type", "description", "properties", "required", "additionalProperties");
+            case "array" -> Set.of("type", "description", "items");
+            case "string", "integer", "number", "boolean" -> Set.of("type", "description", "enum");
+            default -> Set.of();
+        };
+        if (keys.isEmpty() || schema.has("description") && !schema.get("description").isTextual()) return false;
+        var fields = schema.fieldNames();
+        while (fields.hasNext()) if (!keys.contains(fields.next())) return false;
+        if (type.equals("object")) {
+            JsonNode properties = schema.get("properties"), required = schema.get("required");
+            if (!schema.path("additionalProperties").isBoolean() || schema.path("additionalProperties").booleanValue()
+                    || properties == null || !properties.isObject() || required == null || !required.isArray()
+                    || required.size() != properties.size()) return false;
+            Set<String> names = new HashSet<>();
+            for (JsonNode name : required) {
+                if (!name.isTextual() || !properties.has(name.textValue()) || !names.add(name.textValue())) return false;
+            }
+            var entries = properties.fields();
+            while (entries.hasNext()) {
+                var entry = entries.next();
+                bounds[2] += entry.getKey().length();
+                if (bounds[2] > 120_000 || !strictSchema(entry.getValue(), depth + 1, bounds)) return false;
+            }
+        } else if (type.equals("array")) {
+            return strictSchema(schema.get("items"), depth + 1, bounds);
+        } else if (schema.has("enum")) {
+            JsonNode values = schema.get("enum");
+            if (!values.isArray() || values.isEmpty() || values.size() > 250
+                    || (bounds[1] += values.size()) > 1000) return false;
+            Set<JsonNode> unique = new HashSet<>();
+            for (JsonNode value : values) {
+                boolean matches = switch (type) {
+                    case "string" -> value.isTextual();
+                    case "integer" -> value.isIntegralNumber();
+                    case "number" -> value.isNumber();
+                    case "boolean" -> value.isBoolean();
+                    default -> false;
+                };
+                if (!matches || !unique.add(value)) return false;
+                if (value.isTextual()) bounds[2] += value.textValue().length();
+                if (bounds[2] > 120_000) return false;
+            }
+        }
+        return true;
     }
 
     private Turn read(Exchange exchange, Accumulator accumulator) throws IOException {

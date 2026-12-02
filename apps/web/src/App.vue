@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { get, post, artifactText, stream, terminal, EVENT_TYPES, ApiError } from './api'
+import { get, post, artifactText, stream, terminal, EVENT_TYPES, isDefinitiveSubmissionRejection } from './api'
 import type { Project, Session, Runtime, RuntimeDescriptor, ManagedRun, Approval, Artifact, ExecutionEvent, Grant, Guard, SystemInfo, Worktree, ManagedWorktree, CheckpointStatus, RuntimeContextView } from './api'
 import { loadSubmission, saveSubmission, clearSubmission, type RunSubmission } from './runSubmissions'
 import { usePreferences, formatDate as date } from './preferences'
@@ -334,8 +334,8 @@ async function resolveSubmission() {
       clearSubmission(); pendingSubmission.value = undefined
       return run
     } catch(e) {
-      // A rejected request did not create an attempt; ambiguous transport/server failures retain the exact key and body.
-      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408) {
+      // Authentication and transient failures do not settle an earlier ambiguous submission.
+      if (isDefinitiveSubmissionRejection(e)) {
         clearSubmission(); pendingSubmission.value = undefined
       }
       throw e

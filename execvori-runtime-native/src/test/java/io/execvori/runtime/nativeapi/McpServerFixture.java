@@ -99,6 +99,7 @@ public final class McpServerFixture {
                 StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         String message = request.path("params").path("arguments").path("message").asText();
         Files.writeString(Path.of("mcp-result.txt"), message + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        if (scenario.equals("exit-after-call")) System.exit(7);
         if (scenario.equals("wait-call")) { Files.writeString(Path.of("mcp.waiting"), "ready"); Thread.sleep(60000); }
         if (scenario.equals("server-requests")) {
             int requestId = 100;

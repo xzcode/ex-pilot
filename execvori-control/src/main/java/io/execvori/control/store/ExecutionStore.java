@@ -43,6 +43,8 @@ public interface ExecutionStore extends AutoCloseable {
                                              ManagedWorktree.State next, String problem, Instant now);
     void recoverInterruptedWorktrees(Instant now);
     boolean hasUnfinishedRuns(UUID projectId);
+    /** Includes canonical-path aliases, retained guards and active workflow reservations. */
+    boolean hasUnfinishedWorkspaceWork(String canonicalWorkspace);
     Optional<WorkspaceAuthorization> findWorkspaceAuthorization(UUID projectId);
     WorkspaceAuthorization saveWorkspaceAuthorization(WorkspaceAuthorization authorization);
     Optional<WorkspaceExecutionGuard> findWorkspaceGuard(UUID projectId);

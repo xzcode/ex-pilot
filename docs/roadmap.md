@@ -3,7 +3,15 @@
 The EX Pilot naming follow-up repairs the post-M12 branding regression and normalizes public
 desktop downloads while retaining installation/data compatibility. Its current-source acceptance
 is tracked separately in [branding verification](verification/branding.md); the historical M12
-results below are not substituted for the renamed source's gates. No M13 scope has been assigned.
+results below are not substituted for the renamed source's gates. M3–M12 and the branding follow-up
+are now integrated into `master` through PR #12, with all ten milestone PRs merged. The
+[integration record](verification/integration.md) identifies the source-tree comparison and separate
+final-master CI. M13 now develops verifiable preview distribution: an offline artifact
+verifier/assembler and an explicitly invoked draft-prerelease preparation workflow. Its scope preserves the
+DEVELOPMENT channel, unsigned/non-notarized packages and existing product versions; implementation
+and acceptance are in progress. This slice also closes seven confirmed review findings in execution
+ownership, cancellation, submission recovery, Git evidence and native tool request construction;
+[M13 verification](verification/m13.md) keeps their new source acceptance separate from the integration baseline.
 
 Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages; M7 local multi-agent implementation and all account-independent gates passed, including final-source three-platform core CI and native packages; M8 secure remote Worker implementation and all account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles. M9 authenticated remote human supervision implementation and all scoped account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles; M10 engineering automation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all twelve Linux browser cases and actual native package lifecycles; M11 quality/productization implementation and all scoped account-independent acceptance gates passed, including final-source three-platform core CI, all sixteen Linux browser cases and actual native package lifecycles; M12 team governance and commercial-service foundation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all eighteen Linux browser cases and actual native package lifecycles**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M12 verification](verification/m12.md), [M11 verification](verification/m11.md), [M10 verification](verification/m10.md), [M9 verification](verification/m9.md), [M8 verification](verification/m8.md), [M7 verification](verification/m7.md), [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
 
@@ -22,6 +30,7 @@ Milestones are acceptance gates, not delivery-date promises. Status: **M1 comple
 | M10 — implementation/account-independent gates passed | Engineering automation | Build/test/review pipeline, milestone tracking, scoped Git/CI/deployment integrations |
 | M11 — implementation/account-independent gates passed | Quality and productization | Verified cross-platform packages, localization/themes, manual upgrades and isolated recovery, adapter contracts and independently verified fixture tasks |
 | M12 — implementation/account-independent gates passed | Team governance and commercial-service foundations | Enforced resource/member policies, fixed observed usage, and an explicit hosted-service/billing integration evaluation |
+| M13 — implementation in progress | Verifiable preview distribution | Offline artifact/source/checksum validation, complete three-platform assembly and explicitly invoked draft preparation with truthful development/signing metadata |
 
 Security, observability, accessibility and validation are continuous requirements, not deferred until late milestones. Do not claim a stage complete if critical real-world acceptance is missing.
 
@@ -248,10 +257,10 @@ contract cases, records twelve as `NOT_RUN_UNSUPPORTED`, and passes two actual s
 refusal checks for unsupported adapters. Contract results remain separate from independent task
 verification; fixture checks do not establish real-provider quality.
 
-[Draft PR #10](https://github.com/xzcode/ex-pilot/pull/10) remains on
-`milestone/m11-quality-productization`, with base `milestone/m10-engineering-automation`.
-This documentation-only closeout leaves the accepted implementation unchanged; its CI evidence
-remains bound to the implementation commit above.
+[PR #10](https://github.com/xzcode/ex-pilot/pull/10) originally tracked
+`milestone/m11-quality-productization` on `milestone/m10-engineering-automation` and is now merged
+into `master` through PR #12. Its documentation-only closeout left the accepted implementation
+unchanged; historical CI evidence remains bound to the implementation commit above.
 
 See [product quality and data protection](product-quality.md), [ADR 0010](adr/0010-product-quality-and-data-protection.md)
 and [M11 verification](verification/m11.md). Manual package replacement, schema migration, isolated
@@ -279,8 +288,9 @@ Accepted source [5e45bd57](https://github.com/xzcode/ex-pilot/commit/5e45bd57451
 passes [core CI](https://github.com/xzcode/ex-pilot/actions/runs/46826134793) and
 [native package CI](https://github.com/xzcode/ex-pilot/actions/runs/46826134795), both on attempt 1.
 Actual checkout/build revision `6c5982fa1d03ed855ea67b0d0e0f0317165cca88` has the identical source
-tree. [Draft PR #11](https://github.com/xzcode/ex-pilot/pull/11) remains stacked on M11 and
-unmerged. Documentation-only closure leaves implementation and packaged guides unchanged.
+tree. [PR #11](https://github.com/xzcode/ex-pilot/pull/11) originally tracked M12 on M11 and is
+now merged into `master` through PR #12. Its documentation-only closure left implementation and
+packaged guides unchanged; the later integration has [its own record](verification/integration.md).
 
 The user authorized M12 development after M11 closure. The implemented scope evaluates optional
 commercial services through concrete local governance and usage foundations. Hosted provisioning,

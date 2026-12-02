@@ -1,0 +1,160 @@
+name: Prepare preview release
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/preview-release.yml'
+      - '.github/preview-request.json'
+      - 'scripts/release_candidate.py'
+      - 'scripts/test_release_candidate.py'
+      - 'scripts/fetch_preview_inputs.py'
+      - 'scripts/test_fetch_preview_inputs.py'
+      - 'scripts/publish_preview.py'
+      - 'scripts/test_publish_preview.py'
+      - 'scripts/product_metadata.py'
+      - 'docs/releases/**'
+  push:
+    branches: [master]
+    paths: ['.github/preview-request.json']
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact successful master build source (40-character Git SHA)
+        required: true
+        type: string
+      core_run_id:
+        description: Successful Build and smoke run ID for this source
+        required: true
+        type: string
+      native_run_id:
+        description: Successful Native desktop packages run ID for this source
+        required: true
+        type: string
+      tag:
+        description: Unused preview tag, such as v0.12.0-preview.1 (always creates a draft)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Preview tooling contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out trusted workflow source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Validate preview artifact, input and publication boundaries
+        run: |
+          python3 scripts/test_release_candidate.py
+          python3 scripts/test_fetch_preview_inputs.py
+          python3 scripts/test_publish_preview.py
+
+  prepare:
+    name: Verify selected build and assemble preview
+    needs: validate
+    if: >-
+      github.repository == 'xzcode/ex-pilot' && github.ref == 'refs/heads/master' &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      source: ${{ steps.inputs.outputs.source }}
+      tag: ${{ steps.inputs.outputs.tag }}
+      artifact_name: preview-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Check out fixed trusted master revision
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch official metadata and verified artifact ZIPs
+        id: inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_SOURCE: ${{ inputs.source_sha }}
+          INPUT_CORE_RUN: ${{ inputs.core_run_id }}
+          INPUT_NATIVE_RUN: ${{ inputs.native_run_id }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            python3 scripts/fetch_preview_inputs.py \
+              --request .github/preview-request.json \
+              --trusted-revision "$GITHUB_SHA" --output target/preview-inputs
+          else
+            python3 scripts/fetch_preview_inputs.py \
+              --source "$INPUT_SOURCE" --core-run "$INPUT_CORE_RUN" \
+              --native-run "$INPUT_NATIVE_RUN" --tag "$INPUT_TAG" \
+              --trusted-revision "$GITHUB_SHA" --output target/preview-inputs
+          fi
+      - name: Assemble the exact three verified native downloads
+        env:
+          PREVIEW_SOURCE: ${{ steps.inputs.outputs.source }}
+        run: |
+          python3 scripts/release_candidate.py \
+            --source "$PREVIEW_SOURCE" \
+            --core-run target/preview-inputs/core-run.json \
+            --core-jobs target/preview-inputs/core-jobs.json \
+            --native-run target/preview-inputs/native-run.json \
+            --native-jobs target/preview-inputs/native-jobs.json \
+            --artifacts target/preview-inputs/native-artifacts.json \
+            --artifact-directory target/preview-inputs/artifacts \
+            --output target/preview-candidate
+      - name: Keep verified preview candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: preview-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/preview-candidate/*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Keep source evidence and request
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: preview-source-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/preview-inputs/*.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  draft:
+    name: Create draft prerelease without replacing existing assets
+    needs: prepare
+    if: >-
+      github.repository == 'xzcode/ex-pilot' && github.ref == 'refs/heads/master' &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: preview-draft-${{ needs.prepare.outputs.tag }}
+      cancel-in-progress: false
+    steps:
+      - name: Check out fixed trusted publisher
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Download the verified candidate from this workflow run
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: ${{ needs.prepare.outputs.artifact_name }}
+          path: target/preview-candidate
+      - name: Create and verify a draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW_SOURCE: ${{ needs.prepare.outputs.source }}
+          PREVIEW_TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          python3 scripts/publish_preview.py \
+            --candidate target/preview-candidate --source "$PREVIEW_SOURCE" \
+            --tag "$PREVIEW_TAG" --notes docs/releases/0.12.0-preview.md
