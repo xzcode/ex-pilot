@@ -26,22 +26,21 @@ Do not replace it with a documentation or workflow commit merely to make the rev
 The selected build must come from this repository's `push` to `master`; PR merge builds, forks,
 other branches and run/source mismatches are refused.
 
-The first candidate will select the corrected M13 master after its own successful core/native
-builds. No draft request has been committed yet. The following historical integration values are
-syntax examples, **not the M13 package candidate**; they do not contain the seven follow-up fixes
-recorded in [M13 verification](verification/m13.md).
+The first candidate selects the corrected M13 master merged through
+[PR #13](https://github.com/xzcode/ex-pilot/pull/13). It contains the seven follow-up corrections
+recorded in [M13 verification](verification/m13.md). Draft preparation requires both exact-source
+master runs below to finish successfully; the earlier integration packages cannot substitute for them.
 
 | Input | Value |
 | --- | --- |
-| Package source | `8987ced11c98816da3b976fac4d1c59e47126c53` |
-| Core run | `46897314026` |
-| Native run | `46897313849` |
+| Package source | `6822015c83722303be7708eac919fb492047745d` |
+| Core run | `46906353718` |
+| Native run | `46906353714` |
 | Preview tag | `v0.12.0-preview.1` |
 
-A successful request requires both selected runs to have completed successfully. The historical
-integration results are recorded in [integration verification](verification/integration.md).
-Replace all example source/run values together with the final M13 source before submitting a
-request. The source must also contain the trusted release workflow; this avoids requesting a tag
+A successful request requires both selected runs to have completed successfully. Historical
+integration results remain in [integration verification](verification/integration.md).
+The selected source also contains the trusted release workflow; this avoids requesting a tag
 at an older revision with different workflow contents using the workflow's limited token.
 
 ### Run workflow manually
@@ -59,9 +58,9 @@ preparation. Its complete schema is:
 {
   "formatVersion": 1,
   "mode": "draft-preview",
-  "sourceSha": "8987ced11c98816da3b976fac4d1c59e47126c53",
-  "coreRunId": 46897314026,
-  "nativeRunId": 46897313849,
+  "sourceSha": "6822015c83722303be7708eac919fb492047745d",
+  "coreRunId": 46906353718,
+  "nativeRunId": 46906353714,
   "tag": "v0.12.0-preview.1"
 }
 ```
@@ -104,7 +103,7 @@ in the artifact directory. A local invocation, using already retrieved evidence,
 
 ```sh
 python3 scripts/release_candidate.py \
-  --source 8987ced11c98816da3b976fac4d1c59e47126c53 \
+  --source 6822015c83722303be7708eac919fb492047745d \
   --core-run /absolute/path/evidence/core-run.json \
   --core-jobs /absolute/path/evidence/core-jobs.json \
   --native-run /absolute/path/evidence/native-run.json \
@@ -142,7 +141,7 @@ tag and trusted Markdown notes. For example:
 ```sh
 python3 scripts/publish_preview.py \
   --candidate /absolute/path/new-candidate \
-  --source 8987ced11c98816da3b976fac4d1c59e47126c53 \
+  --source 6822015c83722303be7708eac919fb492047745d \
   --tag v0.12.0-preview.1 \
   --notes docs/releases/0.12.0-preview.md
 ```

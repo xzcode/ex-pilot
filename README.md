@@ -24,8 +24,8 @@ M3–M12 and the EX Pilot branding follow-up are integrated into `master` throug
 are merged. The [integration record](docs/verification/integration.md) distinguishes the original
 milestone/branding acceptance, source-tree equality and the separate final-master validation.
 
-M13 is adding an offline assembler for verified build artifacts and an explicitly invoked workflow
-that prepares a draft prerelease. It will bind downloads to their recorded source revision, successful build runs and file
+M13 provides an offline assembler for verified build artifacts and an explicitly invoked workflow
+that prepares a draft prerelease. It binds downloads to their recorded source revision, successful build runs and file
 checksums. Application artifacts remain **0.12.0-SNAPSHOT**, Web/native packages remain **0.12.0**,
 and the release channel remains **DEVELOPMENT**. Packages are unsigned and macOS packages are
 not notarized. M13 acceptance and publication are not implied by the existing M12 results.
@@ -37,6 +37,9 @@ native tool/model outcomes, external-process cancellation during cleanup, staged
 evidence, authentication loss while recovering a submission, optional native tool schemas and
 larger configured tool catalogs. Their regression coverage and source-specific acceptance are
 tracked in [M13 verification](docs/verification/m13.md).
+The implementation and corrections are merged through [PR #13](https://github.com/xzcode/ex-pilot/pull/13)
+after successful three-platform PR acceptance; final-master package selection and the actual draft
+remain in progress.
 
 ## Accepted M12 baseline: teams and commercial-service foundations
 

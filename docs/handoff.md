@@ -9,7 +9,10 @@ original heads remain ancestors of master. Integration preserves the complete M1
 `8713c06dfed31a4e37b328177e0c6186c44c95b0`. The [integration record](verification/integration.md)
 separates this history/tree verification from original acceptance and the final-master CI runs.
 
-M13 is in development on `milestone/m13-preview-distribution`. Its scope is an offline artifact
+M13 implementation is merged through [PR #13](https://github.com/xzcode/ex-pilot/pull/13) at
+`6822015c83722303be7708eac919fb492047745d` after all PR core/native/tooling gates passed on their
+first attempts. Final-master core/native runs and actual draft preparation remain in progress.
+Its scope is an offline artifact
 verifier/assembler and a separately invoked workflow that creates only a draft prerelease. Download candidates must
 retain their actual source/build identity, complete platform coverage and checksums. The work
 preserves `0.12.0-SNAPSHOT` / `0.12.0`, schema 9 and the DEVELOPMENT channel. Packages remain
@@ -18,10 +21,11 @@ from the older application and native acceptance. The [preview distribution guid
 and [draft release notes](releases/0.12.0-preview.md) describe the planned reviewable draft;
 public-distribution dependency attribution review remains incomplete.
 
-The same follow-up fixes seven confirmed review findings across worktree aliases, native durable
+The merged follow-up fixes seven confirmed review findings across worktree aliases, native durable
 uncertainty, external cleanup cancellation, staged-only Git evidence, lost-submission recovery and
 native tool schema/catalog limits. These changes require fresh source CI and fresh native packages;
-the successful `8987ced` integration builds cannot establish their acceptance. See
+the successful `8987ced` integration builds cannot establish their acceptance. All twelve corresponding
+review threads were resolved after the corrected PR source passed and was merged. See
 [M13 verification](verification/m13.md) for the source-specific results and remaining gates.
 
 ## EX Pilot branding follow-up
@@ -187,5 +191,5 @@ recorded separately and creates no cloud resources, payments or hosted deploymen
 
 M12's scoped implementation/acceptance is closed. M13's chosen preview-distribution scope preserves
 the accepted source/evidence and deferred provider destinations. Its remaining gates concern artifact
-identity, failure handling and explicit publication; they do not authorize paid/public runtime services
+identity, failure handling and explicit draft preparation; they do not authorize paid/public runtime services
 or turn fixture passes into live-provider acceptance.
