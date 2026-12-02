@@ -402,7 +402,7 @@ public final class WorkflowGitEvidence {
                 process = builder.start(); owned = new OwnedGitProcess(process); process.getOutputStream().close();
                 var input = process.getInputStream();
                 AtomicReference<byte[]> bytes = new AtomicReference<>();
-                reader = Thread.ofVirtual().start(() -> {
+                reader = Thread.ofPlatform().daemon().name("git-evidence-output").start(() -> {
                     try (input) { bytes.set(input.readNBytes(MAX_GIT_BYTES + 1)); }
                     catch (IOException ignored) { }
                 });

@@ -136,6 +136,7 @@ test('real engineering commands require each approval, retain a lost submission,
     }
   })
   await panel.getByRole('button',{name:'Start pipeline',exact:true}).click()
+  await expect.poll(() => page.evaluate(() => (window as Window & {acceptedEngineeringId?:string}).acceptedEngineeringId ?? '')).toMatch(/^[a-f0-9-]{36}$/)
   await expect(panel.locator('.engineering-pending')).toContainText('Engineering submission unconfirmed')
   const executionId = await page.evaluate(() => (window as Window & {acceptedEngineeringId?:string}).acceptedEngineeringId ?? '')
   expect(executionId).toMatch(/^[a-f0-9-]{36}$/)

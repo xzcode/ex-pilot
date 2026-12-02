@@ -39,7 +39,9 @@ final class EngineeringProcessRunner {
         try {
             ancestry = new ProcessAncestry(process);
             process.getOutputStream().close();
-            reader = Thread.ofVirtual().name("engineering-output").start(() -> output.read(process));
+            // Source inspection can run under the controller's monitor on a virtual caller.
+            // I/O helpers must not depend on an available virtual-thread carrier to finish cleanup.
+            reader = Thread.ofPlatform().daemon().name("engineering-output").start(() -> output.read(process));
             started.accept(process.pid());
             while (process.isAlive()) {
                 ancestry.observe(); check(cancellation);
@@ -62,9 +64,9 @@ final class EngineeringProcessRunner {
             interrupted |= Thread.interrupted();
             boolean stopped = stop(process, ancestry);
             var closers = new ArrayList<Thread>();
-            closers.add(Thread.ofVirtual().start(() -> { try { process.getInputStream().close(); } catch (IOException ignored) { } }));
-            closers.add(Thread.ofVirtual().start(() -> { try { process.getOutputStream().close(); } catch (IOException ignored) { } }));
-            closers.add(Thread.ofVirtual().start(() -> { try { process.getErrorStream().close(); } catch (IOException ignored) { } }));
+            closers.add(Thread.ofPlatform().daemon().name("engineering-output-close").start(() -> { try { process.getInputStream().close(); } catch (IOException ignored) { } }));
+            closers.add(Thread.ofPlatform().daemon().name("engineering-input-close").start(() -> { try { process.getOutputStream().close(); } catch (IOException ignored) { } }));
+            closers.add(Thread.ofPlatform().daemon().name("engineering-error-close").start(() -> { try { process.getErrorStream().close(); } catch (IOException ignored) { } }));
             if (reader != null) closers.add(reader);
             long cleanupDeadline = System.nanoTime() + Duration.ofSeconds(1).toNanos();
             for (Thread thread : closers) {

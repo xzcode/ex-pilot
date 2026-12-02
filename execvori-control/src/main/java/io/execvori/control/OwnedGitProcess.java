@@ -52,7 +52,9 @@ final class OwnedGitProcess {
             // the owned process, and every close shares the same bounded cleanup deadline.
             try {
                 for (Closeable pipe : List.of(process.getOutputStream(), process.getInputStream(), process.getErrorStream())) {
-                    closers.add(Thread.ofVirtual().start(() -> {
+                    // A Java 21 virtual caller can be pinned while holding the dispatch gate.
+                    // Pipe cleanup must remain schedulable independently of that carrier pool.
+                    closers.add(Thread.ofPlatform().daemon().name("git-pipe-close").start(() -> {
                         try { pipe.close(); }
                         catch (IOException | RuntimeException error) { pipeFailure.set(true); }
                     }));

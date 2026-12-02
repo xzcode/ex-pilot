@@ -210,7 +210,7 @@ real-provider and trusted-Worker limits remain unchanged. M10 engineering automa
 - [x] Implement exact-index commit, non-force exact-SHA push and a bounded single-request HTTPS POST adapter with dedicated environment credentials.
 - [x] Add local HTTP/CLI and English/Chinese UI, durable submission recovery and explicit process/target reconciliation.
 - [x] Refuse engineering approval/cancellation through existing M9 remote operator routes.
-- [x] Pass all 77 local packaged groups, including ten M10 groups using actual commands, Git, HTTP and HTTPS authority checks, lost response and forced JVM loss; pass 330 Java tests, final focused corrections, Vue build and five Node checks.
+- [x] Pass all 77 initial local packaged groups, including ten M10 groups using actual commands, Git, HTTP and HTTPS authority checks, lost response and forced JVM loss; pass the corrected 331-test Java clean gate, Vue build and five Node checks.
 - [ ] Complete exact-source three-platform core/native package gates and all twelve Linux browser cases; the local rendered gate is blocked by a missing browser executable and HTTP 403 from the official dependency download.
 
 See [engineering automation](engineering-automation.md), [ADR 0009](adr/0009-engineering-automation.md)

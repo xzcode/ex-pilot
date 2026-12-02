@@ -42,7 +42,7 @@ public final class GitWorktrees {
             process.getOutputStream().close();
             var input = process.getInputStream();
             AtomicReference<byte[]> data = new AtomicReference<>();
-            reader = Thread.ofVirtual().start(() -> {
+            reader = Thread.ofPlatform().daemon().name("git-inventory-output").start(() -> {
                 try (input) { data.set(input.readNBytes(MAX_BYTES + 1)); }
                 catch (IOException ignored) { }
             });

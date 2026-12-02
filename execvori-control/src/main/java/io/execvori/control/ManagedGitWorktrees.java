@@ -235,7 +235,7 @@ final class ManagedGitWorktrees {
             process.getOutputStream().close();
             var input = process.getInputStream();
             AtomicReference<byte[]> data = new AtomicReference<>();
-            reader = Thread.ofVirtual().start(() -> {
+            reader = Thread.ofPlatform().daemon().name("git-worktree-output").start(() -> {
                 try (input) { data.set(input.readNBytes(MAX_OUTPUT + 1)); }
                 catch (IOException ignored) { }
             });

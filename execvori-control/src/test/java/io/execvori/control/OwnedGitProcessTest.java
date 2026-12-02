@@ -6,6 +6,8 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -15,11 +17,40 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Deterministically exercises Windows stale-parent-PID and parent-exit races without killing OS processes. */
 @Timeout(10)
 class OwnedGitProcessTest {
     private static final Instant START = Instant.parse("2026-01-01T00:00:00Z");
+    @TempDir Path temporary;
+
+    @Test
+    @Timeout(30)
+    void gitPipesAndCleanupCompleteWhenTheOnlyVirtualCarrierIsPinned() throws Exception {
+        String binary = System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java";
+        String classpath = java.util.stream.Stream.of(GitPinnedIoFixture.class, GitWorktrees.class,
+                        io.execvori.runtime.spi.process.ProcessAncestry.class, io.execvori.domain.Project.class)
+                .map(type -> {
+                    try { return Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI()).toString(); }
+                    catch (Exception invalid) { throw new IllegalStateException(invalid); }
+                }).distinct().collect(java.util.stream.Collectors.joining(java.io.File.pathSeparator));
+        Path output = temporary.resolve("pinned-git.log");
+        Process process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", binary).toString(),
+                "-Djdk.virtualThreadScheduler.parallelism=1", "-Djdk.virtualThreadScheduler.maxPoolSize=1",
+                "-cp", classpath, GitPinnedIoFixture.class.getName(), temporary.toString())
+                .redirectErrorStream(true).redirectOutput(output.toFile()).start();
+        try {
+            assertTrue(process.waitFor(20, TimeUnit.SECONDS), "Pinned Git fixture did not finish");
+            assertEquals(0, process.exitValue(), Files.readString(output));
+            assertTrue(Files.readString(output).contains("PINNED_GIT_IO_PASSED"));
+        } finally {
+            if (process.isAlive()) {
+                process.destroyForcibly();
+                assertTrue(process.waitFor(3, TimeUnit.SECONDS), "Fixture JVM cleanup was not confirmed");
+            }
+        }
+    }
 
     @Test
     void exitedGitNeverEnumeratesItsReusedPidOrKillsTheForeignProcessesItWouldReturn() throws Exception {

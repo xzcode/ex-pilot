@@ -78,12 +78,21 @@ class EngineeringRuntimeTest {
             assertEquals(RunState.FAILED, result.state()); assertFalse(Files.exists(marker));
         }
         Binding uncertain = binding(project, catalog); Journal completeFails = new Journal(); completeFails.failComplete = true;
+        List<io.execvori.runtime.spi.RuntimeEvent> observed = new ArrayList<>();
+        RuntimeCleanupException completionFailure;
         try (EngineeringRuntime runtime = new EngineeringRuntime(catalog, uncertain.store);
              var session = runtime.openSession(new SessionRequest(project))) {
-            assertThrows(RuntimeCleanupException.class, () -> session.execute(new RunRequest(uncertain.execution.runId(), "fixture plan"),
-                    event -> { }, CancellationToken.NONE, (a, c) -> true, completeFails));
+            completionFailure = assertThrows(RuntimeCleanupException.class, () -> session.execute(new RunRequest(uncertain.execution.runId(), "fixture plan"),
+                    observed::add, CancellationToken.NONE, (a, c) -> true, completeFails));
         }
-        assertEquals(List.of("BUILD"), Files.readAllLines(marker)); assertEquals("step-1-build", completeFails.pending);
+        String boundary = "Actual cleanup refusal: " + completionFailure.getMessage() + "; pending=" + completeFails.pending
+                + "; completion checkpoint=" + completeFails.completionAttempt + "; committed runtime observations=" + observed;
+        assertEquals("Engineering operation completion could not be committed; no automatic replay is allowed", completionFailure.getMessage(), boundary);
+        assertEquals("step-1-build", completeFails.pending, boundary);
+        assertNotNull(completeFails.completionAttempt, "The injected completion failure must be reached. " + boundary);
+        assertTrue(completeFails.completionAttempt.content().contains("outcome=BUILD exit 0"), boundary);
+        assertTrue(Files.exists(marker), "The actual successful command must precede the injected completion failure. " + boundary);
+        assertEquals(List.of("BUILD"), Files.readAllLines(marker));
         assertNull(uncertain.evidence.get());
     }
 
@@ -139,6 +148,21 @@ class EngineeringRuntimeTest {
         assertThrows(java.util.concurrent.ExecutionException.class, () -> result.get(5, TimeUnit.SECONDS));
         assertFalse(ProcessHandle.of(root.get()).map(ProcessHandle::isAlive).orElse(false));
         assertFalse(ProcessHandle.of(child).map(ProcessHandle::isAlive).orElse(false));
+
+        String executable = command("wait").getFirst();
+        String classpath = java.util.stream.Stream.of(EngineeringPinnedProcessFixture.class, EngineeringCatalog.class, CancellationToken.class, Project.class)
+                .map(type -> { try { return Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI()).toString(); }
+                    catch (Exception failure) { throw new IllegalStateException(failure); } }).distinct()
+                .collect(java.util.stream.Collectors.joining(java.io.File.pathSeparator));
+        Path pinnedOutput = temporary.resolve("pinned-process.log");
+        Process pinned = new ProcessBuilder(executable, "-Djdk.virtualThreadScheduler.parallelism=1", "-Djdk.virtualThreadScheduler.maxPoolSize=1",
+                "-cp", classpath, EngineeringPinnedProcessFixture.class.getName(), temporary.toString(), executable)
+                .redirectErrorStream(true).redirectOutput(pinnedOutput.toFile()).start();
+        try {
+            assertTrue(pinned.waitFor(20, TimeUnit.SECONDS), "Single-carrier process cleanup must stay bounded");
+            assertEquals(0, pinned.exitValue(), Files.readString(pinnedOutput));
+            assertTrue(Files.readString(pinnedOutput).contains("single-carrier command output and cleanup confirmed"));
+        } finally { if (pinned.isAlive()) pinned.destroyForcibly(); }
     }
 
     @Test void oneWirePostHashesAnEchoedBodyAndNeverFollowsRedirectsOrRetriesAResponseLoss() throws Exception {
@@ -329,12 +353,14 @@ class EngineeringRuntimeTest {
     }
     private static final class Journal implements RuntimeJournal {
         String pending; boolean saved, failBegin, failComplete; final List<String> completed = new ArrayList<>();
+        RuntimeCheckpoint completionAttempt;
         @Override public void save(RuntimeCheckpoint checkpoint) { assertNull(pending); saved = true; }
         @Override public void begin(String id, String kind, String description) {
             if (failBegin) throw new IllegalStateException("controlled begin persistence failure");
             assertTrue(saved); assertNull(pending); assertFalse(completed.contains(id)); pending = id;
         }
         @Override public void complete(String id, RuntimeCheckpoint checkpoint) {
+            completionAttempt = checkpoint;
             if (failComplete) throw new IllegalStateException("controlled completion persistence failure");
             assertEquals(id, pending); completed.add(id); pending = null;
         }

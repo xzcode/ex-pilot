@@ -356,7 +356,7 @@ onUnmounted(() => { disposed = true; ++epoch; abort.abort(); clearInterval(timer
     <p v-if="!profiles.length" class="muted">{{t('engineeringDisabled')}}</p>
     <p v-else-if="!authorized" class="muted">{{t('engineeringGrant')}}</p>
     <div v-if="error" role="alert" class="engineering-error"><span>{{error}}</span><button class="small" @click="error=''">{{t('close')}}</button></div>
-    <div v-if="pending" role="status" class="notice engineering-pending">
+    <div v-if="pending && !busy" role="status" class="notice engineering-pending">
       <b>{{t('engineeringSubmissionUnconfirmed')}}</b><p>{{t('engineeringSubmissionNote')}}</p>
       <p class="muted">{{t('engineeringPendingOperation')}} · {{pendingLabel(pending.kind)}}<template v-if="pending.projectId!==project.id"> · {{t('engineeringPendingProject')}} {{pending.projectId}}</template></p>
       <button :disabled="busy || parentBusy" @click="checkSubmission">{{busy?t('busy'):t('engineeringCheckSubmission')}}</button>
@@ -373,7 +373,7 @@ onUnmounted(() => { disposed = true; ++epoch; abort.abort(); clearInterval(timer
       <p v-if="chosenProfile" class="engineering-stage-preview"><span v-for="stage in chosenProfile.stages" :key="stage" class="pill neutral">{{stageLabel(stage)}}</span></p>
       <label v-if="form==='action'">{{t('engineeringSourceRun')}}<select v-model="sourceId" :disabled="disabled" required><option value="">{{t('engineeringChooseSource')}}</option><option v-for="source in sources" :key="source.id" :value="source.id">{{source.name}} · {{short(source.snapshot.sourceHead)}} · {{short(source.id)}}</option></select></label>
       <div v-if="form==='action' && sourceId" class="engineering-source-choice"><code>{{sources.find(item=>item.id===sourceId)?.evidenceSha256}}</code></div>
-      <div class="actions"><button class="primary" :disabled="disabled || !authorized || !chosenProfile || !executionName.trim() || (form==='action' && !sourceId)">{{form==='pipeline'?t('engineeringStart'):t('engineeringSubmitAction')}}</button><button type="button" :disabled="busy" @click="form=undefined">{{t('close')}}</button></div>
+      <div class="actions"><button class="primary" :disabled="disabled || !authorized || !chosenProfile || !executionName.trim() || (form==='action' && !sourceId)">{{busy?t('busy'):form==='pipeline'?t('engineeringStart'):t('engineeringSubmitAction')}}</button><button type="button" :disabled="busy" @click="form=undefined">{{t('close')}}</button></div>
     </form>
     <div class="engineering-layout" :class="{'has-selection':!!selectedId}">
       <div class="engineering-list">

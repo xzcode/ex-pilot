@@ -8,13 +8,18 @@ source `d593cc5f4c7908c5fd27fb618b04f8f4dabd7a80`, stacked on
 ## Current outcome
 
 M10 implementation and local non-browser regression are complete; final-source CI acceptance is
-in progress. The full Java clean gate passes 330 tests, followed by thirteen focused M10 tests
-after final runtime corrections. All 77 packaged groups, the Vue build and five Node boundary
+in progress. The corrected full Java clean gate passes 331 tests, including actual Git and
+engineering commands called from a pinned single-carrier virtual thread. All 77 initial-source
+packaged groups, the Vue build and five Node boundary
 checks pass. The ten M10 groups use real commands, exact-index commit, exact-SHA push,
 CI/deployment HTTP peers, M9 authority refusal over actual HTTPS, lost responses and forced JVM
 loss. Three browser client-state checks pass; nine rendered flows await the existing CI gate
 because the local Chromium executable is missing and the official dependency download returns
-403. No rendered/browser or native-package acceptance is inferred from backend results.
+403. The first published source passes eleven of twelve Linux browser cases; its M10 submission
+readiness error is corrected. Windows completion-failure diagnostics are strengthened, and the
+observed macOS Git cleanup failure leads to a reproduced bounded-I/O carrier-scheduling repair.
+Linux native packaging encounters Maven Central HTTP 429; actual Windows/macOS package lifecycles
+pass at that initial source. These historical results do not substitute for corrected-source gates.
 
 The operator contract is in [engineering automation](engineering-automation.md), the architecture
 decision in [ADR 0009](adr/0009-engineering-automation.md), and the observed evidence in
