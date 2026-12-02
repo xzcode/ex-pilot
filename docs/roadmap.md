@@ -1,6 +1,6 @@
 # Development roadmap
 
-Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages; M7 local multi-agent implementation and all account-independent gates passed, including final-source three-platform core CI and native packages; M8 secure remote Worker implementation and all account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles. M9 authenticated remote human supervision implementation and all scoped account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles; M10 engineering automation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all twelve Linux browser cases and actual native package lifecycles**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M10 verification](verification/m10.md), [M9 verification](verification/m9.md), [M8 verification](verification/m8.md), [M7 verification](verification/m7.md), [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
+Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages; M7 local multi-agent implementation and all account-independent gates passed, including final-source three-platform core CI and native packages; M8 secure remote Worker implementation and all account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles. M9 authenticated remote human supervision implementation and all scoped account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles; M10 engineering automation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all twelve Linux browser cases and actual native package lifecycles; M11 quality/productization implementation and final-source acceptance are in progress**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M10 verification](verification/m10.md), [M9 verification](verification/m9.md), [M8 verification](verification/m8.md), [M7 verification](verification/m7.md), [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
 
 | Stage | Scope | Acceptance gate |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ Milestones are acceptance gates, not delivery-date promises. Status: **M1 comple
 | M8 — implementation/account-independent gates passed | Secure remote worker | Authenticated enrollment, pinned TLS, durable leases/evidence, heartbeat, revocation and retained workspace claims |
 | M9 — implementation/account-independent gates passed | Remote/Web/mobile control | Authenticated multi-device run supervision, approvals, logs, artifacts and cancellation |
 | M10 — implementation/account-independent gates passed | Engineering automation | Build/test/review pipeline, milestone tracking, scoped Git/CI/deployment integrations |
-| M11 | Quality and productization | Cross-platform packaging, localization, themes, upgrades, adapter contract tests, task-level evaluations |
+| M11 — implementation candidate; acceptance in progress | Quality and productization | Cross-platform packaging, localization, themes, upgrades, adapter contract tests, task-level evaluations |
 | M12 | Optional commercial services | Evaluate hosted workers, team access, billing and enterprise policies only after local product viability |
 
 Security, observability, accessibility and validation are continuous requirements, not deferred until late milestones. Do not claim a stage complete if critical real-world acceptance is missing.
@@ -218,4 +218,25 @@ real-provider and trusted-Worker limits remain unchanged. M10 engineering automa
 See [engineering automation](engineering-automation.md), [ADR 0009](adr/0009-engineering-automation.md)
 and [M10 verification](verification/m10.md). A receipt does not establish a remote CI pass or a
 completed deployment. Live account/provider gates remain separately deferred. The next planned
-feature milestone is M11 quality and productization; its implementation has not started in this stage.
+feature milestone M11 quality and productization is implemented below.
+
+
+## M11 implementation and acceptance checklist
+
+- [x] Unify product/package version 0.11.0, build-owned source metadata and a local redacted About/CLI summary; keep runtime protocol versions independent.
+- [x] Verify the complete native package resource inventory, checksums, required runtime/service/CLI files, platform/architecture/version and recorded build revision before Java starts.
+- [x] Bundle offline CLI data tools with the platform Java runtime; preserve exact Java/Rust/runtime dependency notices.
+- [x] Preflight schema/history read-only and create a consistent verified snapshot before an older nonempty schema migrates; preserve migration rollback and prior history.
+- [x] Add stopped-database inspection, new-destination backups and checksum-selected isolated recovery copies, with private permissions and no old-queue/device reactivation.
+- [x] Enforce verifiable single-link database identity, including native Windows metadata, so aliases cannot select the wrong WAL.
+- [x] Share EN/ZH/system-language and four-theme preferences across panels/tabs without sharing authentication; localize dates/accessibility names and provide keyboard/mobile About behavior.
+- [x] Add a versioned three-adapter contract/task evaluator using actual Git edits, separate approvals and an independent verifier; distinguish false success, expected negative cases, platform refusal and live-account prerequisites.
+- [ ] Complete final-source local regression, three-platform core CI, all sixteen Linux browser cases and visual inspection of the four-theme/Chinese-mobile success screenshots.
+- [ ] Complete final-source actual native package lifecycles and bundled-Java/CLI data-upgrade gates, recording actual execution jobs and artifact identities.
+
+See [product quality and data protection](product-quality.md), [ADR 0010](adr/0010-product-quality-and-data-protection.md)
+and [M11 verification](verification/m11.md). Manual package replacement, schema migration, isolated
+snapshot recovery and deterministic task-contract checks are the implemented scope. Signed public
+distribution, automatic updates, automatic recovery activation and real-provider task quality are
+not inferred from those gates. M12 commercial services remain an optional evaluation after local
+product viability; no hosted service, billing or public deployment is started by M11.

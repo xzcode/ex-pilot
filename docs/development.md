@@ -8,6 +8,7 @@ Use JDK 21, including `javac`. Set `JAVA_HOME` to the JDK when multiple Java ver
 java -version
 javac -version
 ./mvnw --version
+python3 scripts/product_metadata.py
 ./mvnw -B -ntp clean verify
 ```
 
@@ -15,10 +16,18 @@ On Windows use `mvnw.cmd`. First use downloads Maven, plugins and dependencies. 
 
 | Artifact | Use |
 | --- | --- |
-| `execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar` | Persistent local HTTP/SSE controller, optional separate Worker TLS and human HTTPS listeners, or standalone `worker --config FILE` process |
-| `execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar` | Diagnostics, standalone demo and HTTP control commands |
+| `execvori-server/target/execvori-server-0.11.0-SNAPSHOT.jar` | Persistent local HTTP/SSE controller, optional separate Worker TLS and human HTTPS listeners, or standalone `worker --config FILE` process |
+| `execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar` | Diagnostics, standalone demo, HTTP control and explicit offline storage maintenance |
 
 Build from the repository root. For targeted development use `-pl <module> -am`; full reactor verification remains the acceptance command. Do not commit private Maven settings or package credentials.
+
+The Maven application version is `0.11.0-SNAPSHOT`; Web/native package versions are `0.11.0`.
+`scripts/product_metadata.py` checks Maven parent versions, package/lock roots and Cargo/Tauri
+metadata together. Adapter and runtime-profile versions have their own contracts and are not
+advanced with the product version. CI records its actual checkout through
+`-Dexecvori.build.revision=FULL_CHECKOUT_SHA`; native builds use the matching
+`EXECVORI_BUILD_REVISION`. Both default to `unknown` locally. Do not assign a source revision to
+unverified local edits. The recorded build identity is provenance, not a signature.
 
 JUnit and browser tests isolate their disposable repositories from host Git configuration so
 preinstalled Git LFS filters or hooks do not change the fixture. Explicit repository-local
@@ -33,13 +42,14 @@ node --test execvori-runtime-external/src/test/js/opencode-guard.test.mjs
 
 Native packages, bundled Java preparation and package/UI acceptance are described in
 [desktop.md](desktop.md). Historical M3 gates remain in [verification/m3.md](verification/m3.md);
-the current human-supervision implementation and its observed gates are tracked in
-[M9 verification](verification/m9.md). A new milestone does not complete earlier live-provider gates.
+M9 and M10 results remain in their own verification records. The current productization gates
+are tracked in [M11 verification](verification/m11.md) and described in
+[product quality](product-quality.md). A new milestone does not complete earlier live-provider gates.
 
 ## Server and database configuration
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar
+java -jar execvori-server/target/execvori-server-0.11.0-SNAPSHOT.jar
 ```
 
 | Setting | Default | Meaning |
@@ -60,7 +70,7 @@ java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar
 Override properties using command-line arguments, for example:
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.11.0-SNAPSHOT.jar \
   --execvori.database.path=/absolute/local/path/execvori.db \
   --execvori.execution.max-concurrency=2 \
   --server.port=7830
@@ -84,7 +94,7 @@ The complete settings, local pairing flow and role boundaries are in [remote-acc
 Install Git and Codex separately. Authenticate using Codex's supported CLI, then enable the adapter:
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.11.0-SNAPSHOT.jar \
   --execvori.codex.enabled=true \
   --execvori.codex.executable=/absolute/path/to/codex
 ```
@@ -108,9 +118,17 @@ Enabling a provider does not grant a workspace or certify model access.
 
 ## CLI modes
 
-The CLI has two modes. `help`, `version`, bare `runtimes`, `doctor` and `demo` work locally. `runtimes status` and project/session/run/approval commands connect to the persistent server. The local demo does not create persisted records, and `doctor` does not check provider access or certify host security.
+The CLI separates local utilities, online control and explicit offline maintenance. `help`,
+`version`, bare `runtimes`, `doctor` and `demo` work locally. `system info`, `runtimes status` and
+project/session/run/approval commands connect to the persistent server. `storage inspect|backup|restore`
+opens only an explicitly named offline database through the maintenance service. The local demo
+does not create persisted records, and `doctor` does not check provider access or certify host security.
 
-For another port, place `--server http://127.0.0.1:7830` **before** the command. CLI server URLs must be local loopback HTTP URLs. Persistent commands print JSON responses; `runs watch` prints SSE, and `runs artifact` writes exact retained text without adding a newline. The CLI uses JDK HTTP and never opens the SQLite database.
+For another port, place `--server http://127.0.0.1:7830` **before** an online command. CLI server
+URLs must be local loopback HTTP URLs. Persistent commands print JSON responses; `runs watch`
+prints SSE, and `runs artifact` writes exact retained text without adding a newline. Online
+control uses JDK HTTP and does not directly open SQLite. The explicit `storage` commands use
+local maintenance, reject `--server`, and refuse an active database's cross-process lease.
 
 | Command | Purpose |
 | --- | --- |
@@ -120,6 +138,10 @@ For another port, place `--server http://127.0.0.1:7830` **before** the command.
 | `runtimes status` | Server runtime availability, including disabled/unavailable external providers |
 | `doctor` | Local Java/runtime information and mode explanation |
 | `demo [--prompt TEXT]` | Standalone in-memory stub demo |
+| `system info` | Online, read-only product/build/data compatibility summary; no paths, environment values or credentials |
+| `storage inspect --database PATH` | Offline integrity and migration-history inspection without migration |
+| `storage backup --database PATH --output NEW_PATH` | Offline consistent snapshot and checksum manifest; existing outputs are refused |
+| `storage restore --backup PATH --sha256 SHA256 --output NEW_PATH` | Verify the source checksum and publish a new quarantined recovery copy; never activate or overwrite a database |
 | `projects list [--limit N] [--offset N]` | List stored projects |
 | `projects create --name NAME --workspace PATH` | Register a project |
 | `projects authorization ID` | Inspect the workspace execution grant |
@@ -153,6 +175,13 @@ the controller host; the CLI does not accept remote browser cookies or become a 
 client. Do not retain an invitation's one-time output in shared logs. See [remote access](remote-access.md)
 for expiry, lost pairing responses, scope changes and the distinction between invitation/device revocation.
 
+Stop the application using the selected database before maintenance and preserve its SQLite
+sidecars after a crash. Backup includes committed WAL data and emits a private snapshot/manifest;
+these contain sensitive stored history. Restore preserves business rows in a non-executable
+container and offers no activation switch. It cannot authorize replay, restore old remote access
+or release workspace guards. See [product quality](product-quality.md) for complete commands,
+automatic pre-migration snapshots, output ownership requirements and recovery limits.
+
 ## HTTP API
 
 The local management base URL is `http://127.0.0.1:7820`. Identifiers are UUID strings. Creation bodies use JSON; strings are validated rather than coercing numbers or booleans. Creation and mutation endpoints currently return `200` with a representation. This table describes the loopback surface; M9 exposes only its separate [remote supervision allowlist](remote-access.md#remote-http-surface), with device authentication and project/role checks.
@@ -160,7 +189,8 @@ The local management base URL is `http://127.0.0.1:7820`. Identifiers are UUID s
 | Method and path | Body/query and result |
 | --- | --- |
 | `GET /actuator/health` | Basic application health |
-| `GET /api/v1/system` | M10 implementation candidate / SQLITE / external-runtime preflight availability report |
+| `GET /api/v1/system` | M11 development candidate / SQLITE / external-runtime preflight availability report |
+| `GET /api/v1/system/info` | Read-only product version, build revision, Java/platform, current schema/compatibility and manual update mode; local management only |
 | `GET /api/v1/runtimes` | Available runtime descriptors and implemented capabilities |
 | `GET /api/v1/runtimes/status` | `{id, available, version, message}` entries, including unavailable runtimes |
 | `GET /api/v1/projects` | Optional `limit`, `offset`; project array |
@@ -251,7 +281,7 @@ Queued runs can be scheduled after restart if no retained workspace guard blocks
 Orderly shutdown stops accepting provider events while the controller closes. It conservatively pauses any active external attempt and retains its workspace guard, including when process cleanup finishes. Crash recovery and unconfirmed cleanup use the same retained-guard boundary. After any interrupted external attempt, its project is excluded from dispatch and new execution/retry is refused until explicit reconciliation. The guard also prevents canceling its paused owner merely to clear uncertainty. Inspect `projects guard PROJECT_ID` and verify that the original provider and all child tools have stopped. Then run:
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar projects reconcile PROJECT_ID \
+java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar projects reconcile PROJECT_ID \
   --run PAUSED_RUN_ID --confirm-stopped
 ```
 
@@ -291,6 +321,7 @@ python3 scripts/m7-smoke.py
 python3 scripts/m8-smoke.py
 python3 scripts/m9-smoke.py
 python3 scripts/m10-smoke.py
+python3 scripts/m11-smoke.py
 ```
 
 Python 3 is required; the M2 and worktree fixtures also require Git. These use temporary workspace/database directories, selected unused loopback ports and packaged JARs. M1 covers persistent CLI reads, SSE reconnect, approval, cancellation and true kill/restart recovery. M2 launches a deterministic Python protocol peer and covers runtime availability, authorization refusal/grant/revocation, correlated file approval, command denial, API/CLI artifact retention, process cancellation, unexpected exit and hard-kill/restart with an unreleased guard. It confirms its controlled peer stopped before explicitly reconciling that guard and permitting a new attempt. The peer's file change is simulated. Evidence goes under ignored `target/m1-smoke/` and `target/m2-smoke/`.
@@ -376,8 +407,8 @@ blocked-pipe cleanup, source link/size constraints and loaded-skill retention ac
 The new browser context flow uses actual files and verifies metadata inspection has no process
 side effect. Raw output stays under ignored build/test directories.
 
-Native images are now `execvori-native-v2`, profile `0.6.0`; app/package version remains
-`0.3.0-SNAPSHOT`/`0.3.0`. No new database migration is introduced. M5 v1 checkpoints cannot be
+Native images remain `execvori-native-v2`, profile `0.6.0`; the current application/package version is
+`0.11.0-SNAPSHOT`/`0.11.0`. This profile adds no database migration. M5 v1 checkpoints cannot be
 continued by this profile, although existing records remain readable. Windows/macOS continue to
 run generic control/storage and the standalone stdio protocol tests; the native execution/source
 profile explicitly refuses unsupported Java 21 secure-directory filesystems. Exact accepted
@@ -464,3 +495,42 @@ continuation/replay support. Creation atomically binds the plan, dedicated sessi
 Successful automatic work still needs human review; milestone acceptance and integration dispatch
 are separate actions. A newer source review makes a formerly accepted milestone require review
 without deleting its historical acceptance.
+
+## M11 productization development
+
+Read [product quality and data protection](product-quality.md) and
+[ADR 0010](adr/0010-product-quality-and-data-protection.md) before extending upgrades or recovery.
+Product information is available through local `system info`, `GET /api/v1/system/info` and the
+console's on-demand About dialog. The diagnostic summary uses a field allowlist; it must not
+grow into a dump of paths, environment variables, credentials, prompts or logs. M9 supervision
+does not expose this endpoint or local maintenance.
+
+Validate old-schema identity and migration history before a writable connection or journal-mode
+change. A required schema migration first publishes a verified pre-upgrade snapshot; migration
+and history updates remain transactional. M11 keeps schema 8, so compatible M10 data does not
+need a fabricated migration. Backup/recovery containers must remain unusable for normal startup;
+old queues, grants and revocation history cannot become current execution authority through restore.
+
+`python3 scripts/m11-smoke.py` exercises the actual packaged service and CLI, product identity,
+database ownership, consistent backup/restore, schema-upgrade protection and adapter task evaluation.
+The native counterpart uses the bundled JVM and CLI for its data gate:
+
+```bash
+python3 scripts/m11-smoke.py --resources apps/desktop/src-tauri/resources --skip-evaluations
+```
+
+The default core gate runs the task evaluator; do not count the bundled invocation as a second
+adapter evaluation.
+
+Use `python3 scripts/m11-evaluate.py --list` to inspect the task catalog without starting a provider.
+Its fixture mode checks actual protocol peers and an independent task verifier; `contractPassed`
+and `taskSucceeded` are separate outcomes. Unsupported scenarios are recorded as not run.
+Live-provider mode remains explicitly opted in and subject to the existing account, policy and
+destination prerequisites. See the [evaluation guide](../scripts/evaluations/README.md).
+
+After rebuilding and packaging the frontend, the ordinary browser suite includes system-language
+selection, explicit preferences and cross-tab appearance, blocked storage, localized dates/labels,
+four themes and the local About dialog's keyboard, metadata-copy and retry behavior. Native package
+integrity checks, bundled data checks, rendered browser checks and live-provider tasks are separate
+gates. Record their actual source, commands, platform results and artifacts in
+[M11 verification](verification/m11.md); pending workflows are not passes.

@@ -27,6 +27,10 @@ TASK = ("Read README.md and src/intervals.py, then fix src/intervals.py to meet 
 
 def review_proposal(description, source):
     """Approve only one complete proposal for the seed function; fail closed on ambiguity."""
+    # Durable control prefixes the exact operation name; remove only this adapter's one
+    # known envelope, preserving the complete before/after and AST review below.
+    if description.startswith("fileChange\n"):
+        description = description[len("fileChange\n"):]
     if description.count("Before:\n") != 1 or description.count("After:\n") != 1:
         return False
     prefixes = ("Edit src/intervals.py\n\nBefore:\n", "Write src/intervals.py\n\nBefore:\n",

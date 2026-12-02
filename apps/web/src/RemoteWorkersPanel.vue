@@ -2,7 +2,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { ApiError, get, post } from './api'
 import type { Project, RemoteBinding, RemoteWorker, WorkerEnrollment, WorkerGateway, WorkerLease } from './api'
-import type { MessageKey } from './preferences'
+import { formatDate as date, type MessageKey } from './preferences'
 
 const props = defineProps<{ project?: Project; authorized: boolean; parentBusy: boolean; t: (key: MessageKey) => string }>()
 const emit = defineEmits<{ close: []; changed: []; openRun: [runId: string]; createSession: [] }>()
@@ -25,7 +25,6 @@ const boundHere = computed(() => !!binding.value && binding.value.workerId === w
 const bindingMatchesSelection = computed(() => boundHere.value && binding.value?.workspaceId === workspaceId.value && binding.value?.runtimeId === runtimeId.value)
 function current(version: number) { return !disposed && version === epoch }
 function message(e: unknown) { return e instanceof Error ? e.message : String(e) }
-function date(value?: string | null) { return value ? new Date(value).toLocaleString() : '—' }
 function short(value: string) { return value.slice(0, 8) }
 function online(value: RemoteWorker) {
   const seen = value.lastSeenAt ? Date.parse(value.lastSeenAt) : NaN

@@ -1,3 +1,4 @@
+import { serverJar } from './support/server'
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
 import { mkdtemp, mkdir, rm, writeFile, chmod } from 'node:fs/promises'
@@ -70,7 +71,7 @@ test.beforeAll(async () => {
   await chmod(keyStore,0o600)
   const port = await freePort()
   remote = 'https://127.0.0.1:' + port
-  const jar = resolve('../../execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar')
+  const jar = serverJar
   controller = spawn('java',['-jar',jar,'--server.address=127.0.0.1','--server.port=0',
     '--execvori.database.path=' + join(temporary,'controller.db'),'--execvori.access.enabled=true',
     '--execvori.access.address=127.0.0.1','--execvori.access.port=' + port,'--execvori.access.origin=' + remote,
@@ -112,8 +113,8 @@ test('paired devices enforce scoped roles, mobile approval/cancel, durable repla
   const approval = (await local<Approval[]>('/runs/' + approvalRun.run.id + '/approvals'))[0]
 
   await page.goto(base)
-  await page.getByLabel('Language').selectOption('en')
-  await page.getByLabel('Theme').selectOption('gray')
+  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('en')
+  await page.getByRole('combobox',{name:/^(Theme|主题)$/}).selectOption('gray')
   await page.getByRole('button',{name:'Remote access',exact:true}).click()
   let panel = page.locator('.access-panel')
   await expect(panel).toContainText(remote)
@@ -134,8 +135,11 @@ test('paired devices enforce scoped roles, mobile approval/cancel, durable repla
   const operatorContext = await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:390,height:844},locale:'en-US'})
   contexts.push(operatorContext)
   const operator = await operatorContext.newPage()
+  const localInfoRequests: string[] = []
+  operator.on('request',request => { if (new URL(request.url()).pathname === '/api/v1/system/info') localInfoRequests.push(request.url()) })
   operator.on('pageerror',error => errors.push(error.message))
   await connect(operator,token)
+  await expect(operator.getByRole('button',{name:/^(About|关于)$/})).toHaveCount(0)
   const operatorSession = await session(operator)
   expect(operatorSession.device.role).toBe('OPERATOR')
   const cookie = (await operatorContext.cookies(remote)).find(value => value.name === '__Host-Execvori-Session')!
@@ -176,15 +180,15 @@ test('paired devices enforce scoped roles, mobile approval/cancel, durable repla
   const sequences = await operator.locator('.remote-events .event').evaluateAll(nodes => nodes.map(node => Number((node as HTMLElement).dataset.sequence)))
   expect(new Set(sequences).size).toBe(sequences.length)
   expect(sequences.every((value,index) => index === 0 || value === sequences[index-1]+1)).toBe(true)
-  await operator.getByLabel('Theme').selectOption('gray')
+  await operator.getByRole('combobox',{name:/^(Theme|主题)$/}).selectOption('gray')
   expect(await operator.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await operator.screenshot({path:test.info().outputPath('m9-mobile-approval-en.png'),fullPage:true})
-  await operator.getByLabel('Language').selectOption('zh')
-  await operator.getByLabel('Theme').selectOption('gray')
+  await operator.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('zh')
+  await operator.getByRole('combobox',{name:/^(Theme|主题)$/}).selectOption('gray')
   await expect(operator.locator('.remote-console')).toContainText('可审批和取消任务')
   expect(await operator.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await operator.screenshot({path:test.info().outputPath('m9-mobile-approval-zh.png'),fullPage:true})
-  await operator.getByLabel('Language').selectOption('en')
+  await operator.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('en')
   await operator.reload()
   await expect(operator.locator('.remote-device')).toHaveAttribute('data-device',operatorSession.device.id)
   await navigate(operator,allowed.id,allowedSession.id,approvalRun.run.id)
@@ -239,8 +243,9 @@ test('paired devices enforce scoped roles, mobile approval/cancel, durable repla
   await expect(viewer.getByRole('heading',{name:'Connect this device',exact:true})).toBeVisible()
   expect((await local<AccessDevice[]>('/access/devices')).find(value => value.id === viewerAuth.device.id)?.revokedAt).toBeTruthy()
   await page.bringToFront()
-  await page.getByLabel('Language').selectOption('zh')
+  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('zh')
   await expect(panel.getByRole('heading',{name:'远程访问',exact:true})).toBeVisible()
   await page.screenshot({path:test.info().outputPath('m9-access-devices-zh.png'),fullPage:true})
+  expect(localInfoRequests).toEqual([])
   expect(errors).toEqual([])
 })

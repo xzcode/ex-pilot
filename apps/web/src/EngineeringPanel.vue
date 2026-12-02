@@ -2,7 +2,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { ApiError, get, terminal } from './api'
 import type { Approval, ExecutionEvent, ManagedRun, Project } from './api'
-import type { MessageKey } from './preferences'
+import { formatDate as date, type MessageKey } from './preferences'
 import { engineeringPost } from './engineering'
 import type { EngineeringAcceptance, EngineeringEvidence, EngineeringExecution, EngineeringKind, EngineeringMilestone, EngineeringProfile, EngineeringReconciliation, EngineeringReview } from './engineering'
 import { clearEngineeringSubmission, loadEngineeringSubmission, saveEngineeringSubmission } from './engineeringSubmissions'
@@ -45,7 +45,6 @@ const evidenceText = computed(() => evidence.value?.content ?? '')
 
 function message(reason: unknown) { return reason instanceof Error ? reason.message : String(reason) }
 function current(version: number) { return !disposed && version === epoch }
-function date(value: string) { return new Date(value).toLocaleString() }
 function short(value: string) { return value.slice(0, 12) }
 function stateLabel(state: string) {
   const keys: Record<string, MessageKey> = {

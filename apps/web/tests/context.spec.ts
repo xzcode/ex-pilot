@@ -1,3 +1,4 @@
+import { serverJar } from './support/server'
 import { test, expect } from '@playwright/test'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdtemp, mkdir, rm, writeFile, access } from 'node:fs/promises'
@@ -24,7 +25,7 @@ test.beforeAll(async () => {
   const digest = createHash('sha256').update(skill).digest('hex')
   const command = join(temporary, 'must-not-start.cjs')
   await writeFile(command, 'require("node:fs").writeFileSync(process.argv[2], "started")\n')
-  const jar = resolve('../../execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar')
+  const jar = serverJar
   server = spawn('java', ['-jar', jar, '--server.address=127.0.0.1', '--server.port=0',
     '--execvori.database.path=' + join(temporary, 'context.db'),
     '--execvori.native-api.context.repository-instructions=true',
@@ -70,7 +71,7 @@ test('authorized context preview displays pinned sources without starting MCP an
   page.on('pageerror', error => pageErrors.push(error.message))
   page.on('request', request => { if (request.url().includes('/runtime-context')) requests.push(request.method()) })
   await page.goto(base)
-  await page.getByLabel('Language').selectOption('en')
+  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('en')
   await page.getByRole('button', {name: 'New project', exact: true}).first().click()
   await page.getByLabel('Project name').fill('M6 source inspection')
   await page.getByLabel('Absolute workspace path').fill(workspace)
@@ -100,7 +101,7 @@ test('authorized context preview displays pinned sources without starting MCP an
   await expect(panel.locator('.context-snapshot code')).not.toHaveText(digest!)
   await expect(panel.locator('.context-snapshot code')).toHaveText(/^[a-f0-9]{64}$/)
   expect(requests).toEqual(['GET', 'GET'])
-  await page.getByLabel('Language').selectOption('zh')
+  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('zh')
   await expect(panel).toContainText('仓库指令、技能与 MCP')
   await expect(panel).toContainText('用户明确提出的任务')
   await page.screenshot({path: testInfo.outputPath('m6-context-preview-zh.png'), fullPage: true})

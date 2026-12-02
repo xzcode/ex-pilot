@@ -1,4 +1,35 @@
-# M10 engineering automation acceptance and M11 handoff
+# M11 quality and productization handoff
+
+## Current M11 work
+
+Application/package version: `0.11.0-SNAPSHOT` / `0.11.0`; existing runtime profiles retain their
+own versions. Branch `milestone/m11-quality-productization` starts from M10 documentation HEAD
+`3295389293e8b5096ad85f47a3b0e5a44335696b`. On 2026-12-02 (Asia/Kuala_Lumpur), implementation is
+complete and corrected-source acceptance is in progress. No branch is merged or released.
+
+Implemented: build-owned product metadata and a local-only redacted About view; complete native
+resource/version/revision checks before Java; bundled offline CLI; read-only schema preflight,
+automatic pre-migration snapshots and checksum-selected isolated recovery; shared EN/ZH and
+four-theme preferences; three-adapter task-contract evaluation with an independent verifier.
+
+The corrected local clean build passes 342 Java tests and all 83 packaged groups, including
+eighteen Linux fixture contracts. Independent review reproduced a hard-link/WAL omission across
+two JVMs; the correction and actual separate-process regression now pass. Vue build/typecheck
+and three client-state checks pass; local rendered tests remain blocked by the missing Chromium
+binary and recorded pinned-download HTTP 403. Sixteen discovered cases are not sixteen passes.
+
+Publish a draft stacked on M10, inspect three-platform core/native jobs and actual
+source/tree equality, inspect the five M11
+browser screenshots, then record exact run/job/artifact identities and documentation closure.
+Do not substitute earlier-source passes for corrected-source verification.
+
+The current operator contract is [product quality and data protection](product-quality.md), the
+design is [ADR 0010](adr/0010-product-quality-and-data-protection.md), and actual results are in
+[M11 verification](verification/m11.md). The inventory remains unsigned; restore never activates
+old queues, credentials, revoked devices or unresolved operations. Live-account gates below
+remain deferred. M12 commercial work has not started.
+
+## Historical M10 closure
 
 Development application/package version: `0.3.0-SNAPSHOT` / `0.3.0`; engineering profile `0.10.0`,
 remote Worker profile `0.8.0`. Branch `milestone/m10-engineering-automation` starts from M9 final
@@ -6,7 +37,7 @@ source `d593cc5f4c7908c5fd27fb618b04f8f4dabd7a80`. M10 is published in
 [draft PR #9](https://github.com/xzcode/execvori-ex/pull/9), stacked on M9
 [draft PR #8](https://github.com/xzcode/execvori-ex/pull/8); no branch is merged or released.
 
-## Current outcome
+## Accepted M10 outcome
 
 M10 implementation and all scoped account-independent gates are complete on 2026-12-02. Accepted
 implementation is `39a6876f2a491bc913d2d6d1c3cb559946376fb4`, tree
@@ -94,9 +125,8 @@ policy. Windows/macOS keep the earlier explicit native secure-directory file-pro
 Desktop packages remain unsigned candidates; responsive mobile Web does not establish native
 mobile apps, public deployment, offline behavior or WAN availability.
 
-## Next feature milestone
+## Scope after M11
 
-**M11 quality and productization**: scoped cross-platform packaging and upgrade behavior,
-localization/theme consistency, adapter contract tests and task-level evaluations. Reuse the
-accepted M10 boundaries and distinguish protocol fixtures from live task quality. M11 implementation
-has not started in this stage; signing, account access and publication need their actual prerequisites.
+Finish M11's scoped acceptance and handoff before another feature milestone. M12 hosted workers,
+team access, billing and enterprise policies are optional commercial work and have not started.
+Signing, notarization, public distribution and automatic updating retain their own prerequisites.

@@ -167,14 +167,14 @@ stub scenarios for orchestration checks.
 ## CLI contract
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar workflows create \
+java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar workflows create \
   --file plan.json --idempotency-key feature-team-1
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar workflows list --project PARENT_PROJECT_UUID
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar workflows show WORKFLOW_UUID
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar workflows capture WORKFLOW_UUID
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar workflows report WORKFLOW_UUID
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar workflows history WORKFLOW_UUID
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar workflows cancel WORKFLOW_UUID
+java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar workflows list --project PARENT_PROJECT_UUID
+java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar workflows show WORKFLOW_UUID
+java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar workflows capture WORKFLOW_UUID
+java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar workflows report WORKFLOW_UUID
+java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar workflows history WORKFLOW_UUID
+java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar workflows cancel WORKFLOW_UUID
 ```
 
 CLI creation requires an explicit submission key and a valid UTF-8 file of at most 64 KiB. If the
@@ -198,4 +198,4 @@ No real provider is called. See [M7 evidence](verification/m7.md) for exact obse
 Migration V005 adds the graph, nodes, dependencies, submission identities and report history. It
 does not rewrite prior run events or checkpoints. Older binaries do not understand the scheduling
 constraints; downgrade of a database containing M7 graphs is unsupported. The application/package
-versions remain `0.3.0-SNAPSHOT` / `0.3.0`, and the native runtime profile remains `0.6.0`.
+versions remain `0.11.0-SNAPSHOT` / `0.11.0`, and the native runtime profile remains `0.6.0`.

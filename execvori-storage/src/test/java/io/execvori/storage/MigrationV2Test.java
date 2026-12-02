@@ -65,6 +65,14 @@ class MigrationV2Test {
         }
 
         try (var upgraded = new SqliteExecutionStore(database)) {
+            var backup = upgraded.upgradeBackup().orElseThrow();
+            assertEquals(1, backup.schemaVersion());
+            assertEquals(StorageMaintenance.SnapshotKind.BACKUP, backup.kind());
+            assertTrue(backup.consistent());
+            assertTrue(backup.recoveryQuarantined());
+            assertEquals(1, StorageMaintenance.inspect(Path.of(backup.file())).schemaVersion());
+            assertThrows(io.execvori.control.store.StoreException.class,
+                    () -> new SqliteExecutionStore(Path.of(backup.file())));
             assertEquals(project, upgraded.findProject(project).orElseThrow().id());
             assertEquals(project, upgraded.findSession(session).orElseThrow().projectId());
             var retained = upgraded.findRun(run).orElseThrow();
@@ -114,6 +122,7 @@ class MigrationV2Test {
             }
         }
         try (var reopened = new SqliteExecutionStore(database)) {
+            assertTrue(reopened.upgradeBackup().isEmpty());
             assertEquals(prompt, reopened.findRun(run).orElseThrow().prompt());
             assertNotNull(reopened.findRun(run).orElseThrow().cancellationRequestedAt());
             assertTrue(reopened.findWorkspaceAuthorization(project).orElseThrow().authorized());

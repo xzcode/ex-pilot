@@ -3,21 +3,24 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { get, post, artifactText, stream, terminal, EVENT_TYPES, ApiError } from './api'
 import type { Project, Session, Runtime, RuntimeDescriptor, ManagedRun, Approval, Artifact, ExecutionEvent, Grant, Guard, SystemInfo, Worktree, ManagedWorktree, CheckpointStatus, RuntimeContextView } from './api'
 import { loadSubmission, saveSubmission, clearSubmission, type RunSubmission } from './runSubmissions'
-import { usePreferences } from './preferences'
+import { usePreferences, formatDate as date } from './preferences'
 import WorkflowPanel from './WorkflowPanel.vue'
 import EngineeringPanel from './EngineeringPanel.vue'
 import RemoteWorkersPanel from './RemoteWorkersPanel.vue'
 import RemoteAccessPanel from './RemoteAccessPanel.vue'
+import PreferenceControls from './PreferenceControls.vue'
+import AboutDialog from './AboutDialog.vue'
 import type { Workflow, WorkflowNode } from './api'
 import brandIcon from '../../../assets/ex-brand/icon.png'
 
-const { locale, theme, t } = usePreferences()
+const { t } = usePreferences()
 const PAGE = 40
 const projects = ref<Project[]>([]), sessions = ref<Session[]>([]), runs = ref<ManagedRun[]>([])
 const runtimes = ref<Runtime[]>([]), system = ref<SystemInfo>()
 const runtimeDescriptors = ref<RuntimeDescriptor[]>([])
 const showWorkers = ref(false)
 const showAccess = ref(false)
+const showAbout = ref(false)
 const project = ref<Project>(), session = ref<Session>(), selected = ref<ManagedRun>()
 const isEngineeringSession = computed(() => session.value?.runtimeId === 'engineering')
 const grant = ref<Grant>(), guard = ref<Guard | null>(null)
@@ -102,7 +105,6 @@ function worktreeStateLabel(state: ManagedWorktree['state']) {
     case 'RECOVERY_REQUIRED': return t('worktreeRecovery')
   }
 }
-function date(value?: string) { return value ? new Date(value).toLocaleString() : '—' }
 function stateLabel(value: string) {
   switch(value) {
     case 'QUEUED': return t('queued')
@@ -113,6 +115,10 @@ function stateLabel(value: string) {
     case 'SUCCEEDED': return t('succeeded')
     case 'FAILED': return t('failed')
     case 'CANCELED': return t('canceled')
+    case 'PENDING': return t('approvalPending')
+    case 'APPROVED': return t('approvalApproved')
+    case 'DENIED': return t('approvalDenied')
+    case 'EXPIRED': return t('approvalExpired')
     default: return value
   }
 }
@@ -474,7 +480,7 @@ function compactEvent(e:ExecutionEvent): ExecutionEvent {
   for (const field of ['text','output','detail','description','summary']) {
     const value = payload[field]
     if (typeof value === 'string' && value.length > 32768) {
-      payload[field] = value.slice(0,32768) + '\n[Display preview truncated; retained event available through the API]'
+      payload[field] = value.slice(0,32768) + '\n[' + t('displayTruncated') + ']'
     }
   }
   return { ...e, payload }
@@ -482,7 +488,7 @@ function compactEvent(e:ExecutionEvent): ExecutionEvent {
 function eventText(e:ExecutionEvent) {
   if (e.type === 'TEXT_DELTA') return String(e.payload.text ?? '')
   if (e.type === 'ARTIFACT') return String(e.payload.name ?? '') + ' · ' + String(e.payload.provenance ?? '')
-  if (e.type === 'STATE_CHANGED') return String(e.payload.previous ?? '') + ' → ' + String(e.payload.current ?? '')
+  if (e.type === 'STATE_CHANGED') return stateLabel(String(e.payload.previous ?? '')) + ' → ' + stateLabel(String(e.payload.current ?? ''))
   if (e.type === 'RUN_FINISHED') return String(e.payload.summary ?? '')
   if (e.type === 'APPROVAL_REQUESTED') return String(e.payload.description ?? '')
   return JSON.stringify(e.payload,null,2)
@@ -493,14 +499,15 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
 
 <template>
   <div class="app">
+    <a class="skip-link" href="#main-content">{{t('skipContent')}}</a>
     <header class="topbar">
       <div class="brand"><img class="brand-icon" :src="brandIcon" width="40" height="40" alt=""><div><h1>Execvori EX</h1><p>{{ t('subtitle') }}</p></div></div>
       <div class="top-tools">
         <span class="local-tag">{{ t('localOnly') }}</span>
         <button class="quiet" :aria-expanded="showAccess" :disabled="busy" @click="showAccess=!showAccess">{{t('accessTitle')}}</button>
         <button class="quiet" :aria-expanded="showWorkers" :disabled="busy" @click="showWorkers=!showWorkers">{{t('remoteWorkers')}}</button>
-        <label><span>{{ t('language') }}</span><select v-model="locale" aria-label="Language"><option value="system">{{t('system')}}</option><option value="en">English</option><option value="zh">简体中文</option></select></label>
-        <label><span>{{ t('theme') }}</span><select v-model="theme" aria-label="Theme"><option value="system">{{t('system')}}</option><option value="black">{{t('black')}}</option><option value="gray">{{t('gray')}}</option><option value="soft">{{t('soft')}}</option><option value="white">{{t('white')}}</option></select></label>
+        <PreferenceControls />
+        <button class="quiet" aria-haspopup="dialog" @click="showAbout=true">{{t('about')}}</button>
         <button class="quiet" :disabled="loading || busy" @click="refresh">{{ t('refresh') }}</button>
       </div>
     </header>
@@ -541,7 +548,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
           <div v-for="r in runtimes" :key="r.id" class="runtime-row"><span :class="['dot',r.available?'ok':'off']"></span><div><b>{{r.id}}</b><small>{{r.available?(r.version||'—'):t('notAvailable')}}</small><small class="diagnostic">{{r.message}}</small><div class="capabilities" :aria-label="t('capabilities')"><span v-for="c in capabilities(r.id)" :key="c" class="pill">{{capabilityLabel(c)}}</span></div></div></div>
         </section>
       </aside>
-      <main class="workspace">
+      <main id="main-content" class="workspace" tabindex="-1">
         <RemoteAccessPanel v-if="showAccess" :project="project" :parent-busy="busy" :t="t" @close="showAccess=false" />
         <RemoteWorkersPanel v-if="showWorkers" :project="project" :authorized="!!grant?.authorized" :parent-busy="busy" :t="t" @close="showWorkers=false" @changed="refresh" @open-run="openRemoteRun" @create-session="createRemoteSession" />
         <template v-else>
@@ -689,8 +696,8 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
                 </section>
                 <section v-if="approvals.length" class="detail-section">
                   <div class="section-title"><h3>{{t('approvals')}}</h3><span>{{approvals.length}}</span></div>
-                  <article v-for="a in approvals" :key="a.id" class="approval">
-                    <span class="pill neutral">{{a.status}}</span><pre>{{a.description}}</pre>
+                  <article v-for="a in approvals" :key="a.id" class="approval" :data-status="a.status">
+                    <span class="pill neutral">{{stateLabel(a.status)}}</span><pre>{{a.description}}</pre>
                     <div v-if="a.status==='PENDING'" class="actions"><button class="primary" :disabled="busy" @click="decide(a,true)">{{t('approve')}}</button><button :disabled="busy" @click="decide(a,false)">{{t('deny')}}</button></div>
                   </article>
                 </section>
@@ -721,6 +728,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
         </template>
       </main>
     </div>
+    <AboutDialog v-if="showAbout" @close="showAbout=false" />
     <footer><span>{{system?.version??'Execvori EX'}} · {{system?.milestone??'—'}} · {{system?.storageMode??'—'}}</span><span>{{busy?t('busy'):t('localOnly')}}</span></footer>
   </div>
 </template>

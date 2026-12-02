@@ -3,12 +3,13 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { EVENT_TYPES, terminal } from './api'
 import type { Artifact, Approval, ExecutionEvent, ManagedRun, Session } from './api'
 import { remoteClient, RemoteApiError, type RemoteProject, type RemoteSession } from './remoteAccess'
-import { usePreferences, type MessageKey } from './preferences'
+import { usePreferences, formatDate as date, type MessageKey } from './preferences'
 import brandIcon from '../../../assets/ex-brand/icon.png'
+import PreferenceControls from './PreferenceControls.vue'
 
 const props = defineProps<{initial:RemoteSession}>()
 const emit = defineEmits<{consumed:[]}>()
-const {locale,theme,t} = usePreferences()
+const {t} = usePreferences()
 const auth = ref<RemoteSession>(props.initial), verified = ref(props.initial.authenticated)
 const pairingCode = ref(''), busy = ref(false), signingOut = ref(false), loading = ref(false), error = ref(''), notice = ref<MessageKey>()
 const projects = ref<RemoteProject[]>([]), sessions = ref<Session[]>([]), runs = ref<ManagedRun[]>([])
@@ -32,7 +33,6 @@ const client = remoteClient(() => clearSensitive('accessEnded'))
 client.accept(props.initial)
 
 function short(value:string) { return value.slice(0,8) }
-function date(value:string | null | undefined) { return value ? new Date(value).toLocaleString() : '—' }
 function current(epoch:number) { return !disposed && auth.value.authenticated && epoch === authEpoch }
 function message(e:unknown) { return e instanceof Error ? e.message : String(e) }
 function state(value:string) {
@@ -291,17 +291,17 @@ onUnmounted(() => {
 
 <template>
   <div class="app remote-console">
+    <a class="skip-link" href="#remote-content">{{t('skipContent')}}</a>
     <header class="topbar remote-topbar">
       <div class="brand"><img class="brand-icon" :src="brandIcon" width="40" height="40" alt=""><div><h1>Execvori EX</h1><p>{{t('accessRemote')}}</p></div></div>
       <div class="top-tools">
-        <label><span>{{t('language')}}</span><select v-model="locale" aria-label="Language"><option value="system">{{t('system')}}</option><option value="en">English</option><option value="zh">简体中文</option></select></label>
-        <label><span>{{t('theme')}}</span><select v-model="theme" aria-label="Theme"><option value="system">{{t('system')}}</option><option value="black">{{t('black')}}</option><option value="gray">{{t('gray')}}</option><option value="soft">{{t('soft')}}</option><option value="white">{{t('white')}}</option></select></label>
+        <PreferenceControls />
         <button v-if="device" :disabled="busy" @click="signOut">{{t('accessSignOut')}}</button>
       </div>
     </header>
     <div v-if="error" class="error" role="alert"><span>{{error}}</span><button @click="error=''">{{t('close')}}</button></div>
     <p v-if="notice" class="notice remote-notice" role="status">{{t(notice)}}</p>
-    <main v-if="!device" class="remote-pair">
+    <main v-if="!device" id="remote-content" class="remote-pair" tabindex="-1">
       <div class="remote-pair-mark" aria-hidden="true">↔</div><h2>{{t('accessPairTitle')}}</h2><p class="muted">{{t('accessPairHint')}}</p>
       <form class="form-stack" @submit.prevent="connect">
         <label>{{t('accessCode')}}<input v-model="pairingCode" type="password" maxlength="256" autocomplete="off" autocapitalize="off" spellcheck="false" required :disabled="busy || signingOut"></label>
@@ -317,7 +317,7 @@ onUnmounted(() => {
         <button :disabled="busy || loading" @click="refresh">{{loading?t('busy'):t('refresh')}}</button>
       </section>
       <div v-if="!verified" class="placeholder" role="status"><p>{{t('accessAuthOffline')}}</p><button :disabled="busy || loading" @click="refresh">{{t('accessReconnect')}}</button></div>
-      <main v-else class="remote-workspace">
+      <main v-else id="remote-content" class="remote-workspace" tabindex="-1">
         <aside class="remote-navigation">
           <section class="access-card remote-projects"><div class="section-title"><h2>{{t('projects')}}</h2><span class="muted">{{device.projectIds.length}}</span></div>
             <p v-if="!projects.length" class="muted">{{t('noItems')}}</p>

@@ -36,7 +36,7 @@ as a command-line secret. Certificate renewal and network reachability remain op
 For an operator-owned hostname and already prepared private TLS files:
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.11.0-SNAPSHOT.jar \
   --execvori.access.enabled=true \
   --execvori.access.address=0.0.0.0 \
   --execvori.access.port=7840 \
@@ -67,7 +67,7 @@ generic reverse proxy is not an authorization layer or a supported way to expose
 The local CLI and Web panel show the configured origin, listening state and certificate SHA-256:
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar access gateway
+java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar access gateway
 ```
 
 ## Pair a device from the local console
@@ -80,15 +80,15 @@ and code are separate: the application never puts a code or credential in a URL.
 Equivalent local CLI commands:
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar access invite \
+java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar access invite \
   --name "Review phone" \
   --role operator \
   --projects PROJECT_UUID,SECOND_PROJECT_UUID \
   --ttl-seconds 600 \
   --session-seconds 86400
 
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar access invitations
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar access devices
+java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar access invitations
+java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar access devices
 ```
 
 The `--projects` list contains 1–100 distinct canonical UUIDs, with no wildcard. `--role` is
@@ -157,9 +157,9 @@ The application never turns a lost response into success or starts another run a
 The local operator can revoke a device at any time:
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar access revoke DEVICE_UUID
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar access revoke-invitation INVITATION_UUID
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar access audit --limit 100 --offset 0
+java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar access revoke DEVICE_UUID
+java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar access revoke-invitation INVITATION_UUID
+java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar access audit --limit 100 --offset 0
 ```
 
 Revoking an invitation prevents its future consumption. If it was already used, revoke the device

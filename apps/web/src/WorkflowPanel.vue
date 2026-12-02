@@ -2,7 +2,7 @@
 import { computed, onUnmounted, ref, toRaw, watch } from 'vue'
 import { ApiError, get, post, terminal } from './api'
 import type { Grant, ManagedWorktree, Project, Session, Workflow, WorkflowEvidence, WorkflowInput, WorkflowNode } from './api'
-import type { MessageKey } from './preferences'
+import { formatDate as date, type MessageKey } from './preferences'
 import { clearWorkflowDraft, loadWorkflowDraft, saveWorkflowDraft, type DraftNode } from './workflowDrafts'
 import { clearWorkflowSubmission, loadWorkflowSubmission, saveWorkflowSubmission, type WorkflowSubmission } from './workflowSubmissions'
 
@@ -30,7 +30,6 @@ const ownPending = computed(() => pending.value?.body.projectId === props.projec
 
 function message(e: unknown) { return e instanceof Error ? e.message : String(e) }
 function current(version: number) { return !disposed && version === epoch }
-function date(value: string) { return new Date(value).toLocaleString() }
 function assignment(node: DraftNode) { return assignments.value.find(item => item.session.id === node.sessionId) }
 function stateLabel(state: string) {
   const key: Partial<Record<string, MessageKey>> = {

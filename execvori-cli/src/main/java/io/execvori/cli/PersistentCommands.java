@@ -48,6 +48,11 @@ final class PersistentCommands {
             throw new IllegalArgumentException("A subcommand is required; run help for usage");
         }
         return switch (args[0]) {
+            case "system" -> {
+                requireLength(args, 2);
+                if (!"info".equals(args[1])) throw new IllegalArgumentException("Use system info");
+                yield get("/api/v1/system/info");
+            }
             case "runtimes" -> {
                 requireLength(args, 2);
                 if (!"status".equals(args[1])) {

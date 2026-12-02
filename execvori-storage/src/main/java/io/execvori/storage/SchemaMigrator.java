@@ -20,15 +20,64 @@ final class SchemaMigrator {
 
     private SchemaMigrator() { }
 
-    static void migrate(Connection connection) throws SQLException {
-        List<Migration> migrations = new ArrayList<>();
-        for (String name : NAMES) migrations.add(load(name));
+    static int currentVersion() { return NAMES.size(); }
+
+    /** Read-only compatibility preflight, before changing journal mode or beginning a migration. */
+    static int inspect(Connection connection) throws SQLException {
         int version;
         try (var statement = connection.createStatement(); var rows = statement.executeQuery("PRAGMA user_version")) {
             if (!rows.next()) throw new StoreException("Database schema version is unavailable");
             version = rows.getInt(1);
         }
-        if (version > migrations.size()) throw new StoreException("Database schema is newer than this application");
+        if (version > currentVersion()) throw new StoreException("Database schema is newer than this application");
+        if (version < 0) throw new StoreException("Database schema version is incompatible");
+        int applied = inspectHistory(connection, false);
+        if (applied != version) throw new StoreException("Database schema version disagrees with migration history");
+        return version;
+    }
+
+    /** Snapshots have a deliberately unbootable header; their immutable migration rows stay unchanged. */
+    static int inspectSnapshotHistory(Connection connection) throws SQLException {
+        return inspectHistory(connection, true);
+    }
+
+    private static int inspectHistory(Connection connection, boolean requireHistory) throws SQLException {
+        boolean historyExists;
+        try (var statement = connection.createStatement(); var rows = statement.executeQuery(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations'")) {
+            historyExists = rows.next();
+        }
+        if (!historyExists) {
+            try (var statement = connection.createStatement(); var rows = statement.executeQuery(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'")) {
+                if (requireHistory || !rows.next() || rows.getLong(1) != 0) {
+                    throw new StoreException("Database has no recognized migration history");
+                }
+            }
+            return 0;
+        }
+        int applied = 0;
+        try (var statement = connection.createStatement(); var rows = statement.executeQuery(
+                "SELECT version,name,checksum FROM schema_migrations ORDER BY version")) {
+            while (rows.next()) {
+                if (applied >= NAMES.size() || rows.getInt("version") != applied + 1) {
+                    throw new StoreException("Database migration history is incompatible");
+                }
+                Migration expected = load(NAMES.get(applied++));
+                if (!expected.name().equals(rows.getString("name"))
+                        || !expected.checksum().equals(rows.getString("checksum"))) {
+                    throw new StoreException("Database migration version or checksum is incompatible");
+                }
+            }
+        }
+        if (requireHistory && applied == 0) throw new StoreException("Snapshot migration history is empty");
+        return applied;
+    }
+
+    static void migrate(Connection connection) throws SQLException {
+        List<Migration> migrations = new ArrayList<>();
+        for (String name : NAMES) migrations.add(load(name));
+        int version = inspect(connection);
         connection.setAutoCommit(false);
         try {
             boolean historyExists;
@@ -48,20 +97,7 @@ final class SchemaMigrator {
                             + "checksum TEXT NOT NULL, applied_at TEXT NOT NULL)");
                 }
             }
-            int applied = 0;
-            try (var statement = connection.createStatement(); var rows = statement.executeQuery(
-                    "SELECT version,name,checksum FROM schema_migrations ORDER BY version")) {
-                while (rows.next()) {
-                    if (applied >= migrations.size() || rows.getInt("version") != applied + 1) {
-                        throw new StoreException("Database migration history is incompatible");
-                    }
-                    Migration expected = migrations.get(applied++);
-                    if (!expected.name().equals(rows.getString("name"))
-                            || !expected.checksum().equals(rows.getString("checksum"))) {
-                        throw new StoreException("Database migration version or checksum is incompatible");
-                    }
-                }
-            }
+            int applied = inspectHistory(connection, false);
             if (applied != version) throw new StoreException("Database schema version disagrees with migration history");
             for (int index = applied; index < migrations.size(); index++) {
                 Migration migration = migrations.get(index);

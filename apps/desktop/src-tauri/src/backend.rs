@@ -25,6 +25,7 @@ pub struct Backend {
 
 impl Backend {
     pub fn start(resources: &Path, data: &Path) -> Result<Self, String> {
+        crate::package::verify(resources)?;
         fs::create_dir_all(data)
             .map_err(|e| format!("Cannot create the desktop data directory: {e}"))?;
         #[cfg(unix)]

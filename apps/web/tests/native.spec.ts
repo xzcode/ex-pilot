@@ -1,3 +1,4 @@
+import { serverJar } from './support/server'
 import { test, expect } from '@playwright/test'
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
 import { mkdtemp, mkdir, rm, writeFile, readFile } from 'node:fs/promises'
@@ -64,7 +65,7 @@ test.beforeAll(async () => {
   const address = model.address()
   if (!address || typeof address === 'string') throw new Error('Fixture did not acquire a loopback port')
   endpoint = 'http://127.0.0.1:' + address.port + '/v1/chat/completions'
-  const jar = resolve('../../execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar')
+  const jar = serverJar
   server = spawn('java', ['-jar', jar, '--server.address=127.0.0.1', '--server.port=0',
     '--execvori.database.path=' + join(temporary, 'browser.db'), '--execvori.native-api.enabled=true',
     '--execvori.native-api.endpoint=' + endpoint, '--execvori.native-api.model=native-browser-fixture',
@@ -110,7 +111,7 @@ test('native browser pauses after an approved write, resumes once after a lost r
   const pageErrors: string[] = []
   page.on('pageerror', error => pageErrors.push(error.message))
   await page.goto(base)
-  await page.getByLabel('Language').selectOption('en')
+  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('en')
   await expect(page.locator('.runtime-row').filter({hasText: 'native-api'})).toContainText(endpoint)
   await page.getByRole('button', {name: 'New project', exact: true}).first().click()
   await page.getByLabel('Project name').fill('Native browser acceptance')
@@ -125,7 +126,7 @@ test('native browser pauses after an approved write, resumes once after a lost r
   await expect(page.locator('.composer')).toContainText('sends your prompt and tool results')
   await page.getByPlaceholder('What should the agent do?').fill('Write the synthetic native browser result')
   await page.getByRole('button', {name: 'Start run', exact: true}).click()
-  await expect(page.locator('.approval')).toContainText('PENDING', {timeout: 15_000})
+  await expect(page.locator('.approval')).toHaveAttribute('data-status','PENDING', {timeout: 15_000})
   await expect(page.locator('.approval')).toContainText('native-result.txt')
   await expect(page.locator('.approval')).toContainText(resultText.trim())
   await expect(readFile(join(workspace, 'native-result.txt'), 'utf8')).rejects.toThrow()

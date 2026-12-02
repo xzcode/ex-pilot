@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+from product_metadata import product_version
 
 ROOT = Path(__file__).resolve().parents[1]
 PREFIX = "EXECVORI_DESKTOP_READY="
@@ -70,7 +71,7 @@ def main():
         jar = args.resources / "server/execvori-server.jar"
     else:
         java = "java"
-        jar = ROOT / "execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar"
+        jar = ROOT / f"execvori-server/target/execvori-server-{product_version()}.jar"
     results = []
     with tempfile.TemporaryDirectory(prefix="execvori-desktop-") as temporary:
         path = Path(temporary)

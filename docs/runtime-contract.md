@@ -17,7 +17,13 @@ Status: implemented contracts through the M9 candidate cover the Java runtime SP
 | `execvori-server` | Loopback management HTTP/SSE, independent Worker and human TLS gateways, standalone outbound Worker entry point and service composition |
 | `execvori-cli` | Standalone demo and JDK HTTP client for persistent commands |
 
-Domain, runtime SPI, stub and control use only the Java standard library at runtime. The CLI has no JDBC or Jackson dependency and does not open the server's database. Storage owns the application SQLite/Jackson implementation. Provider adapters own their JSON protocols; the external module also uses read-only SQLite metadata checks to reject unsafe OpenCode account modes without selecting credential values. Provider protocol fields do not leak into domain state transitions.
+Domain, runtime SPI, stub and control use only the Java standard library at runtime. Ordinary CLI
+control commands use JDK HTTP and do not directly open the server's database. M11's explicit
+offline `storage` commands delegate to storage maintenance and reject an active database's
+cross-process lease; they are not runtime execution or a remote management API. Storage owns
+the application SQLite/Jackson implementation. Provider adapters own their JSON protocols; the
+external module also uses read-only SQLite metadata checks to reject unsafe OpenCode account
+modes without selecting credential values. Provider protocol fields do not leak into domain state transitions.
 
 There are two deliberate execution paths. `DemoService.run(prompt)` creates and closes a temporary runtime/session, returning an immutable in-memory `DemoResult`; the legacy demo endpoint and standalone CLI command do not persist that result. `ExecutionService` manages stored sessions and queued attempts through an `ExecutionStore`. Its records are queryable after the caller disconnects or the server restarts.
 
@@ -507,3 +513,33 @@ never substitute for service authorization. Responsive mobile Web shares this co
 mobile apps, relays, push and WAN availability are not implied. See
 [ADR 0008](adr/0008-authenticated-remote-supervision.md), the
 [threat model](security/threat-model.md) and [M9 verification](verification/m9.md).
+
+## M11 task evaluation and evidence classification
+
+The task evaluator adds no runtime capability and does not change the profile versions above.
+`python3 scripts/m11-evaluate.py --list` describes its versioned task and prerequisites without
+starting a provider. Default fixture mode sends the same defective task through the actual
+packaged service and Codex/Claude Code/OpenCode protocol adapters in disposable Git repositories.
+The peer must obtain approval before writing its proposal; an unchanged verifier outside the
+workspace evaluates the actual result. The evaluator does not install the corrected answer.
+
+Keep these two outcomes distinct in the report:
+
+- `contractPassed` records the expected adapter behavior for repair, false success, faulty repair,
+  denied changes, unexpected process exit or cancellation.
+- `taskSucceeded` requires the successful execution and actual permitted source change to satisfy
+  the independent verifier. A runtime `SUCCEEDED` event alone cannot establish it; negative contract
+  scenarios can pass their contract while their task result remains false.
+
+Unsupported platform scenarios remain `NOT_RUN_UNSUPPORTED` with no successful contract result.
+Fixture reports identify `CONTRACT_FIXTURE` and `realProviderCalled: false`; their deterministic
+repairs measure integration behavior, not model capability or a live-provider success rate.
+The separately opted-in live mode reuses the existing M2/M3 task/verifier and preserves all account,
+approval, policy and destination prerequisites. It never starts as a fallback for fixture failure,
+and its `REAL_PROVIDER` results do not join fixture counts. A command-line opt-in does not resolve
+the previously rejected external destination or authorize a workaround.
+
+The [evaluation guide](../scripts/evaluations/README.md) defines invocation and report fields;
+[product quality](product-quality.md) explains the M11 data/package boundaries. Actual execution
+evidence belongs in [M11 verification](verification/m11.md), separate from the still-open earlier
+live-provider gates.

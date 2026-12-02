@@ -1,3 +1,4 @@
+import { serverJar } from './support/server'
 import { test, expect } from '@playwright/test'
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
 import { mkdtemp, mkdir, rm, writeFile, chmod } from 'node:fs/promises'
@@ -27,7 +28,7 @@ async function stop(process: ChildProcess | undefined) {
 
 test.beforeAll(async () => {
   temporary = await mkdtemp(join(tmpdir(), 'execvori-remote-browser-'))
-  jar = resolve('../../execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar')
+  jar = serverJar
   const keyStore = join(temporary,'worker-listener.p12'), passwordFile = join(temporary,'keystore-password.txt')
   await writeFile(passwordFile, 'execvori-browser-test-only\n', {mode:0o600})
   execFileSync('keytool', ['-genkeypair','-alias','worker-listener','-keyalg','RSA','-keysize','2048',
@@ -71,8 +72,8 @@ test('worker enrollment, project binding, real worker execution and revocation s
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.goto(base)
-  await page.getByLabel('Language').selectOption('en')
-  await page.getByLabel('Theme').selectOption('gray')
+  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('en')
+  await page.getByRole('combobox',{name:/^(Theme|主题)$/}).selectOption('gray')
   await page.locator('.sidebar .nav-item').filter({hasText:project.name}).click()
   await page.getByRole('button',{name:'Configure remote execution',exact:true}).click()
   const panel = page.locator('.remote-panel')
@@ -136,7 +137,7 @@ test('worker enrollment, project binding, real worker execution and revocation s
   await expect(panel.locator('.remote-worker-detail')).toHaveAttribute('data-revoked','true')
   await expect(panel).toContainText('Revocation alone does not confirm that remote processes have stopped')
   await expect(panel.getByRole('button',{name:'Create remote session',exact:true})).toBeDisabled()
-  await page.getByLabel('Language').selectOption('zh')
+  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('zh')
   await expect(panel.getByRole('heading',{name:'远程 Worker',exact:true})).toBeVisible()
   await expect(panel).toContainText('撤销身份本身不能证明远程进程已经停止')
   await page.screenshot({path:test.info().outputPath('m8-remote-worker-zh.png'),fullPage:true})

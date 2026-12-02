@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ApiError, get, post, type Project } from './api'
 import type { AccessAudit, AccessCode, AccessDevice, AccessGateway, AccessInvitation, AccessRole } from './remoteAccess'
-import type { MessageKey } from './preferences'
+import { formatDate as date, type MessageKey } from './preferences'
 
 const props = defineProps<{project?:Project;parentBusy:boolean;t:(key:MessageKey)=>string}>()
 const emit = defineEmits<{close:[]}>()
@@ -23,7 +23,6 @@ let disposed = false, polling = false, epoch = 0, projectRequest = 0
 const listRequests = {devices:0,invitations:0,audit:0}
 const abort = new AbortController()
 let timer:ReturnType<typeof setInterval> | undefined, clock:ReturnType<typeof setInterval> | undefined
-function date(value?:string | null) { return value ? new Date(value).toLocaleString() : '—' }
 function message(e:unknown) { return e instanceof Error ? e.message : String(e) }
 function roleLabel(value:AccessRole) { return props.t(value === 'OPERATOR' ? 'accessOperator' : 'accessViewer') }
 function active(value:AccessDevice | AccessInvitation) { return !value.revokedAt && Date.parse(value.expiresAt) > now.value }

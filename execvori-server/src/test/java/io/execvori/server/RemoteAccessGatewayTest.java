@@ -138,6 +138,7 @@ class RemoteAccessGatewayTest {
             assertEquals(404, f.get("/api/v1/access/devices", cookie).statusCode());
             assertEquals(404, f.get("/api/v1/workers", cookie).statusCode());
             assertEquals(404, f.get("/api/v1/runtimes/status", cookie).statusCode());
+            assertEquals(404, f.get("/api/v1/system/info", cookie).statusCode());
             assertEquals("no-store", paired.headers().firstValue("Cache-Control").orElseThrow());
             assertEquals("DENY", paired.headers().firstValue("X-Frame-Options").orElseThrow());
             assertTrue(paired.headers().firstValue("Content-Security-Policy").orElseThrow().contains("frame-ancestors 'none'"));

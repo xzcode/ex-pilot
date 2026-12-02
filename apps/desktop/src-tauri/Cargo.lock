@@ -739,11 +739,12 @@ dependencies = [
 
 [[package]]
 name = "execvori-desktop"
-version = "0.3.0"
+version = "0.11.0"
 dependencies = [
  "dunce",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
 ]

@@ -2,8 +2,10 @@
 """Stage the current platform's bundled Java runtime/server and dependency notices for Tauri."""
 
 import hashlib
+from io import BytesIO
 import json
 import os
+import platform
 from pathlib import Path
 import shutil
 import stat
@@ -13,10 +15,11 @@ import tempfile
 import zipfile
 
 from windows_jvm_manifest import enable_utf8_manifest
+from product_metadata import check_versions, jar_information, cli_information, product_version
 
 ROOT = Path(__file__).resolve().parents[1]
 TAURI = ROOT / "apps/desktop/src-tauri"
-VERSION = "0.3.0-SNAPSHOT"
+VERSION = product_version()
 
 
 def run(argv, **kwargs):
@@ -25,7 +28,36 @@ def run(argv, **kwargs):
     return subprocess.run(argv, cwd=ROOT, check=True, text=True, encoding="utf-8", **kwargs)
 
 
+def java_notices(jar, stage):
+    """Retain notices from the exact nested artifacts, also covering the bundled shaded CLI."""
+    inventory = []
+    root = stage / "notices/java"
+    root.mkdir(parents=True)
+    with zipfile.ZipFile(jar) as server:
+        for entry in sorted(name for name in server.namelist() if name.startswith("BOOT-INF/lib/") and name.endswith(".jar")):
+            name = Path(entry).name
+            data = server.read(entry)
+            destination = root / name.removesuffix(".jar")
+            destination.mkdir()
+            copied = []
+            with zipfile.ZipFile(BytesIO(data)) as library:
+                for source in sorted(library.namelist()):
+                    basename = source.rsplit("/", 1)[-1]
+                    if not basename.upper().startswith(("LICENSE", "LICENCE", "NOTICE", "COPYING", "COPYRIGHT", "AL2.0", "LGPL")):
+                        continue
+                    info = library.getinfo(source)
+                    if info.is_dir() or info.file_size > 2 * 1024 * 1024:
+                        continue
+                    # Never interpret archive paths as filesystem destinations.
+                    target = str(len(copied)) + "-" + basename.replace("\\", "_").replace(":", "_")
+                    (destination / target).write_bytes(library.read(source))
+                    copied.append({"source": source, "file": target})
+            inventory.append({"artifact": name, "sha256": hashlib.sha256(data).hexdigest(), "notices": copied})
+    (root / "index.json").write_text(json.dumps(inventory, indent=2) + "\n", encoding="utf-8")
+
+
 def main():
+    check_versions()
     java_home = os.environ.get("JAVA_HOME")
     if not java_home:
         raise SystemExit("JAVA_HOME must point to the full JDK 21 for the target platform")
@@ -35,6 +67,13 @@ def main():
     if not version.startswith("21.") and version != "21":
         raise SystemExit(f"JDK 21 is required; jlink reported {version}")
     jar = ROOT / f"execvori-server/target/execvori-server-{VERSION}.jar"
+    product = jar_information(jar)
+    cli = ROOT / f"execvori-cli/target/execvori-cli-{VERSION}.jar"
+    if cli_information(cli) != product:
+        raise SystemExit("Bundled CLI and service do not describe the same product build")
+    expected_revision = os.environ.get("GITHUB_SHA")
+    if expected_revision and product["buildRevision"] != expected_revision:
+        raise SystemExit("Package build revision does not match the actual CI checkout")
     with zipfile.ZipFile(jar) as archive:
         if "BOOT-INF/classes/static/index.html" not in archive.namelist():
             raise SystemExit("Build apps/web before packaging Maven: the server JAR has no Web console")
@@ -52,8 +91,12 @@ def main():
             enable_utf8_manifest(stage / "runtime/bin/java.exe", stage / "runtime-notices/windows-java-launcher")
         (stage / "server").mkdir()
         shutil.copy2(jar, stage / "server/execvori-server.jar")
+        (stage / "cli").mkdir()
+        shutil.copy2(cli, stage / "cli/execvori-cli.jar")
         shutil.copy2(ROOT / "LICENSE", stage / "LICENSE")
         shutil.copy2(ROOT / "NOTICE", stage / "NOTICE")
+        shutil.copy2(ROOT / "docs/product-quality.md", stage / "DATA-AND-UPGRADES.md")
+        java_notices(jar, stage)
         if os.name == "nt":
             with (stage / "NOTICE").open("a", encoding="utf-8") as notice:
                 notice.write("\nThe bundled Windows Java launcher's manifest is modified for Unicode paths.\n"
@@ -97,7 +140,18 @@ def main():
                 path.chmod(path.stat().st_mode | stat.S_IWUSR)
                 manifest.append({"path": path.relative_to(stage).as_posix(), "size": path.stat().st_size,
                                  "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
-        (stage / "manifest.json").write_text(json.dumps({"jdk": version, "files": manifest}, indent=2) + "\n", encoding="utf-8")
+        os_name = {"Linux": "linux", "Darwin": "macos", "Windows": "windows"}.get(platform.system())
+        arch = {"amd64": "x86_64", "x86_64": "x86_64", "arm64": "aarch64", "aarch64": "aarch64"}.get(platform.machine().lower())
+        if os_name is None or arch is None:
+            raise SystemExit("This platform/architecture has no supported native package profile")
+        release = (stage / "runtime/release").read_text(encoding="utf-8")
+        runtime_arch = next((line.split("=", 1)[1].strip('"') for line in release.splitlines() if line.startswith("OS_ARCH=")), "")
+        runtime_arch = {"amd64": "x86_64", "x86_64": "x86_64", "arm64": "aarch64", "aarch64": "aarch64"}.get(runtime_arch.lower())
+        if runtime_arch != arch:
+            raise SystemExit("The bundled JDK architecture does not match the native package target")
+        inventory = {"formatVersion": 1, "product": product["product"], "version": product["releaseVersion"],
+                     "buildRevision": product["buildRevision"], "jdk": version, "os": os_name, "arch": arch, "files": manifest}
+        (stage / "manifest.json").write_text(json.dumps(inventory, indent=2) + "\n", encoding="utf-8")
         destination = TAURI / "resources"
         if destination.exists():
             shutil.rmtree(destination)

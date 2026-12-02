@@ -17,7 +17,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-/** Small local HTTP client. The CLI never opens the server's database. */
+/** Small local HTTP client. Online commands never open the server's database. */
 final class ControlClient implements AutoCloseable {
     static final URI DEFAULT_SERVER = URI.create("http://127.0.0.1:7820");
     private final URI server;

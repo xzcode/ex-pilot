@@ -1,11 +1,13 @@
-import { computed, ref, watchEffect } from 'vue'
+import { computed, effectScope, ref, watch } from 'vue'
 import { accessMessages } from './accessMessages'
 import { engineeringMessages } from './engineeringMessages'
+import { qualityMessages } from './qualityMessages'
 
 export const messages = {
   en: {
     ...accessMessages.en,
     ...engineeringMessages.en,
+    ...qualityMessages.en,
     remoteGateway:'Worker listener', remoteGatewayDisabled:'Enable the worker listener in server configuration before enrolling a worker.', remoteGatewayListening:'Listening', remoteGatewayStopped:'Not listening', remoteCertificate:'Server certificate SHA-256', remoteListenerAddress:'Listener address', remoteWorkerLeases:'Leases for this worker', remoteThisProject:'Current project', remoteBindingReview:'Review the remote path and runtime before saving this binding.', remoteRegisterUnconfirmed:'The token response was not received. A token may have been created; it will expire. Create a new one if needed.', remoteTokenSecure:'Keep this token private; it permits one worker identity to enroll.',
     remoteWorkers:'Remote workers', remoteWorkersNote:'Connect an operator-configured worker, then bind this project to one of its authorized workspaces.',
     remoteBack:'Back to project', remoteRegister:'Register a worker', remoteWorkerName:'Worker name', remoteCreateToken:'Create enrollment token',
@@ -106,6 +108,7 @@ export const messages = {
   zh: {
     ...accessMessages.zh,
     ...engineeringMessages.zh,
+    ...qualityMessages.zh,
     remoteGateway:'Worker 监听器', remoteGatewayDisabled:'请先在服务配置中启用 Worker 监听器，再注册 Worker。', remoteGatewayListening:'监听中', remoteGatewayStopped:'未监听', remoteCertificate:'服务端证书 SHA-256', remoteListenerAddress:'监听地址', remoteWorkerLeases:'此 Worker 的租约', remoteThisProject:'当前项目', remoteBindingReview:'保存绑定前，请核对远程目录与运行时。', remoteRegisterUnconfirmed:'尚未收到令牌响应。可能已创建的令牌会自行到期；需要时可生成新令牌。', remoteTokenSecure:'请妥善保管此令牌，它允许注册一个 Worker 身份。',
     remoteWorkers:'远程 Worker', remoteWorkersNote:'接入由主机管理员配置的 Worker，再将项目绑定到该 Worker 已授权的工作区。',
     remoteBack:'返回项目', remoteRegister:'注册 Worker', remoteWorkerName:'Worker 名称', remoteCreateToken:'生成注册令牌',
@@ -205,19 +208,74 @@ export const messages = {
   }
 } as const
 export type MessageKey = keyof typeof messages.en
+const LOCALES = ['system','en','zh'] as const
+const THEMES = ['system','black','gray','soft','white'] as const
+export type LocalePreference = typeof LOCALES[number]
+export type ThemePreference = typeof THEMES[number]
+export type DisplayLanguage = 'en' | 'zh'
+
+function valid<T extends string>(value: string | null, options: readonly T[], fallback: T): T {
+  return options.includes(value as T) ? value as T : fallback
+}
 function stored<T extends string>(key: string, options: readonly T[], fallback: T): T {
-  try { const value = localStorage.getItem(key); return options.includes(value as T) ? value as T : fallback }
+  try { return valid(localStorage.getItem(key), options, fallback) }
   catch { return fallback }
 }
-export function usePreferences() {
-  const locale = ref(stored('execvori.locale', ['system','en','zh'] as const, 'system'))
-  const theme = ref(stored('execvori.theme', ['system','black','gray','soft','white'] as const, 'system'))
-  const effective = computed(() => locale.value === 'system' ? (navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en') : locale.value)
-  function t(key: MessageKey) { return messages[effective.value][key] }
-  watchEffect(() => {
-    document.documentElement.lang = effective.value === 'zh' ? 'zh-CN' : 'en'
-    document.documentElement.dataset.theme = theme.value
-    try { localStorage.setItem('execvori.locale',locale.value); localStorage.setItem('execvori.theme',theme.value) } catch { /* preferences are optional */ }
+/** Match the first supported language in the user's ordered browser preferences. */
+export function systemLanguage(languages: readonly string[]): DisplayLanguage {
+  for (const language of languages) {
+    const family = language.toLowerCase().replaceAll('_','-').split('-')[0]
+    if (family === 'en' || family === 'zh') return family
+  }
+  return 'en'
+}
+function browserLanguage(): DisplayLanguage {
+  return typeof navigator === 'undefined' ? 'en' : systemLanguage(navigator.languages?.length ? navigator.languages : [navigator.language])
+}
+
+// All console components use one preference state. It contains appearance choices only;
+// authentication, CSRF values and execution/submission state never enter this store.
+const locale = ref(stored('execvori.locale', LOCALES, 'system'))
+const theme = ref(stored('execvori.theme', THEMES, 'system'))
+const browserLocale = ref(browserLanguage())
+const effective = computed(() => locale.value === 'system' ? browserLocale.value : locale.value)
+const dateLocale = computed(() => effective.value === 'zh' ? 'zh-CN' : 'en-US')
+let started = false
+let acceptingStorage = false
+function persist(key: string, value: string) {
+  if (acceptingStorage) return
+  try { localStorage.setItem(key,value) } catch { /* In-memory preferences work when storage is blocked. */ }
+}
+function readChangedPreference(event: StorageEvent) {
+  try { if (event.storageArea && event.storageArea !== localStorage) return } catch { return }
+  if (event.key !== null && event.key !== 'execvori.locale' && event.key !== 'execvori.theme') return
+  acceptingStorage = true
+  try {
+    if (event.key === null || event.key === 'execvori.locale') locale.value = stored('execvori.locale',LOCALES,'system')
+    if (event.key === null || event.key === 'execvori.theme') theme.value = stored('execvori.theme',THEMES,'system')
+  } finally { acceptingStorage = false }
+}
+function refreshLanguage() { browserLocale.value = browserLanguage() }
+function initializePreferences() {
+  if (started || typeof document === 'undefined') return
+  started = true
+  // Detached scope lives with this browser document, rather than whichever panel uses it first.
+  effectScope(true).run(() => {
+    watch(locale, value => persist('execvori.locale',value), {flush:'sync'})
+    watch(theme, value => persist('execvori.theme',value), {flush:'sync'})
+    watch(effective, value => { document.documentElement.lang = value === 'zh' ? 'zh-CN' : 'en' }, {immediate:true,flush:'sync'})
+    watch(theme, value => { document.documentElement.dataset.theme = value }, {immediate:true,flush:'sync'})
   })
-  return { locale,theme,t }
+  window.addEventListener('languagechange',refreshLanguage)
+  window.addEventListener('storage',readChangedPreference)
+}
+export function formatDate(value?: string | null): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat(dateLocale.value, {dateStyle:'medium',timeStyle:'medium'}).format(date)
+}
+function t(key: MessageKey) { return messages[effective.value][key] }
+export function usePreferences() {
+  initializePreferences()
+  return {locale,theme,effective,t,formatDate}
 }

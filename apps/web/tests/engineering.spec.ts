@@ -1,3 +1,4 @@
+import { serverJar } from './support/server'
 import { test, expect } from '@playwright/test'
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
@@ -73,7 +74,7 @@ console.log('ACTUAL ' + stage + ' completed in ' + process.cwd());
     options.push(prefix + '.stage=' + stage,prefix + '.timeout-seconds=10')
     for (const [argument,value] of [process.execPath,command,stage,journal].entries()) options.push(prefix + '.argv[' + argument + ']=' + value)
   }
-  server = spawn('java',['-jar',resolve('../../execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar'),...options],{stdio:['ignore','pipe','pipe'],env:environment})
+  server = spawn('java',['-jar',serverJar,...options],{stdio:['ignore','pipe','pipe'],env:environment})
   server.stdout?.on('data',chunk => { log += chunk.toString() })
   server.stderr?.on('data',chunk => { log += chunk.toString() })
   const started = Date.now()
@@ -113,8 +114,8 @@ test('real engineering commands require each approval, retain a lost submission,
     if (request.method() === 'POST' && request.url().endsWith('/api/v1/engineering/executions')) submissions.push({key:request.headers()['idempotency-key'],body:request.postData()})
   })
   await page.goto(base)
-  await page.getByLabel('Language').selectOption('en')
-  await page.getByLabel('Theme').selectOption('gray')
+  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('en')
+  await page.getByRole('combobox',{name:/^(Theme|主题)$/}).selectOption('gray')
   await page.locator('.sidebar .nav-item').filter({hasText:project.name}).first().click()
   const panel = page.locator('.engineering-panel')
   await panel.getByRole('button',{name:'New pipeline',exact:true}).click()
@@ -235,8 +236,8 @@ test('real engineering commands require each approval, retain a lost submission,
   await expect(page.locator('.engineering-session-note')).toContainText('Open engineering controls')
   await expect(page.locator('.composer form')).toHaveCount(0)
   await page.setViewportSize({width:390,height:844})
-  await page.getByLabel('Language').selectOption('zh')
-  await page.getByLabel('Theme',{exact:true}).selectOption('soft')
+  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('zh')
+  await page.getByRole('combobox',{name:/^(Theme|主题)$/}).selectOption('soft')
   await expect(panel).toContainText('工程自动化')
   await expect(panel).toContainText('不代表远程任务通过或部署运行健康')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

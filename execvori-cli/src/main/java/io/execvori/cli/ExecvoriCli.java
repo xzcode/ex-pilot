@@ -1,6 +1,7 @@
 package io.execvori.cli;
 
 import io.execvori.control.DemoService;
+import io.execvori.control.ProductInformation;
 import io.execvori.domain.RunState;
 import io.execvori.runtime.spi.EventPayload;
 import java.io.PrintWriter;
@@ -11,7 +12,7 @@ import java.util.stream.Collectors;
 
 /** Framework-free CLI for exercising the same runtime facade as the local server. */
 public final class ExecvoriCli {
-    public static final String VERSION = implementationVersion();
+    public static final String VERSION = ProductInformation.current().version();
     private static final String DEFAULT_PROMPT = "Verify the Execvori EX M0 runtime contract.";
     private final DemoService demos;
 
@@ -36,6 +37,7 @@ public final class ExecvoriCli {
     public int run(String[] args, PrintWriter out, PrintWriter err) {
         try {
             URI server = ControlClient.DEFAULT_SERVER;
+            boolean explicitServer = args.length > 0 && "--server".equals(args[0]);
             if (args.length > 0 && "--server".equals(args[0])) {
                 if (args.length < 3) {
                     throw new IllegalArgumentException("Usage: --server <loopback-http-url> <command>");
@@ -54,7 +56,7 @@ public final class ExecvoriCli {
                 }
                 case "version", "--version", "-V" -> {
                     requireSingleArgument(args);
-                    out.println("Execvori EX " + VERSION + " (M10 candidate)");
+                    out.println("Execvori EX " + VERSION + " (M11 candidate)");
                 }
                 case "runtimes" -> {
                     if (args.length == 2 && "status".equals(args[1])) {
@@ -74,7 +76,7 @@ public final class ExecvoriCli {
                 }
                 case "doctor" -> {
                     requireSingleArgument(args);
-                    out.println("Execvori EX " + VERSION + " (M10 candidate)");
+                    out.println("Execvori EX " + VERSION + " (M11 candidate)");
                     out.println("Java: " + Runtime.version());
                     out.println("Local demo storage: IN_MEMORY (not persisted)");
                     out.println("Persistent commands: local HTTP control server backed by SQLite.");
@@ -83,7 +85,11 @@ public final class ExecvoriCli {
                     out.println("External runtime availability: use 'runtimes status' with the running server.");
                     out.println("Codex is optional and requires an authorized project workspace before execution.");
                 }
-                case "projects", "sessions", "runs", "approvals", "workflows", "workers", "access", "engineering" -> {
+                case "storage" -> {
+                    if (explicitServer) throw new IllegalArgumentException("Storage maintenance is offline; omit --server and stop the database owner");
+                    return StorageCommands.run(args, out, err);
+                }
+                case "system", "projects", "sessions", "runs", "approvals", "workflows", "workers", "access", "engineering" -> {
                     return new PersistentCommands(server).run(args, out, err);
                 }
                 default -> throw new IllegalArgumentException("Unknown command: " + args[0]);
@@ -134,7 +140,7 @@ public final class ExecvoriCli {
     }
 
     private static void printHelp(PrintWriter out) {
-        out.println("Execvori EX " + VERSION + " — local M10 candidate command line");
+        out.println("Execvori EX " + VERSION + " — local M11 candidate command line");
         out.println("Usage: java -jar execvori-cli-" + VERSION + ".jar [--server URL] <command>");
         out.println();
         out.println("Commands:");
@@ -144,7 +150,15 @@ public final class ExecvoriCli {
         out.println("  demo [--prompt <text>]        Run the deterministic in-memory stub");
         out.println("  doctor                       Show local runtime prerequisites");
         out.println();
+        out.println("Offline data protection (stop every process using this database first):");
+        out.println("  storage inspect --database PATH");
+        out.println("  storage backup --database PATH --output NEW_BACKUP_PATH");
+        out.println("  storage restore --backup PATH --sha256 SHA256 --output NEW_RECOVERY_PATH");
+        out.println("Backups and recovery copies are quarantined: they cannot start tasks or restore old device access.");
+        out.println("Restore creates an isolated copy for review/export; it never replaces or activates the original database.");
+        out.println();
         out.println("Persistent commands (require the running local server):");
+        out.println("  system info                  Show a redacted product/build/data compatibility summary");
         out.println("  runtimes status");
         out.println("  projects list [--limit N] [--offset N]");
         out.println("  projects create --name NAME --workspace PATH");
@@ -219,8 +233,4 @@ public final class ExecvoriCli {
         out.println("The local demo and stub scenarios are fixtures; external provider availability is reported by the server.");
     }
 
-    private static String implementationVersion() {
-        String version = ExecvoriCli.class.getPackage().getImplementationVersion();
-        return version == null ? "0.3.0-SNAPSHOT" : version;
-    }
 }

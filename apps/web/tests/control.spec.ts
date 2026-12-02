@@ -1,3 +1,4 @@
+import { serverJar } from './support/server'
 import { test, expect } from '@playwright/test'
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
 import { mkdtemp, mkdir, rm, writeFile, access } from 'node:fs/promises'
@@ -27,7 +28,7 @@ test.beforeAll(async () => {
   await writeFile(join(managedSource, 'README.md'), '# Browser worktree acceptance\n')
   execFileSync('git', ['-C', managedSource, 'add', 'README.md'], {stdio:'ignore',env:fixtureEnv})
   execFileSync('git', ['-C', managedSource, '-c', 'user.name=Execvori test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'Seed'], {stdio:'ignore',env:fixtureEnv})
-  const jar = resolve('../../execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar')
+  const jar = serverJar
   server = spawn('java', ['-jar', jar, '--server.address=127.0.0.1', '--server.port=0',
     '--execvori.database.path=' + join(temporary, 'browser.db')], { stdio: ['ignore','pipe','pipe'], env: fixtureEnv })
   server.stdout?.on('data', chunk => { log += chunk.toString() })
@@ -65,8 +66,8 @@ test('local browser creates project and session, approves, cancels and replays p
   expect(response?.ok()).toBeTruthy()
   expect(response?.headers()['content-security-policy']).toContain("frame-ancestors 'none'")
   await expect(page.getByRole('heading',{name:'Execvori EX'})).toBeVisible()
-  await page.getByLabel('Language').selectOption('en')
-  await page.getByLabel('Theme').selectOption('gray')
+  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('en')
+  await page.getByRole('combobox',{name:/^(Theme|主题)$/}).selectOption('gray')
   await expect(page.locator('html')).toHaveAttribute('data-theme','gray')
   await page.getByRole('button',{name:'New project',exact:true}).first().click()
   await page.getByLabel('Project name').fill('Browser acceptance')
@@ -93,14 +94,14 @@ test('local browser creates project and session, approves, cancels and replays p
   await page.getByPlaceholder('What should the agent do?').fill('Approval from browser')
   await page.getByLabel('Scenario').selectOption('approval')
   await page.getByRole('button',{name:'Start run',exact:true}).click()
-  await expect(page.locator('.approval')).toContainText('PENDING',{timeout:15_000})
+  await expect(page.locator('.approval')).toHaveAttribute('data-status','PENDING',{timeout:15_000})
   // Reopen the browser while a durable approval is outstanding.
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme','gray')
   await page.getByRole('button',{name:/Browser acceptance/}).click()
   await page.getByRole('button',{name:/stub ·/}).click()
   await page.getByRole('button',{name:/Approval from browser/}).click()
-  await expect(page.locator('.approval')).toContainText('PENDING')
+  await expect(page.locator('.approval')).toHaveAttribute('data-status','PENDING')
   page.once('dialog', d => d.accept())
   await page.getByRole('button',{name:'Approve',exact:true}).click()
   await expect(page.locator('.run-detail .section-title').first()).toContainText('Succeeded',{timeout:15_000})
@@ -115,7 +116,7 @@ test('local browser creates project and session, approves, cancels and replays p
   await expect(page.locator('.run-item.active')).toContainText('Canceled')
   await expect(page.locator('.event').filter({hasText:'RUN_FINISHED'})).toHaveCount(1)
   await page.screenshot({path:test.info().outputPath('console-overview.png'),fullPage:true})
-  await page.getByLabel('Language').selectOption('zh')
+  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('zh')
   await expect(page.getByRole('heading',{name:'项目',exact:true})).toBeVisible()
   expect(pageErrors).toEqual([])
 })
@@ -123,7 +124,7 @@ test('local browser creates project and session, approves, cancels and replays p
 test('managed worktree has its own grant and session, keeps history, and refuses dirty cleanup', async ({page}) => {
   const checkout = join(temporary, 'browser-managed-task')
   await page.goto(base)
-  await page.getByLabel('Language').selectOption('en')
+  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('en')
   await page.getByRole('button',{name:'New project',exact:true}).first().click()
   await page.getByLabel('Project name',{exact:true}).fill('Managed source')
   await page.getByLabel('Absolute workspace path').fill(managedSource)

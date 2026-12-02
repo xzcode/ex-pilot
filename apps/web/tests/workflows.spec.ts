@@ -1,3 +1,4 @@
+import { serverJar } from './support/server'
 import { test, expect } from '@playwright/test'
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
@@ -43,7 +44,7 @@ test.beforeAll(async () => {
   const gitConfig = join(temporary, 'gitconfig')
   await writeFile(gitConfig, '')
   fixtureEnv = {...process.env, GIT_CONFIG_NOSYSTEM:'1', GIT_CONFIG_GLOBAL:gitConfig, GIT_CONFIG_COUNT:'0'}
-  const jar = resolve('../../execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar')
+  const jar = serverJar
   server = spawn('java', ['-jar', jar, '--server.address=127.0.0.1', '--server.port=0',
     '--execvori.database.path=' + join(temporary, 'workflows.db'), '--execvori.execution.max-concurrency=4'],
   {stdio:['ignore','pipe','pipe'],env:fixtureEnv})
@@ -78,8 +79,8 @@ test('graph form, durable submission, dependency approval and captured overlap h
   const pageErrors: string[] = []
   page.on('pageerror', error => pageErrors.push(error.message))
   await page.goto(base)
-  await page.getByLabel('Language').selectOption('en')
-  await page.getByLabel('Theme').selectOption('gray')
+  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('en')
+  await page.getByRole('combobox',{name:/^(Theme|主题)$/}).selectOption('gray')
   await page.locator('.sidebar .nav-item').filter({hasText:project.name}).first().click()
   const panel = page.locator('.workflow-panel')
   await panel.getByRole('button', {name:'New workflow',exact:true}).click()
@@ -154,7 +155,7 @@ test('graph form, durable submission, dependency approval and captured overlap h
   await expect(verify).toContainText('Waiting for successful dependencies')
   await expect(panel.locator('.workflow-node[data-node="docs"]')).toHaveAttribute('data-state','SUCCEEDED')
   await panel.locator('.workflow-node[data-node="build"]').getByRole('button',{name:/Open task/}).click()
-  await expect(page.locator('.approval')).toContainText('PENDING')
+  await expect(page.locator('.approval')).toHaveAttribute('data-status','PENDING')
   page.once('dialog', dialog => dialog.accept())
   await page.getByRole('button',{name:'Approve',exact:true}).click()
   await expect(page.locator('.run-detail .section-title').first()).toContainText('Succeeded')
@@ -179,7 +180,7 @@ test('graph form, durable submission, dependency approval and captured overlap h
   await expect(panel.locator('.workflow-history-item')).toHaveCount(2)
   await panel.locator('.workflow-history-item').filter({hasText:firstDigest.slice(0,16)}).click()
   await expect(panel.locator('.workflow-report')).toHaveText(firstReport!)
-  await page.getByLabel('Language').selectOption('zh')
+  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('zh')
   await expect(panel.getByRole('heading',{name:'多 Agent 工作流',exact:true})).toBeVisible()
   await expect(panel).toContainText('已保存快照')
   await page.screenshot({path:test.info().outputPath('m7-workflow-evidence-zh.png'),fullPage:true})
@@ -193,7 +194,7 @@ test('canceling a real workflow keeps dependent tasks from starting and remains 
     {key:'after',sessionId:worktrees[1].sessionId,prompt:'Must never start',scenario:'normal',dependsOn:['waiting']}
   ]})
   await page.goto(base)
-  await page.getByLabel('Language').selectOption('en')
+  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('en')
   await page.locator('.sidebar .nav-item').filter({hasText:project.name}).first().click()
   const panel = page.locator('.workflow-panel')
   await panel.locator('.workflow-list-item').filter({hasText:graph.name}).click()

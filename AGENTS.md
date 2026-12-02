@@ -60,6 +60,18 @@ record stopped-process and target observations through engineering reconciliatio
 retire the paused attempt. Never replay an uncertain effect or equate a remote receipt with job or
 deployment completion. M9 approve/cancel must refuse engineering runtime sessions.
 
+M11 adds build-owned product metadata, package inventory verification and offline SQLite data
+protection. Keep compatibility/history checks read-only before write-open or journal changes;
+create a verified private snapshot before a nonempty schema migration. Database identity must
+have a verified single hard link so aliases cannot bypass ownership or select a different WAL.
+Snapshots preserve history but use non-executable container headers; restore only to a new,
+checksum-selected isolated copy. Never activate old queues, credentials or revoked devices from
+a snapshot. Maintenance shares the database lease and refuses an online store; it is not exposed
+through HTTP or M9. Preserve incomplete destinations on failed publication and report uncertainty.
+Package checks run before Java and cover the complete resource inventory; unsigned inventories
+are consistency checks, not publisher authentication. Keep build revisions honest and distinguish
+the accepted implementation from later documentation. Only locale/theme cross UI tabs.
+
 ## Architecture
 
 - Use Java 21 and the checked-in Maven Wrapper. Keep dependency and plugin versions in the parent POM.
@@ -114,6 +126,14 @@ M10 additionally runs `python3 scripts/m10-smoke.py`: actual portable child comm
 commit and exact-SHA push to a disposable bare remote, single-request HTTP peers, real HTTPS M9
 authority refusal, lost responses and forced JVM loss with no replay. Exercise the engineering
 browser flow against freshly packaged assets. Live CI/deployment accounts remain separate gates.
+
+M11 additionally runs `python3 scripts/m11-smoke.py`: actual packaged CLI/HTTP metadata, offline
+ownership, snapshot/isolated recovery and schema-upgrade checks, plus the three-adapter task
+contract evaluator. The evaluator uses real temporary Git edits and an independent verifier;
+protocol completion is not task success and fixture tasks are not live-model quality evidence.
+Use fresh evidence directories. Native CI also runs the data gate with its bundled Java/CLI,
+and the Linux browser gate includes four M11 preference/About/theme cases. Retain explicit
+Windows unsupported-adapter cases; do not convert them into successful task executions.
 
 Update the English and Chinese READMEs together when user-facing behavior changes. Record
 actual commands, outcomes and remaining limitations in the milestone evidence and handoff.

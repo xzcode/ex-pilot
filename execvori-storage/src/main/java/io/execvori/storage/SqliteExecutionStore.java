@@ -81,6 +81,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
     private final RemoteSqliteRepository remote;
     private final RemoteAccessSqliteRepository access;
     private final EngineeringSqliteRepository engineering;
+    private final StorageMaintenance.SnapshotReceipt upgradeBackup;
     private final Object accessGate = new Object();
     private final EventCodec codec = new EventCodec();
     private boolean closed;
@@ -90,20 +91,23 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
         Connection opened = null;
         try {
             Class.forName("org.sqlite.JDBC");
-            opened = DriverManager.getConnection("jdbc:sqlite:" + acquired.database());
+            StorageMaintenance.SnapshotReceipt beforeUpgrade = StorageMaintenance.prepareUpgrade(acquired.database());
+            DatabaseLease.restrictPermissions(acquired.database());
+            opened = DriverManager.getConnection("jdbc:sqlite:" + acquired.database().toUri());
             try (var statement = opened.createStatement()) {
                 statement.execute("PRAGMA busy_timeout=5000");
                 statement.execute("PRAGMA foreign_keys=ON");
-                statement.execute("PRAGMA journal_mode=WAL");
                 statement.execute("PRAGMA synchronous=FULL");
             }
             SchemaMigrator.migrate(opened);
+            try (var statement = opened.createStatement()) { statement.execute("PRAGMA journal_mode=WAL"); }
             lease = acquired;
             connection = opened;
+            upgradeBackup = beforeUpgrade;
             remote = new RemoteSqliteRepository(opened);
             access = new RemoteAccessSqliteRepository(opened);
             engineering = new EngineeringSqliteRepository(opened);
-        } catch (SQLException | ClassNotFoundException | RuntimeException e) {
+        } catch (SQLException | ClassNotFoundException | java.io.IOException | RuntimeException e) {
             if (opened != null) {
                 try { opened.close(); } catch (SQLException suppressed) { e.addSuppressed(suppressed); }
             }
@@ -112,6 +116,11 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
             throw new StoreException("Cannot open the local execution database", e);
         }
     }
+
+    /** Metadata only; does not inspect or export execution data. */
+    public int schemaVersion() { return SchemaMigrator.currentVersion(); }
+
+    public Optional<StorageMaintenance.SnapshotReceipt> upgradeBackup() { return Optional.ofNullable(upgradeBackup); }
 
     @Override public Object remoteAccessGate() { return accessGate; }
     @Override public synchronized void createAccessInvitation(InvitationView invitation, String tokenHash) { ensureOpen(); access.createInvitation(invitation, tokenHash); }
