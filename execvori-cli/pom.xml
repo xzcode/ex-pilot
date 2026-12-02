@@ -9,7 +9,7 @@
     <version>0.3.0-SNAPSHOT</version>
   </parent>
   <artifactId>execvori-cli</artifactId>
-  <name>Execvori EX command line</name>
+  <name>EX Pilot command line</name>
   <dependencies>
     <dependency>
       <groupId>io.execvori</groupId>

@@ -1,4 +1,4 @@
-# Working on Execvori EX
+# Working on EX Pilot
 
 ## Current scope
 

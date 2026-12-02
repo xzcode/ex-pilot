@@ -52,7 +52,7 @@ test('local browser creates project and session, approves, cancels and replays p
   const response = await page.goto(base)
   expect(response?.ok()).toBeTruthy()
   expect(response?.headers()['content-security-policy']).toContain("frame-ancestors 'none'")
-  await expect(page.getByRole('heading',{name:'Execvori EX'})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'EX Pilot'})).toBeVisible()
   await page.getByLabel('Language').selectOption('en')
   await page.getByLabel('Theme').selectOption('gray')
   await expect(page.locator('html')).toHaveAttribute('data-theme','gray')

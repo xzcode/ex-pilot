@@ -1,6 +1,8 @@
-# Execvori EX
+# EX Pilot
 
-<img src="assets/ex-brand/icon.png" width="80" height="80" alt="Execvori EX logo" />
+> Formerly Execvori EX. Existing repository, application identity, CLI and data paths are unchanged. The planned repository name is ex-pilot.
+
+<img src="assets/ex-brand/icon.png" width="80" height="80" alt="EX Pilot logo" />
 
 **AI Agent Control & Execution Platform**
 
@@ -8,11 +10,11 @@
 
 [简体中文](README.zh-CN.md) · [Development guide](docs/development.md) · [Architecture](docs/architecture.md) · [Roadmap](docs/roadmap.md)
 
-Execvori EX is a local-first platform for running and coordinating AI agents across projects and execution environments. Its long-term direction combines adapters for existing agent runtimes with an independently developed harness.
+EX Pilot is a local-first platform for running and coordinating AI agents across projects and execution environments. Its long-term direction combines adapters for existing agent runtimes with an independently developed harness.
 
 ## Current scope: M2 optional Codex integration
 
-Execvori has SQLite-backed projects, sessions, runs, events and approvals, with a local WebFlux API and CLI. M2 adds an optional Codex app-server adapter, explicit workspace authorization, owned process execution, provider tool events and retained text artifacts. **Codex is disabled by default.** The deterministic stub remains available without a provider account.
+EX Pilot has SQLite-backed projects, sessions, runs, events and approvals, with a local WebFlux API and CLI. M2 adds an optional Codex app-server adapter, explicit workspace authorization, owned process execution, provider tool events and retained text artifacts. **Codex is disabled by default.** The deterministic stub remains available without a provider account.
 
 | Available | Planned for later milestones |
 | --- | --- |
@@ -25,7 +27,7 @@ Execvori has SQLite-backed projects, sessions, runs, events and approvals, with 
 
 The adapter's implementation and its acceptance evidence are separate. `scripts/m2-smoke.py` uses a clearly labeled simulated protocol peer; it proves neither a model call nor a working provider sandbox. `scripts/m2-codex-smoke.py` is the explicit real-provider gate: an actual Codex edit must fix a failing independent verifier, and real process cancellation/failure must be observed. See the [M2 verification record](docs/verification/m2.md) for the gate's observed outcome and any environment blocker. A successful version/login probe alone does not prove app-server startup, model access or quota.
 
-Prompts, workspace paths, tool output and execution history are stored in plaintext SQLite. An enabled Codex run can send project context to the configured provider and edit its authorized Git workspace. Execvori does not read or copy Codex authentication files, supply subscriptions or store provider credentials. Review the [local execution boundary](docs/security/threat-model.md) before enabling it.
+Prompts, workspace paths, tool output and execution history are stored in plaintext SQLite. An enabled Codex run can send project context to the configured provider and edit its authorized Git workspace. EX Pilot does not read or copy Codex authentication files, supply subscriptions or store provider credentials. Review the [local execution boundary](docs/security/threat-model.md) before enabling it.
 
 ## Local Web control console (M3 work in progress)
 

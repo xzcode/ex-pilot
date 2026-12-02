@@ -34,7 +34,7 @@ class ControlController {
             String version = ExecvoriServer.class.getPackage().getImplementationVersion();
             boolean externalAvailable = executions.runtimeStatuses().stream()
                     .anyMatch(status -> !"stub".equals(status.id()) && status.available());
-            return new SystemInfo("Execvori EX", version == null ? "0.3.0-SNAPSHOT" : version,
+            return new SystemInfo("EX Pilot", version == null ? "0.3.0-SNAPSHOT" : version,
                     "M2", "SQLITE", externalAvailable);
         }).subscribeOn(Schedulers.boundedElastic());
     }

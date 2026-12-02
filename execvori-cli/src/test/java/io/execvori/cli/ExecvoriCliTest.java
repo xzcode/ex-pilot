@@ -21,7 +21,7 @@ class ExecvoriCliTest {
         assertTrue(help.stdout().contains("demo [--prompt <text>]"));
         Result version = execute("--version");
         assertEquals(0, version.status());
-        assertTrue(version.stdout().contains("Execvori EX 0.3.0-SNAPSHOT (M2)"));
+        assertTrue(version.stdout().contains("EX Pilot 0.3.0-SNAPSHOT (M2)"));
     }
 
     @Test

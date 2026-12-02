@@ -1,4 +1,4 @@
-# Execvori EX architecture
+# EX Pilot architecture
 
 This document describes the M2 implementation and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) defines the adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records durable control and [ADR 0006](adr/0006-optional-codex-app-server.md) records the optional Codex process boundary. Implementation status and observed real-provider acceptance are tracked separately in [M2 verification](verification/m2.md).
 

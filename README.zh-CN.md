@@ -1,6 +1,8 @@
-# Execvori EX
+# EX Pilot
 
-<img src="assets/ex-brand/icon.png" width="80" height="80" alt="Execvori EX logo" />
+> 原名 Execvori EX；现有仓库、应用标识、CLI 与数据路径保持兼容，目标仓库名为 ex-pilot。
+
+<img src="assets/ex-brand/icon.png" width="80" height="80" alt="EX Pilot logo" />
 
 **统一 AI 智能体控制与执行平台**
 
@@ -8,11 +10,11 @@
 
 [English](README.md) · [开发指南](docs/development.md) · [架构](docs/architecture.md) · [开发路线](docs/roadmap.md)
 
-Execvori EX 是本地优先的 AI Agent 管理与执行平台，长期采用第三方运行时适配与自研 Harness 并行发展的路线。
+EX Pilot 是本地优先的 AI Agent 管理与执行平台，长期采用第三方运行时适配与自研 Harness 并行发展的路线。
 
 ## 当前范围：M2 可选 Codex 接入
 
-Execvori 已具备 SQLite 项目、会话、任务、事件与审批存储，以及本地 WebFlux API 和 CLI。M2 加入可选的 Codex app-server 适配、明确的工作区授权、受管理的子进程执行、工具事件及文本产物留存。**Codex 默认关闭。** 无需供应商账号即可继续使用确定性的 stub 演示运行时。
+EX Pilot 已具备 SQLite 项目、会话、任务、事件与审批存储，以及本地 WebFlux API 和 CLI。M2 加入可选的 Codex app-server 适配、明确的工作区授权、受管理的子进程执行、工具事件及文本产物留存。**Codex 默认关闭。** 无需供应商账号即可继续使用确定性的 stub 演示运行时。
 
 | 已提供 | 后续计划 |
 | --- | --- |
@@ -25,7 +27,7 @@ Execvori 已具备 SQLite 项目、会话、任务、事件与审批存储，以
 
 适配器实现与实际验收证据分别记录。`scripts/m2-smoke.py` 使用明确标注的模拟协议进程，不能证明真实模型调用或供应商沙箱有效。`scripts/m2-codex-smoke.py` 是需要明确启用的真实验收：真实 Codex 修改必须修复一个原本失败的独立验证程序，并观察真实进程的取消与故障处理。当前结果及环境阻塞见 [M2 验收记录](docs/verification/m2.md)。版本和登录预检成功，不代表 app-server 能启动、模型可用或额度充足。
 
-提示词、工作区路径、工具输出和运行历史以明文保存在 SQLite 中。启用后的 Codex 任务可以向配置的供应商发送项目上下文，并修改授权的 Git 工作区。Execvori 不读取或复制 Codex 认证文件，不提供订阅，也不存储供应商凭据。启用前请阅读[本地执行边界](docs/security/threat-model.md)。
+提示词、工作区路径、工具输出和运行历史以明文保存在 SQLite 中。启用后的 Codex 任务可以向配置的供应商发送项目上下文，并修改授权的 Git 工作区。EX Pilot 不读取或复制 Codex 认证文件，不提供订阅，也不存储供应商凭据。启用前请阅读[本地执行边界](docs/security/threat-model.md)。
 
 ## 本地 Web 控制台（M3 开发中）
 

@@ -263,7 +263,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
 <template>
   <div class="app">
     <header class="topbar">
-      <div class="brand"><div class="mark" aria-hidden="true"><span>EV</span><small>EX</small></div><div><h1>Execvori EX</h1><p>{{ t('subtitle') }}</p></div></div>
+      <div class="brand"><div class="mark" aria-hidden="true"><span>EV</span><small>EX</small></div><div><h1>EX Pilot</h1><p>{{ t('subtitle') }}</p></div></div>
       <div class="top-tools">
         <span class="local-tag">{{ t('localOnly') }}</span>
         <label><span>{{ t('language') }}</span><select v-model="locale" aria-label="Language"><option value="system">{{t('system')}}</option><option value="en">English</option><option value="zh">简体中文</option></select></label>
@@ -384,6 +384,6 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
         </template>
       </main>
     </div>
-    <footer><span>{{system?.version??'Execvori EX'}} · {{system?.milestone??'—'}} · {{system?.storageMode??'—'}}</span><span>{{busy?t('busy'):t('localOnly')}}</span></footer>
+    <footer><span>{{system?.version??'EX Pilot'}} · {{system?.milestone??'—'}} · {{system?.storageMode??'—'}}</span><span>{{busy?t('busy'):t('localOnly')}}</span></footer>
   </div>
 </template>

@@ -1,4 +1,4 @@
-# Contributing to Execvori EX
+# Contributing to EX Pilot
 
 Start with the [development guide](docs/development.md), [architecture](docs/architecture.md) and [roadmap](docs/roadmap.md). Work toward the next verified vertical slice and keep implemented behavior distinct from planned features.
 

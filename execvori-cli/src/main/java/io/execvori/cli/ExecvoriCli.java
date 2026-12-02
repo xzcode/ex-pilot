@@ -12,7 +12,7 @@ import java.util.stream.Collectors;
 /** Framework-free CLI for exercising the same runtime facade as the local server. */
 public final class ExecvoriCli {
     public static final String VERSION = implementationVersion();
-    private static final String DEFAULT_PROMPT = "Verify the Execvori EX M0 runtime contract.";
+    private static final String DEFAULT_PROMPT = "Verify the EX Pilot M0 runtime contract.";
     private final DemoService demos;
 
     public ExecvoriCli() {
@@ -54,7 +54,7 @@ public final class ExecvoriCli {
                 }
                 case "version", "--version", "-V" -> {
                     requireSingleArgument(args);
-                    out.println("Execvori EX " + VERSION + " (M2)");
+                    out.println("EX Pilot " + VERSION + " (M2)");
                 }
                 case "runtimes" -> {
                     if (args.length == 2 && "status".equals(args[1])) {
@@ -74,7 +74,7 @@ public final class ExecvoriCli {
                 }
                 case "doctor" -> {
                     requireSingleArgument(args);
-                    out.println("Execvori EX " + VERSION + " (M2)");
+                    out.println("EX Pilot " + VERSION + " (M2)");
                     out.println("Java: " + Runtime.version());
                     out.println("Local demo storage: IN_MEMORY (not persisted)");
                     out.println("Persistent commands: local HTTP control server backed by SQLite.");
@@ -134,7 +134,7 @@ public final class ExecvoriCli {
     }
 
     private static void printHelp(PrintWriter out) {
-        out.println("Execvori EX " + VERSION + " — local M2 command line");
+        out.println("EX Pilot " + VERSION + " — local M2 command line");
         out.println("Usage: java -jar execvori-cli-" + VERSION + ".jar [--server URL] <command>");
         out.println();
         out.println("Commands:");
