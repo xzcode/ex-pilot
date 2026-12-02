@@ -127,7 +127,15 @@ def exercise(args, jars, evidence, checks, facts):
     with tempfile.TemporaryDirectory(prefix="execvori-m11-") as temporary:
         root = Path(temporary)
         workspace = root / "工作区 with spaces"; workspace.mkdir()
-        database = root / "controller 中文.sqlite"
+        # An unmodified Windows JDK can encode argv through its legacy process code
+        # page before Java starts. The bundled launcher's existing UTF-8 manifest
+        # owns Unicode-argument acceptance; core still verifies Unicode stored data.
+        unicode_arguments = os.name != "nt" or bool(args.resources)
+        database = root / ("controller 中文.sqlite" if unicode_arguments else "controller with spaces.sqlite")
+        if not unicode_arguments:
+            require(str(root).isascii(), "Use an ASCII temporary directory or the bundled Windows runtime for this host-JDK gate")
+        facts["pathCoverage"] = {"unicodePathArguments": unicode_arguments, "spacesInPaths": True,
+                                 "unicodeStoredHistory": False, "runtimeMode": "BUNDLED" if args.resources else "HOST_JDK"}
         servers = []
         try:
             active = Server(args.java, jars["server"], database, evidence / "initial-server.log", args.startup_timeout)
@@ -142,9 +150,9 @@ def exercise(args, jars, evidence, checks, facts):
             require(cli("--server", base, "system", "info") == info, "HTTP and packaged CLI diagnostics differ")
             passed("Matching product/build metadata and redacted local HTTP/CLI diagnostics")
 
-            project = successful(base, "/api/v1/projects", {"name": "M11 retained history", "workspace": str(workspace)})
+            project = successful(base, "/api/v1/projects", {"name": "M11 retained history 中文", "workspace": str(workspace)})
             session = successful(base, "/api/v1/sessions", {"projectId": project["id"], "runtimeId": "stub"})
-            run = successful(base, "/api/v1/runs", {"sessionId": session["id"], "prompt": "Preserve this verified history", "scenario": "normal"})
+            run = successful(base, "/api/v1/runs", {"sessionId": session["id"], "prompt": "Preserve this verified history 中文", "scenario": "normal"})
             run_id = run["run"]["id"]
             M1.wait_state(base, run_id, {"SUCCEEDED"})
             events = M1.events(base, run_id)
@@ -161,7 +169,10 @@ def exercise(args, jars, evidence, checks, facts):
             passed("Cross-process database ownership prevents online maintenance without changing history")
 
             before_hash, before_dump = digest(database), data_dump(database)
-            backup = root / "备份 snapshot.sqlite"
+            require("工作区 with spaces" in before_dump and "M11 retained history 中文" in before_dump
+                    and "Preserve this verified history 中文" in before_dump, "Unicode workspace/name/prompt history was not retained")
+            facts["pathCoverage"]["unicodeStoredHistory"] = True
+            backup = root / ("备份 snapshot.sqlite" if unicode_arguments else "backup snapshot.sqlite")
             receipt = cli("storage", "backup", "--database", database, "--output", backup)
             require(receipt["kind"] == "BACKUP" and receipt["consistent"] and receipt["recoveryQuarantined"]
                     and receipt["sha256"] == digest(backup), "Backup receipt is not verified/quarantined")
@@ -173,7 +184,7 @@ def exercise(args, jars, evidence, checks, facts):
             facts["backup"] = {key: receipt[key] for key in ["schemaVersion", "bytes", "sha256", "consistent", "recoveryQuarantined", "kind"]}
             passed("Packaged offline CLI creates a consistent checksummed snapshot preserving exact business history")
 
-            recovered = root / "恢复 recovery.sqlite"
+            recovered = root / ("恢复 recovery.sqlite" if unicode_arguments else "restored recovery.sqlite")
             cli("storage", "restore", "--backup", backup, "--sha256", "0" * 64, "--output", recovered, succeeds=False)
             require(not recovered.exists(), "Wrong-hash recovery published a file")
             recovery = cli("storage", "restore", "--backup", backup, "--sha256", receipt["sha256"], "--output", recovered)

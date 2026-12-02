@@ -163,6 +163,12 @@ For example, with `EX_RESOURCES` set to the installed package's `resources` dire
 ```
 
 On Windows use `runtime\bin\java.exe`; in PowerShell invoke a quoted executable path with `&`.
+Use this bundled Windows runtime when command arguments contain Chinese or other characters
+outside the host's active code page. An unmodified Windows JDK launcher can lose those characters
+before Java receives its arguments; changing Java's file encoding cannot reconstruct them.
+The bundled launcher already carries the documented UTF-8 process manifest. Core host-JDK tests
+therefore report ASCII argument-path coverage on Windows, while the bundled data gate requires
+actual Chinese/spaced database, backup and recovery paths. Both verify Unicode stored history.
 Keep the entire package available, including runtime libraries and notices. Java dependency
 notices are copied from the exact nested artifacts into `resources/notices/java`; the package
 also retains Java runtime and Rust dependency notices.

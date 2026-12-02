@@ -28,6 +28,20 @@ def run(argv, **kwargs):
     return subprocess.run(argv, cwd=ROOT, check=True, text=True, encoding="utf-8", **kwargs)
 
 
+def runtime_architecture(java):
+    # jlink's generated release file does not promise an OS_ARCH entry. Ask the
+    # actual bundled VM, retaining only this property rather than logging settings.
+    probe = run([str(java), "-XshowSettings:properties", "-version"], capture_output=True, timeout=30)
+    values = [line.strip().removeprefix("os.arch = ") for line in probe.stderr.splitlines()
+              if line.strip().startswith("os.arch = ")]
+    if len(values) != 1:
+        raise SystemExit("The bundled Java runtime did not report one verifiable architecture")
+    architecture = {"amd64": "x86_64", "x86_64": "x86_64", "arm64": "aarch64", "aarch64": "aarch64"}.get(values[0].lower())
+    if architecture is None:
+        raise SystemExit("The bundled Java runtime reports an unsupported architecture")
+    return architecture
+
+
 def java_notices(jar, stage):
     """Retain notices from the exact nested artifacts, also covering the bundled shaded CLI."""
     inventory = []
@@ -144,11 +158,9 @@ def main():
         arch = {"amd64": "x86_64", "x86_64": "x86_64", "arm64": "aarch64", "aarch64": "aarch64"}.get(platform.machine().lower())
         if os_name is None or arch is None:
             raise SystemExit("This platform/architecture has no supported native package profile")
-        release = (stage / "runtime/release").read_text(encoding="utf-8")
-        runtime_arch = next((line.split("=", 1)[1].strip('"') for line in release.splitlines() if line.startswith("OS_ARCH=")), "")
-        runtime_arch = {"amd64": "x86_64", "x86_64": "x86_64", "arm64": "aarch64", "aarch64": "aarch64"}.get(runtime_arch.lower())
+        runtime_arch = runtime_architecture(stage / "runtime/bin" / f"java{suffix}")
         if runtime_arch != arch:
-            raise SystemExit("The bundled JDK architecture does not match the native package target")
+            raise SystemExit(f"The bundled JDK architecture {runtime_arch} does not match the native package target {arch}")
         inventory = {"formatVersion": 1, "product": product["product"], "version": product["releaseVersion"],
                      "buildRevision": product["buildRevision"], "jdk": version, "os": os_name, "arch": arch, "files": manifest}
         (stage / "manifest.json").write_text(json.dumps(inventory, indent=2) + "\n", encoding="utf-8")

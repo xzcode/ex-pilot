@@ -47,12 +47,26 @@ async function copy() {
   try { await navigator.clipboard.writeText(captured); if (!disposed && captured === summary.value && !loading.value && !failed.value) copied.value = true }
   catch { if (!disposed && captured === summary.value && !loading.value && !failed.value) copyFailed.value = true }
 }
+function keepFocusInDialog(event: KeyboardEvent) {
+  if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey || !dialog.value?.open) return
+  // Native modality makes the page inert, but boundary Tab navigation can still leave the dialog.
+  const controls = Array.from(dialog.value.querySelectorAll<HTMLElement>('button, summary, [tabindex]'))
+    .filter(element => element.tabIndex >= 0 && !element.matches(':disabled')
+      && element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden')
+  const first = controls[0], last = controls.at(-1)
+  if (!first || !last) return
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault(); last.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault(); first.focus()
+  }
+}
 onMounted(() => { dialog.value?.showModal(); void refresh() })
 onUnmounted(() => { disposed = true; abort.abort(); dialog.value?.close() })
 </script>
 
 <template>
-  <dialog ref="dialog" class="about-dialog" aria-labelledby="about-title" aria-describedby="about-note" @close="emit('close')">
+  <dialog ref="dialog" class="about-dialog" aria-labelledby="about-title" aria-describedby="about-note" @keydown="keepFocusInDialog" @close="emit('close')">
     <header class="about-heading"><div><p class="eyebrow">Execvori EX</p><h2 id="about-title">{{t('aboutTitle')}}</h2></div><button type="button" :aria-label="t('aboutClose')" autofocus @click="dialog?.close()">{{t('close')}}</button></header>
     <p id="about-note" class="muted">{{t('aboutNote')}}</p>
     <p v-if="loading" class="about-status muted" role="status">{{t('busy')}}</p>
