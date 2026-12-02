@@ -111,11 +111,19 @@ class WorkbenchServiceTest {
     @Test
     void explicitProviderDisableIsAtomicWhileAnActualConfiguredRunAwaitsApproval() throws Exception {
         AtomicReference<String> authorization = new AtomicReference<>();
+        AtomicBoolean toolResultSeen = new AtomicBoolean();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/v1/chat/completions", exchange -> {
             authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
-            exchange.getRequestBody().readAllBytes();
-            String response = "data: {\"id\":\"fixture\",\"object\":\"chat.completion.chunk\",\"model\":\"fixture-model\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"read_once\",\"type\":\"function\",\"function\":{\"name\":\"read_file\",\"arguments\":\"{\\\"path\\\":\\\"notes.txt\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n"
+            boolean hasToolResult = false;
+            for (var message : new ObjectMapper().readTree(exchange.getRequestBody()).path("messages")) {
+                if ("tool".equals(message.path("role").asText())
+                        && "read_once".equals(message.path("tool_call_id").asText())) hasToolResult = true;
+            }
+            toolResultSeen.set(hasToolResult);
+            String response = (hasToolResult
+                    ? "data: {\"id\":\"fixture\",\"object\":\"chat.completion.chunk\",\"model\":\"fixture-model\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"The file request was declined. No further tools are needed.\"},\"finish_reason\":\"stop\"}]}\n\n"
+                    : "data: {\"id\":\"fixture\",\"object\":\"chat.completion.chunk\",\"model\":\"fixture-model\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"read_once\",\"type\":\"function\",\"function\":{\"name\":\"read_file\",\"arguments\":\"{\\\"path\\\":\\\"notes.txt\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n")
                     + "data: {\"id\":\"fixture\",\"object\":\"chat.completion.chunk\",\"model\":\"fixture-model\",\"choices\":[],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5,\"total_tokens\":15}}\n\n"
                     + "data: [DONE]\n\n";
             exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
@@ -145,8 +153,10 @@ class WorkbenchServiceTest {
             assertEquals(before, fixture.workbench.snapshot().revision());
             assertArrayEquals(encrypted, Files.readAllBytes(settings.resolve("settings.bin")));
             assertEquals("Bearer private-fixture-key", authorization.get());
-            fixture.executions.cancel(run.run().id());
-            await(fixture.executions, run.run().id(), RunState.CANCELED);
+            var approval = fixture.executions.approvals(run.run().id()).getFirst();
+            fixture.executions.decide(approval.id(), false);
+            await(fixture.executions, run.run().id(), RunState.SUCCEEDED);
+            assertTrue(toolResultSeen.get());
             // The control-plane worker also relinquishes its active session before configuration revocation.
             Snapshot disabled = null;
             for (int i = 0; i < 100 && disabled == null; i++) {

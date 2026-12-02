@@ -51,6 +51,8 @@ class WorkbenchExecutionTest {
                 var inside = service.createProject("Nested private directory", nested.toString());
                 assertThrows(io.execvori.control.WorkspaceAuthorizationException.class,
                         () -> service.authorizeWorkspace(inside.id(), nested.toString(), true));
+                // Retire the broad legacy grant before authorizing a different project inside its old scope.
+                assertFalse(service.authorizeWorkspace(oldProject.id(), broad.toString(), false).authorized());
                 var separate = project(service, ordinary);
                 var session = service.createSession(separate.id(), "native-api");
                 var run = service.startRun(session.id(), "Allowed ordinary workspace", "normal");
@@ -232,7 +234,9 @@ class WorkbenchExecutionTest {
             var failed = terminal(store, session, RunState.FAILED, false);
             var uncertain = terminal(store, session, RunState.SUCCEEDED, true);
             var remote = store.createSession(new Session(UUID.randomUUID(), project.id(), "remote", Instant.now()));
-            var remoteRun = terminal(store, remote, RunState.SUCCEEDED, false);
+            // No remote lease was delivered by this fixture, so only cancellation has valid terminal evidence.
+            var remoteRun = terminal(store, remote, RunState.CANCELED, false);
+            var normal = terminal(store, session, RunState.SUCCEEDED, false);
             FakeRuntime remoteRuntime = new FakeRuntime() { @Override public RuntimeDescriptor descriptor() {
                 return new RuntimeDescriptor("remote", "Remote fixture", "1", Set.of()); } };
             FakeRuntime engineeringRuntime = new FakeRuntime() { @Override public RuntimeDescriptor descriptor() {
@@ -240,8 +244,8 @@ class WorkbenchExecutionTest {
             try (var service = new ExecutionService(store, 1, List.of(profile, remoteRuntime, engineeringRuntime))) {
                 assertThrows(StoreConflictException.class, () -> service.followUpContext(failed.run().id()));
                 assertThrows(StoreConflictException.class, () -> service.followUpContext(uncertain.run().id()));
-                assertThrows(StoreConflictException.class, () -> service.followUpContext(remoteRun.run().id()));
-                var normal = terminal(store, session, RunState.SUCCEEDED, false);
+                var remoteRefusal = assertThrows(StoreConflictException.class, () -> service.followUpContext(remoteRun.run().id()));
+                assertEquals("This runtime does not support portable local conversation follow-up", remoteRefusal.getMessage());
                 var context = service.followUpContext(normal.run().id());
                 assertThrows(StoreConflictException.class, () -> service.followUp(normal.run().id(), "remote", "No", context.sha256(), "remote-target"));
                 assertThrows(StoreConflictException.class, () -> service.followUp(normal.run().id(), "engineering", "No", context.sha256(), "engineering-target"));
@@ -271,7 +275,11 @@ class WorkbenchExecutionTest {
         var run = store.createRun(new ManagedRun(Run.queued(UUID.randomUUID(), session.id(), now), "Stored conversation", "normal", null));
         store.append(run.run().id(), UUID.randomUUID(), "control", EventType.STATE_CHANGED,
                 new EventPayload.StateChanged(RunState.QUEUED, RunState.RUNNING), RunState.QUEUED, RunState.RUNNING, now);
-        if (uncertain) store.beginOperation(run.run().id(), "unknown", "model", "Uncertain remote outcome", now);
+        if (uncertain) {
+            store.saveCheckpoint(run.run().id(),
+                    new RuntimeCheckpoint("fixture-v1", "Stored safe boundary", "Before the uncertain fixture operation"), now);
+            store.beginOperation(run.run().id(), "unknown", "model", "Uncertain remote outcome", now);
+        }
         store.append(run.run().id(), UUID.randomUUID(), session.runtimeId(), EventType.RUN_FINISHED,
                 new EventPayload.RunFinished(state, "Stored fixture"), RunState.RUNNING, state, now);
         return store.findRun(run.run().id()).orElseThrow();

@@ -119,6 +119,8 @@ class MigrationV2Test {
                 assertTrue(rows.next());
                 assertEquals(8, rows.getInt(1));
                 assertTrue(rows.next());
+                assertEquals(9, rows.getInt(1));
+                assertTrue(rows.next());
                 assertEquals(10, rows.getInt(1));
                 assertFalse(rows.next());
             }
