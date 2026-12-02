@@ -18,7 +18,7 @@ Use Node.js 24 (at least 22.12) and JDK 21. From the repository root:
     npm run build
     cd ../..
     ./mvnw -B -ntp clean verify
-    java -jar execvori-server/target/execvori-server-0.11.0-SNAPSHOT.jar
+    java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar
 
 On Windows use mvnw.cmd. Open http://127.0.0.1:7820/ directly in a modern browser. Use the
 actual loopback port if overridden. Maven copies the locally built apps/web/dist into the

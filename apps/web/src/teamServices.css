@@ -1,0 +1,80 @@
+.teams-panel { min-width:0; display:flex; flex-direction:column; gap:16px }
+.teams-heading { align-items:flex-start; margin:0 }
+.teams-heading>div:first-child { min-width:0 }
+.teams-heading p { margin-top:5px; max-width:760px }
+.teams-heading .actions { justify-content:flex-end }
+.teams-layout { display:grid; grid-template-columns:minmax(185px,.26fr) minmax(0,1fr); align-items:start; gap:16px; min-width:0 }
+.teams-list,.teams-detail,.teams-create-form { background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:14px; box-shadow:var(--shadow); min-width:0 }
+.teams-list { position:sticky; top:12px }
+.teams-list h3 { margin-bottom:10px }
+.teams-list-item { width:100%; text-align:left; white-space:normal; margin-bottom:7px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:7px; min-width:0; font-weight:400 }
+.teams-list-item b { min-width:0; overflow-wrap:anywhere }
+.teams-list-item small { width:100%; color:var(--muted); font-size:11px }
+.teams-list-item.active { background:var(--selected); border-color:var(--accent) }
+.teams-detail { display:flex; flex-direction:column; gap:20px }
+.teams-detail>.section-title { margin:0; align-items:flex-start; flex-wrap:wrap }
+.teams-detail h2 { font-size:18px; overflow-wrap:anywhere }
+.teams-identity { display:flex; flex-wrap:wrap; gap:6px 12px; color:var(--muted); font-size:11px }
+.teams-section { border-top:1px solid var(--line); padding-top:16px; min-width:0 }
+.teams-section>.section-title { align-items:flex-start; flex-wrap:wrap }
+.teams-section>p { margin-bottom:10px }
+.teams-error { color:var(--danger); padding:10px 12px; border:1px solid var(--danger); border-radius:7px; display:flex; justify-content:space-between; align-items:flex-start; gap:10px; overflow-wrap:anywhere }
+.teams-success { background:var(--selected); border:1px solid var(--line); border-radius:7px; padding:10px 12px }
+.teams-success p { margin-top:4px }
+.teams-unconfirmed .actions { margin-top:9px }
+.teams-form { display:flex; flex-direction:column; gap:12px; padding:12px; background:var(--input); border:1px solid var(--line); border-radius:7px; min-width:0 }
+.teams-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; min-width:0 }
+.teams-form input:not([type=checkbox]),.teams-form select { width:100% }
+.teams-checkboxes { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px }
+.teams-checkbox { display:flex; flex-direction:row; align-items:flex-start; gap:8px; min-width:0; font-weight:400; color:var(--ink); overflow-wrap:anywhere }
+.teams-checkbox input { margin-top:3px; flex-shrink:0 }
+.teams-form fieldset { border:0; padding:0; margin:0; min-width:0 }
+.teams-form legend { font-weight:600; color:var(--muted); font-size:12px; margin-bottom:8px; user-select:none }
+.teams-resource-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:14px }
+.teams-resource-card { display:flex; flex-direction:column; gap:10px; min-width:0 }
+.teams-resource-list { display:flex; flex-direction:column; gap:6px; padding:0; margin:0; list-style:none }
+.teams-resource-list li { padding:9px; border:1px solid var(--line); border-radius:6px; background:var(--input); min-width:0; display:flex; flex-direction:column; gap:3px }
+.teams-resource-list b,.teams-resource-list code { overflow-wrap:anywhere }
+.teams-resource-list code { color:var(--muted); font-size:10px }
+.teams-member-list,.teams-audit-list,.teams-usage-list { display:flex; flex-direction:column; gap:8px; min-width:0 }
+.teams-member,.teams-audit,.teams-usage-row { background:var(--input); border:1px solid var(--line); border-radius:7px; padding:11px; min-width:0 }
+.teams-member .section-title,.teams-audit .section-title,.teams-usage-row .section-title { margin-bottom:7px; align-items:flex-start; flex-wrap:wrap }
+.teams-member b,.teams-audit b { overflow-wrap:anywhere }
+.teams-member .actions { margin-top:10px }
+.teams-scope-list { display:flex; flex-wrap:wrap; gap:5px; margin:7px 0 }
+.teams-scope-list span { border:1px solid var(--line); border-radius:4px; padding:3px 6px; font-size:11px; overflow-wrap:anywhere }
+.teams-member time,.teams-audit time,.teams-usage-row time { color:var(--muted); font-size:11px }
+.teams-invitation { border:1px solid var(--accent); background:var(--selected); border-radius:7px; padding:12px; display:flex; flex-direction:column; gap:9px; min-width:0 }
+.teams-invitation code { user-select:text; overflow-wrap:anywhere; display:block; padding:10px; background:var(--input); border:1px solid var(--line); border-radius:5px; font-size:13px }
+.teams-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:12px 0 }
+.teams-metric { padding:11px; background:var(--input); border:1px solid var(--line); border-radius:7px; min-width:0 }
+.teams-metric dt { color:var(--muted); font-size:11px; overflow-wrap:anywhere }
+.teams-metric dd { margin:5px 0 0; font-size:20px; font-weight:700; overflow-wrap:anywhere }
+.teams-metric dd.unknown { font-size:13px; color:var(--muted); padding-top:4px }
+.teams-facts { display:grid; grid-template-columns:minmax(90px,.35fr) minmax(0,1fr); gap:5px 10px; margin:8px 0 0; font-size:11px }
+.teams-facts dt { color:var(--muted) }
+.teams-facts dd { margin:0; min-width:0; overflow-wrap:anywhere }
+.teams-facts code { font-size:10px }
+.teams-muted { color:var(--muted); font-size:11px; overflow-wrap:anywhere }
+.teams-inline-error { color:var(--danger); overflow-wrap:anywhere; font-size:12px; padding:8px 0 }
+.teams-panel .pager { gap:8px }
+.teams-panel .pager button { white-space:normal }
+@media(max-width:1100px) {
+  .teams-layout { grid-template-columns:minmax(170px,.28fr) minmax(0,1fr) }
+  .teams-resource-grid { grid-template-columns:1fr }
+}
+@media(max-width:760px) {
+  .teams-layout { grid-template-columns:1fr }
+  .teams-list { position:static }
+  .teams-heading { flex-direction:column }
+  .teams-heading .actions { justify-content:flex-start }
+}
+@media(max-width:480px) {
+  .teams-fields,.teams-metrics { grid-template-columns:1fr }
+  .teams-list,.teams-detail,.teams-create-form { padding:11px }
+  .teams-form { padding:10px }
+  .teams-facts { grid-template-columns:1fr; gap:2px }
+  .teams-facts dd { margin-bottom:5px }
+  .teams-panel button { white-space:normal }
+  .teams-checkboxes { grid-template-columns:1fr 1fr }
+}

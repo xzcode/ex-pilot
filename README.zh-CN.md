@@ -10,14 +10,26 @@
 
 Execvori EX 是本地优先的 AI Agent 管理与执行平台，长期采用第三方运行时适配与自研 Harness 并行发展的路线。
 
-## 当前范围：M11 质量与产品化（开发候选版本）
+## 当前范围：M12 团队治理与商业服务基础
+
+M12 新增团队对项目和已有 Worker 的明确归属、成员范围内的设备配对、带版本检查的策略、
+真实任务准入与调度限制，以及不产生费用的用量报告。本机管理员仍管理整个部署；资源经过明确纳管后
+才受团队策略约束，团队不会扩大 M9 人类访问权限，也不会替代 M8 Worker 或工程操作的授权。
+
+Java 工件版本为 **0.12.0-SNAPSHOT**，Web／桌面版本为 **0.12.0**。数据库新增 schema 9，
+升级继续使用 M11 的迁移前验证快照。实现和最终源码验收正在 `milestone/m12-team-governance`
+分支推进，叠加于已经完成验收的 M11 文档版本。[团队服务指南](docs/team-services.md)说明归属、
+配对、策略、用量与商业边界；[M12 验收记录](docs/verification/m12.md)按实际执行记录各项结果。
+本阶段不创建云资源、订阅、发票或扣款；托管资源采购、外部身份、定价结算和公网部署保留为独立接入项。
+
+## 已验收 M11 基线：质量与产品化
 
 M11 新增完整安装包校验、统一产品与构建标识、自带的离线数据检查／备份／隔离恢复工具，以及迁移前快照。
 恢复副本保持隔离，不会因还原旧文件而重启旧任务或恢复已撤销的设备权限。各面板和标签页共享语言与主题偏好，
 完整支持英文／中文和四种主题；本机“关于”界面提供明确限制字段的诊断摘要。三种适配器使用统一任务评测入口，
 协议契约通过与独立验证后的任务成功分别记录。
 
-产品版本已统一为 **0.11.0-SNAPSHOT／0.11.0**。**M11 实现与本阶段无需外部账号的全部验收项已完成。**
+M11 基线使用 **0.11.0-SNAPSHOT／0.11.0**。**M11 实现与本阶段无需外部账号的全部验收项已完成。**
 已验收源码 [8ff15d30](https://github.com/xzcode/execvori-ex/commit/8ff15d30fd1f16384d87c3c3ecc53973d245aa3a)
 通过[核心 CI](https://github.com/xzcode/execvori-ex/actions/runs/46805409032)和
 [原生包 CI](https://github.com/xzcode/execvori-ex/actions/runs/46805408890)：
@@ -39,7 +51,7 @@ M11 夹具评测在 Linux 和 macOS 各通过 18 项契约；Windows 实际执�
 本次仅文档收尾，不改变已验收实现；CI 证据仍绑定上述实现提交。
 完整范围、任务与产物标识见[产品质量与数据保护指南](docs/product-quality.md)和
 [M11 验收记录](docs/verification/m11.md)。真实供应商及账号验收继续延期并单独跟踪；
-软件包仍是未签名的开发候选版本，升级采用手动更换完整包。**M12 尚未启动。**
+软件包仍是未签名的开发候选版本，升级采用手动更换完整包。M12 当前进展见上文。
 
 M10 新增默认关闭的宿主固定命令目录：按顺序执行 **构建 → 测试 → 审查**，逐步审批，
 持久化不可变计划与证据，再由用户明确审阅结果、接纳具体里程碑。Git 精确 index 提交、
@@ -90,10 +102,11 @@ CLI、Vue 控制台和 Tauri 桌面端。可选 Codex、Claude Code、OpenCode �
 共用工作区授权、持久化事件、取消和恢复流程。原生 Harness 提供直连流式模型 HTTP、类型化文件工具、
 逐次审批的固定命令、上下文压缩及显式检查点续跑。M6 新增可选本地 MCP 工具、版本与 SHA-256
 固定的 Skills，以及按目录生效的仓库指令优先级，继续保留持久化操作日志和 HTTP/CLI 提交去重。
-**所有模型运行时、本地扩展、远程执行和用户 HTTPS 入口默认关闭。** 确定性 stub 和 M4/M5/M6/M7/M8/M9/M10/M11 模拟验收无需供应商账号。
+**所有模型运行时、本地扩展、远程执行和用户 HTTPS 入口默认关闭。** 确定性 stub 和 M4/M5/M6/M7/M8/M9/M10/M11/M12 模拟验收无需供应商账号。
 
 | 已实现 | 后续阶段 |
 | --- | --- |
+| 明确的团队／项目／Worker 归属、成员范围、强制策略和实际用量 | 托管资源采购、外部身份与付费结算 |
 | 完整包校验、本机诊断、离线快照与隔离恢复副本 | 签名发布、自动更新及明确审阅后的恢复激活 |
 | 持久化项目、会话、任务、审批、产物和幂等提交 | 真实供应商任务级效果评测 |
 | 原生模型 API、类型化工具循环、文件/命令审批和预算 | 更多受支持的工具模式 |
@@ -189,7 +202,7 @@ Worker 主动向控制端连接，核对操作者固定的证书摘要，并在�
 同一个服务端 JAR 提供独立 Worker 入口：
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.11.0-SNAPSHOT.jar worker --config /absolute/private/worker.json
+java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar worker --config /absolute/private/worker.json
 ```
 
 每个 Worker 同时处理一个尚未解决的租约。心跳续租，重连只重传已保留的同一份证据；租约过期、撤销或任一进程重启后，
@@ -239,7 +252,7 @@ Skill 脚本。来源或配置变化会拒绝旧检查点续跑；实时 MCP 目
 Claude Code 先通过自己的受支持 CLI 安装和登录，再显式启用适配器：
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.11.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar \
   --execvori.providers.claude.enabled=true \
   --execvori.providers.claude.executable=/absolute/path/to/claude
 ```
@@ -277,13 +290,13 @@ Windows 将 `./mvnw` 换为 `mvnw.cmd`，Python 使用 `python` 或 `py -3`。�
 ## 启动与使用
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.11.0-SNAPSHOT.jar
+java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar
 ```
 
 默认地址为 `http://127.0.0.1:7820`，数据默认保存在 `~/.execvori/execvori.db`。可指定其他本地路径和端口：
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.11.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar \
   --execvori.database.path=/absolute/local/path/execvori.db \
   --server.port=7830
 ```
@@ -291,16 +304,16 @@ java -jar execvori-server/target/execvori-server-0.11.0-SNAPSHOT.jar \
 在另一终端使用 CLI。`--server` 需要放在命令前；省略时使用默认地址：
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar --help
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar projects list
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar projects create \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar --help
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar projects list
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar projects create \
   --name "示例项目" --workspace /absolute/path/to/project
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar sessions create --project PROJECT_ID
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar runs start \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar sessions create --project PROJECT_ID
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar runs start \
   --session SESSION_ID --prompt "检查执行流程" --scenario approval
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar approvals list --run RUN_ID
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar approvals approve APPROVAL_ID
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar runs watch RUN_ID
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar approvals list --run RUN_ID
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar approvals approve APPROVAL_ID
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar runs watch RUN_ID
 ```
 
 将大写 ID 替换为前面命令返回的实际值。持久化 CLI 命令返回 JSON，`runs watch` 接收 SSE。此示例使用默认的 `stub` 运行时；其 `normal`、`approval`、`wait` 场景验证编排，不调用模型或工作区工具。独立 `demo` 命令仍可不启动服务端直接使用，但不会持久化任务。
@@ -310,7 +323,7 @@ java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar runs watch RUN_ID
 另行安装 Codex，并通过其受支持的 CLI 完成登录。启动服务端时显式启用适配器并指定可执行文件：
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.11.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar \
   --execvori.codex.enabled=true \
   --execvori.codex.executable=/absolute/path/to/codex
 ```
@@ -318,14 +331,14 @@ java -jar execvori-server/target/execvori-server-0.11.0-SNAPSHOT.jar \
 项目工作区必须是已有 Git 仓库的根目录。注册项目本身不授予执行权限。创建项目后，确认其完整路径并建立 Codex 会话：
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar runtimes status
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar projects authorize PROJECT_ID \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar runtimes status
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar projects authorize PROJECT_ID \
   --workspace /absolute/path/to/project
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar sessions create \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar sessions create \
   --project PROJECT_ID --runtime codex
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar runs start \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar runs start \
   --session CODEX_SESSION_ID --prompt "说明失败测试的原因，并实施针对性修复"
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar runs artifacts RUN_ID
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar runs artifacts RUN_ID
 ```
 
 Codex 会话仅支持 `normal` 场景。每次尝试使用新的 app-server 进程和供应商线程。适配器请求 workspace-write 沙箱、禁止工具网络访问并采用 `on-request` 审批；开始任务前校验实际工作区和策略。此执行路径还会关闭可选的继承集成。

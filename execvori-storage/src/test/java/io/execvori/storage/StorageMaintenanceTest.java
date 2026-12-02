@@ -46,7 +46,7 @@ class StorageMaintenanceTest {
         String original = sha256(database);
         Path backup = directory.resolve("备份 with spaces.sqlite");
         var receipt = StorageMaintenance.backup(database, backup);
-        assertEquals(8, receipt.schemaVersion());
+        assertEquals(9, receipt.schemaVersion());
         assertEquals(StorageMaintenance.SnapshotKind.BACKUP, receipt.kind());
         assertTrue(receipt.consistent());
         assertTrue(receipt.recoveryQuarantined());
@@ -68,7 +68,7 @@ class StorageMaintenanceTest {
             assertEquals(AclEntryType.ALLOW, acl.getAcl().getFirst().type());
         }
         var info = StorageMaintenance.inspect(backup);
-        assertEquals(8, info.schemaVersion());
+        assertEquals(9, info.schemaVersion());
         assertEquals(Integer.MAX_VALUE, info.headerVersion());
         assertTrue(info.recoveryQuarantined());
         assertEquals("ok", info.integrity());
@@ -139,7 +139,7 @@ class StorageMaintenanceTest {
                 assertEquals(3, process.exitValue(), new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
             } finally { process.destroyForcibly(); }
         }
-        assertEquals(8, StorageMaintenance.inspect(database).schemaVersion());
+        assertEquals(9, StorageMaintenance.inspect(database).schemaVersion());
     }
 
     @Test

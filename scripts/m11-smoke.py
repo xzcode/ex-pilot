@@ -142,9 +142,9 @@ def exercise(args, jars, evidence, checks, facts):
             active = Server(args.java, jars["server"], database, evidence / "initial-server.log", args.startup_timeout)
             servers.append(active); base = active.start()
             info = successful(base, "/api/v1/system/info")
-            require(info["version"] == product["releaseVersion"] and info["milestone"] == "M11"
+            require(info["version"] == product["releaseVersion"] and info["milestone"] == product["milestone"]
                     and info["buildRevision"] == product["buildRevision"]
-                    and info["database"] == {"schemaVersion": 8, "compatibility": "CURRENT", "automaticUpgradeBackup": True}
+                    and info["database"] == {"schemaVersion": 9, "compatibility": "CURRENT", "automaticUpgradeBackup": True}
                     and info["updates"] == {"mode": "MANUAL", "signed": False}, "Product diagnostics misstate the package")
             require(set(info) == {"product", "version", "milestone", "channel", "buildRevision", "javaVersion",
                     "osName", "osArchitecture", "database", "updates"}, "Diagnostics contains unexpected/private fields")
@@ -165,7 +165,7 @@ def exercise(args, jars, evidence, checks, facts):
             require(M1.events(base, run_id) == events, "Refused maintenance changed durable history")
             active.stop()
             inspected = cli("storage", "inspect", "--database", database)
-            require(inspected["schemaVersion"] == 8 and inspected["integrity"] == "ok"
+            require(inspected["schemaVersion"] == 9 and inspected["integrity"] == "ok"
                     and not inspected["recoveryQuarantined"], "Stopped database inspection is incorrect")
             passed("Cross-process database ownership prevents online maintenance without changing history")
 

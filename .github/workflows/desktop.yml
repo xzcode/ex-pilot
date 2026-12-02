@@ -98,6 +98,8 @@ jobs:
         run: python scripts/m3-desktop-smoke.py --resources apps/desktop/src-tauri/resources
       - name: Test bundled product upgrade and offline data protection
         run: python scripts/m11-smoke.py --resources apps/desktop/src-tauri/resources --skip-evaluations
+      - name: Test bundled team governance and usage
+        run: python scripts/m12-smoke.py --resources apps/desktop/src-tauri/resources
       - name: Build native package
         working-directory: apps/desktop
         run: npm run build -- --bundles ${{ matrix.bundles }}
@@ -157,7 +159,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: execvori-desktop-m11-${{ matrix.os }}
+          name: execvori-desktop-m12-${{ matrix.os }}
           path: |
             apps/desktop/src-tauri/target/release/bundle/deb/*.deb
             apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
@@ -165,5 +167,6 @@ jobs:
             apps/desktop/src-tauri/resources/manifest.json
             target/m3-desktop-smoke/
             target/m11-desktop-smoke/
+            target/m12-desktop-smoke/
           if-no-files-found: warn
           retention-days: 14

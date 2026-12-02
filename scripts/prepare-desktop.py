@@ -110,6 +110,7 @@ def main():
         shutil.copy2(ROOT / "LICENSE", stage / "LICENSE")
         shutil.copy2(ROOT / "NOTICE", stage / "NOTICE")
         shutil.copy2(ROOT / "docs/product-quality.md", stage / "DATA-AND-UPGRADES.md")
+        shutil.copy2(ROOT / "docs/team-services.md", stage / "TEAMS-AND-USAGE.md")
         java_notices(jar, stage)
         if os.name == "nt":
             with (stage / "NOTICE").open("a", encoding="utf-8") as notice:

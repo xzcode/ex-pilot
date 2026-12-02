@@ -1,6 +1,6 @@
 # Execvori EX architecture
 
-This document describes execution, supervision and data protection through the M11 candidate and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) defines the adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records durable control, [ADR 0006](adr/0006-optional-codex-app-server.md) the optional Codex process boundary, [ADR 0007](adr/0007-authenticated-remote-worker.md) the separate Worker transport, and [ADR 0008](adr/0008-authenticated-remote-supervision.md) project-scoped human supervision. [ADR 0010](adr/0010-product-quality-and-data-protection.md) records M11 product/data protection. Implementation status and observed real-provider acceptance remain separately tracked.
+This document describes execution, supervision, data protection and team governance through the M12 candidate and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) defines the adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records durable control, [ADR 0006](adr/0006-optional-codex-app-server.md) the optional Codex process boundary, [ADR 0007](adr/0007-authenticated-remote-worker.md) the separate Worker transport, and [ADR 0008](adr/0008-authenticated-remote-supervision.md) project-scoped human supervision. [ADR 0010](adr/0010-product-quality-and-data-protection.md) records M11 product/data protection; [ADR 0011](adr/0011-team-governance-and-usage.md) records M12 governance and observed usage. Implementation status and observed real-provider acceptance remain separately tracked.
 
 ## Module boundaries
 
@@ -383,3 +383,30 @@ headers. Restore checks copied bytes against an explicit SHA-256 and publishes o
 copy. It does not restore current execution authority, external effects or device revocations.
 See [product quality and data protection](product-quality.md) for the operational boundary and
 [M11 verification](verification/m11.md) for actual platform and independent task-contract evidence.
+
+
+## M12 team governance and usage
+
+`control.teams` supplies JDK-only team, policy, membership, fixed-attribution and usage contracts.
+The single-owner SQLite adapter implements schema 9 and all enforcement; local WebFlux/CLI are
+adapters to the same service. The local administrator remains trusted across the deployment.
+Teams are not public tenant identities or independent database/OS sandboxes.
+
+Explicit assignment makes a project/Worker governed. Managed-worktree children inherit ownership.
+The shared run insertion transaction validates policy and freezes attribution for normal, retry,
+continuation, DAG and engineering paths. Queued selection applies policy/quota predicates before
+LIMIT and claim repeats the same check atomically. Guards and unresolved leases continue to count
+under quota; original recovery/cleanup semantics stay authoritative. Existing M8 binding and lease
+admission require same-team resources and both controller/underlying runtime permission.
+
+Team permission changes use M9's access gate before the store; no store callback enters dispatch.
+Member labels are local registrations, and paired devices retain original project/role ceilings.
+Current member/team checks apply to each request and SSE page. Restrictive changes permanently
+revoke affected invitations/devices; relaxation never resurrects old credentials. M9 exposes no
+team management, billing, execution creation or engineering mutation route.
+
+Usage attribution is immutable per run and preserves its admission revision. Unique committed
+MODEL_USAGE events contribute incremental tokens; continuation cumulative values are never summed.
+Reports select runs by creation-time cohort and expose collected time and unknown/partial coverage.
+They have no monetary price or payment state. Existing history is not retroactively assigned.
+See [team services](team-services.md) and [ADR 0011](adr/0011-team-governance-and-usage.md).

@@ -365,3 +365,36 @@ Configuration and operating guidance are in [remote-access.md](../remote-access.
 not native mobile apps, public hosting, relay/push services or a WAN availability guarantee.
 [M9 verification](../verification/m9.md) records its observed checks separately from historical
 [M8 evidence](../verification/m8.md) and the still-distinct live-provider gates.
+
+
+## M12 single-deployment team governance
+
+The local administrator can manage all teams and remains within the existing loopback management
+trust boundary. A team is a governance scope, not a protection boundary against malicious local
+software, a host owner or another OS user. Public multi-tenant service exposure, external identity,
+SSO, cloud isolation and paid settlement are not established by this milestone.
+
+Governance is persistent after explicit resource assignment. Permanent first-version ownership
+and refusal of unresolved resource adoption prevent a routine transfer from relabeling unknown
+work or old usage. Managed-worktree descendants inherit their parent team. Common admission,
+queue filtering and atomic claim enforce runtime/quota restrictions across all supported creation
+paths; unknown guards/leases remain charged against scheduling capacity. Policy changes never
+release uncertainty, automatically cancel/replay an operation or replace Worker cleanup proof.
+
+M9 still authenticates devices, with fixed explicit scope and VIEWER/OPERATOR ceilings. Member
+records are administrator labels, not external identity verification. Legacy access to adopted
+projects is revoked; scoped creation/pairing and every authentication recheck current team policy.
+Suspension, member removal and tightening permanently revoke relevant credentials. Increasing
+scope or re-enabling a team cannot revive a prior token. The access gate orders these changes with
+remote actions before entering the store; it does not hold the store monitor while entering dispatch.
+
+M8 team matching applies in original binding/lease-admission transactions. Teams do not manufacture
+Worker credentials, expand workspace bindings or automatically provision/reassign machines. Already
+issued leases retain their independent heartbeat, evidence and cleanup path during suspension.
+M9 still refuses engineering mutations and all new team administrative routes.
+
+Observed usage contains identifiers, states, timestamps and reported token increments, without
+prompts, paths, artifacts or credentials. Missing token evidence remains unknown; a reported sum
+or local cancellation does not prove supplier billing stopped. Immutable run attribution and unique
+event identities prevent routine reparenting or event replay from rewriting/duplicating the ledger.
+No payment system or monetary claim is added. Full scope: [team services](../team-services.md).

@@ -5,6 +5,8 @@ import static io.execvori.control.access.RemoteAccessProtocol.*;
 import io.execvori.control.ExecutionService;
 import io.execvori.control.store.EventPage;
 import io.execvori.control.store.ExecutionStore;
+import io.execvori.control.store.StoreNotFoundException;
+import io.execvori.control.teams.TeamStore;
 import io.execvori.domain.Approval;
 import io.execvori.domain.ManagedRun;
 import io.execvori.domain.RunArtifact;
@@ -81,6 +83,24 @@ public final class RemoteAccessService {
     public List<InvitationView> invitations(int limit, long offset) {
         page(limit, offset);
         synchronized (gate) { return store.listAccessInvitations(limit, offset); }
+    }
+
+    /** Local team administration still creates the original single-use M9 credential, with a frozen member ceiling. */
+    public Invitation createTeamInvitation(UUID memberId, String name, int ttlSeconds, int sessionSeconds) {
+        name = name(name);
+        if (ttlSeconds < 30 || ttlSeconds > 3600 || sessionSeconds < 60 || sessionSeconds > 604800)
+            throw new IllegalArgumentException("Invitation lifetime must be 30..3600 seconds and session lifetime 60..604800 seconds");
+        if (!(executionStore instanceof TeamStore teams)) throw new IllegalArgumentException("Team governance is unavailable");
+        synchronized (gate) {
+            var member = teams.findTeamMember(Objects.requireNonNull(memberId))
+                    .orElseThrow(() -> new StoreNotFoundException("Team member not found"));
+            Instant now = clock.instant(); String token = secret();
+            InvitationView invitation = new InvitationView(UUID.randomUUID(), name, member.role(), member.projectIds(),
+                    now, now.plusSeconds(ttlSeconds), sessionSeconds, null, null, null);
+            teams.createTeamAccessInvitation(memberId, invitation, digest(INVITATION_DOMAIN, token), now);
+            return new Invitation(invitation.id(), token, name, invitation.role(), invitation.projectIds(),
+                    invitation.createdAt(), invitation.expiresAt(), invitation.sessionSeconds());
+        }
     }
 
     public InvitationView revokeInvitation(UUID id) {

@@ -29,9 +29,10 @@ final class RemoteSqliteRepository {
     private static final String OWNED = "(state IN ('OFFERED','ACTIVE','CANCELING','UNCERTAIN') OR (state='FINISHED' AND processed_sequence<last_sequence))";
     private static final DateTimeFormatter TIME = new DateTimeFormatterBuilder().appendInstant(9).toFormatter();
     private final Connection db;
+    private final TeamSqliteRepository teams;
     private final ObjectMapper json = new ObjectMapper();
     private final RemoteFrameCodec frames = new RemoteFrameCodec();
-    RemoteSqliteRepository(Connection db) { this.db = db; }
+    RemoteSqliteRepository(Connection db, TeamSqliteRepository teams) { this.db = db; this.teams = teams; }
 
     void createEnrollment(UUID id, String name, String hash, Instant expires, Instant now) {
         tx(() -> { update("INSERT INTO remote_enrollments(id,name,token_hash,expires_at,created_at) VALUES(?,?,?,?,?)", id,name,hash,expires,now); return null; });
@@ -79,6 +80,7 @@ final class RemoteSqliteRepository {
     Optional<Binding> binding(UUID project) { return read(() -> one("SELECT * FROM remote_bindings WHERE project_id=?",this::binding,project)); }
     Binding bind(UUID project,UUID worker,String workspace,String runtime,Instant now) {
         return tx(() -> {
+            teams.requireRemoteBinding(project,worker,runtime);
             Worker host = requiredWorker(worker);
             if (host.revokedAt() != null || host.bootId() == null) throw new StoreConflictException("Worker must be enrolled, connected and not revoked");
             Workspace allowed = workspace(host,workspace,runtime);
@@ -107,6 +109,7 @@ final class RemoteSqliteRepository {
                 throw new StoreConflictException("Remote delivery requires the matching claimed, authorized independent run");
             Binding binding = one("SELECT * FROM remote_bindings WHERE project_id=?",this::binding,project)
                     .orElseThrow(() -> new StoreConflictException("Project has no remote workspace binding"));
+            teams.requireRemoteBinding(project,binding.workerId(),binding.runtimeId());
             Worker worker = requiredWorker(binding.workerId());
             if (worker.revokedAt() != null || worker.bootId() == null || worker.lastSeenAt() == null
                     || worker.lastSeenAt().isBefore(now.minus(duration))) throw new StoreConflictException("Bound worker is offline or revoked");
@@ -128,7 +131,13 @@ final class RemoteSqliteRepository {
             var found = one("SELECT * FROM remote_leases WHERE worker_id=? AND boot_id=? AND state IN " + LIVE + " ORDER BY generation LIMIT 1",this::lease,workerId,boot);
             if (found.isEmpty()) return found;
             Lease lease = found.get();
-            if (lease.state() == LeaseState.OFFERED) update("UPDATE remote_leases SET state='ACTIVE' WHERE id=?",lease.id());
+            if (lease.state() == LeaseState.OFFERED) {
+                // A retained offer is not authority to start after local governance changed.
+                // Keep its identity/evidence and expiry; active cleanup is never blocked here.
+                try { teams.requireRemoteBinding(lease.projectId(),lease.workerId(),lease.runtimeId()); }
+                catch (StoreConflictException denied) { return Optional.empty(); }
+                update("UPDATE remote_leases SET state='ACTIVE' WHERE id=?",lease.id());
+            }
             renew(lease.id(),now,duration);
             return one("SELECT * FROM remote_leases WHERE id=?",this::lease,lease.id());
         });

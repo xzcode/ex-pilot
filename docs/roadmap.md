@@ -1,6 +1,6 @@
 # Development roadmap
 
-Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages; M7 local multi-agent implementation and all account-independent gates passed, including final-source three-platform core CI and native packages; M8 secure remote Worker implementation and all account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles. M9 authenticated remote human supervision implementation and all scoped account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles; M10 engineering automation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all twelve Linux browser cases and actual native package lifecycles; M11 quality/productization implementation and all scoped account-independent acceptance gates passed, including final-source three-platform core CI, all sixteen Linux browser cases and actual native package lifecycles; M12 has not started**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M11 verification](verification/m11.md), [M10 verification](verification/m10.md), [M9 verification](verification/m9.md), [M8 verification](verification/m8.md), [M7 verification](verification/m7.md), [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
+Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages; M7 local multi-agent implementation and all account-independent gates passed, including final-source three-platform core CI and native packages; M8 secure remote Worker implementation and all account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles. M9 authenticated remote human supervision implementation and all scoped account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles; M10 engineering automation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all twelve Linux browser cases and actual native package lifecycles; M11 quality/productization implementation and all scoped account-independent acceptance gates passed, including final-source three-platform core CI, all sixteen Linux browser cases and actual native package lifecycles; M12 team governance and commercial-service foundation implementation/acceptance are in progress**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M11 verification](verification/m11.md), [M10 verification](verification/m10.md), [M9 verification](verification/m9.md), [M8 verification](verification/m8.md), [M7 verification](verification/m7.md), [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
 
 | Stage | Scope | Acceptance gate |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ Milestones are acceptance gates, not delivery-date promises. Status: **M1 comple
 | M9 — implementation/account-independent gates passed | Remote/Web/mobile control | Authenticated multi-device run supervision, approvals, logs, artifacts and cancellation |
 | M10 — implementation/account-independent gates passed | Engineering automation | Build/test/review pipeline, milestone tracking, scoped Git/CI/deployment integrations |
 | M11 — implementation/account-independent gates passed | Quality and productization | Verified cross-platform packages, localization/themes, manual upgrades and isolated recovery, adapter contracts and independently verified fixture tasks |
-| M12 — not started | Optional commercial services | Evaluate hosted workers, team access, billing and enterprise policies only after local product viability |
+| M12 — implementation/acceptance in progress | Team governance and commercial-service foundations | Enforced resource/member policies, fixed observed usage, and an explicit hosted-service/billing integration evaluation |
 
 Security, observability, accessibility and validation are continuous requirements, not deferred until late milestones. Do not claim a stage complete if critical real-world acceptance is missing.
 
@@ -253,6 +253,24 @@ and [M11 verification](verification/m11.md). Manual package replacement, schema 
 snapshot recovery and deterministic task-contract checks are the implemented scope. Signed public
 distribution, automatic updates, automatic recovery activation and real-provider task quality are
 not inferred from those gates. Real-provider/account acceptance remains separately deferred, and
-packages remain unsigned development candidates. **M12 has not started.** Its commercial services
-remain an optional evaluation after local product viability; no hosted service, billing or public
-deployment is started by M11.
+packages remain unsigned development candidates. M12 implementation is recorded below; no hosted
+service, billing or public deployment was started by M11.
+
+
+## M12 implementation and acceptance checklist
+
+- [x] Add explicit single-deployment teams, immutable project/Worker ownership, scoped member identities and revision-checked governance audit.
+- [x] Enforce policy in common run admission and atomic claim, preserve managed-worktree inheritance and filter scheduling quotas before pagination.
+- [x] Preserve unknown guards/leases under quota changes; require same-team Worker binding/admission while retaining existing cleanup/evidence authority.
+- [x] Apply member/team restrictions to M9 invitation creation, pairing, authentication, actions and SSE; permanently revoke affected credentials on restrictive changes.
+- [x] Freeze run attribution and report incremental persisted token evidence, unknown/partial coverage and creation-time cohorts without monetary billing claims.
+- [x] Provide local HTTP, CLI and English/Chinese four-theme/mobile team controls without exposing management through M8/M9.
+- [x] Validate schema-8 upgrade protection, retained prior regressions, targeted governance risks and real packaged HTTPS/Worker flows.
+- [ ] Complete final-source three-platform core/native gates and actual browser/visual checks; record exact accepted source and artifacts.
+
+The user authorized M12 development after M11 closure. The implemented scope evaluates optional
+commercial services through concrete local governance and usage foundations. Hosted provisioning,
+external user identity, hostile-tenant isolation, pricing/payment settlement and public deployment
+remain independently specified integrations. Existing provider/account-dependent gates remain deferred.
+See [team services](team-services.md), [ADR 0011](adr/0011-team-governance-and-usage.md) and
+[M12 verification](verification/m12.md). Do not infer paid-service availability from fixture acceptance.

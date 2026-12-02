@@ -8,6 +8,7 @@ import io.execvori.control.engineering.EngineeringRuntime;
 import io.execvori.control.engineering.EngineeringService;
 import io.execvori.control.engineering.EngineeringStore;
 import io.execvori.control.access.RemoteAccessService;
+import io.execvori.control.teams.TeamService;
 import io.execvori.control.remote.RemoteCoordinator;
 import io.execvori.control.remote.RemoteRuntime;
 import io.execvori.control.remote.RemoteWorkerStore;
@@ -79,6 +80,9 @@ public class ExecvoriServer {
     RemoteAccessService remoteAccessService(ExecutionStore store, ExecutionService executions) {
         return new RemoteAccessService(store, executions);
     }
+
+    @Bean
+    TeamService teamService(ExecutionStore store) { return new TeamService(store); }
 
     @Bean(destroyMethod = "close")
     RemoteAccessGateway remoteAccessGateway(RemoteAccessService access, RemoteAccessProperties properties) {

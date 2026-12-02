@@ -78,7 +78,7 @@ The common settings are:
 For example, on a host with its own authenticated Claude installation:
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.11.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar \
   --execvori.providers.claude.enabled=true \
   --execvori.providers.claude.executable=/absolute/path/to/claude
 ```
@@ -86,7 +86,7 @@ java -jar execvori-server/target/execvori-server-0.11.0-SNAPSHOT.jar \
 An eligible anonymous OpenCode test environment must explicitly select its disposable database:
 
 ```bash
-OPENCODE_DB=:memory: java -jar execvori-server/target/execvori-server-0.11.0-SNAPSHOT.jar \
+OPENCODE_DB=:memory: java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar \
   --execvori.providers.opencode.enabled=true \
   --execvori.providers.opencode.executable=/absolute/path/to/opencode \
   --execvori.providers.opencode.model=opencode/big-pickle

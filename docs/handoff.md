@@ -1,4 +1,33 @@
-# M11 quality and productization handoff
+# M12 team governance handoff
+
+## Active M12 work
+
+The user requested M12 after the completed M11 milestone. Branch `milestone/m12-team-governance`
+starts from M11 documentation HEAD `8411d70fc6ba35f8259a34bd5c02ca74ba0cac97`. Product versions are
+`0.12.0-SNAPSHOT` / `0.12.0`; additive schema 9 retains M11 pre-upgrade snapshot protection.
+Implementation and final-source acceptance are in progress on 2026-12-02 (Asia/Kuala_Lumpur).
+
+The scoped feature is single-deployment governance: teams, permanent explicit project/Worker
+ownership, member-scoped M9 pairing, revision-checked policy, shared insertion/claim constraints,
+quota filtering before queue limits, fixed run attribution, observed incremental usage and audit.
+Existing resources stay unmanaged until assigned. There is no toggle to bypass existing policy.
+Managed-worktree children inherit ownership; unknown guards/leases remain accountable. M9 cannot
+administer teams or mutate engineering; M8 cleanup/evidence remains valid after team suspension.
+
+The local HTTP API and `teams` CLI commands are wired; the English/Chinese four-theme/mobile team
+page, backend risk checks and packaged HTTPS/Worker gate are implemented in parallel. Actual
+commands, test counts, corrections and final CI evidence must be recorded in
+[M12 verification](verification/m12.md) before claiming completion. Existing M11 acceptance below
+is the baseline, not a substitute for execution of this new source.
+
+Operating details: [team services](team-services.md), [ADR 0011](adr/0011-team-governance-and-usage.md).
+The commercial evaluation records prerequisites for hosted provisioning, external identity and
+paid settlement; none is activated by this development phase. Keep the local administrator trust
+boundary explicit. No branch merge, payment, cloud resource, release or public deployment is authorized
+by a fixture outcome. Provider/account gates and the earlier rejected OpenCode destination remain
+separate. Do not start an unrelated feature stage before M12 evidence and handoff close.
+
+## Historical M11 handoff
 
 ## Accepted M11 outcome
 

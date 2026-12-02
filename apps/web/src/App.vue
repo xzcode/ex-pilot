@@ -8,6 +8,7 @@ import WorkflowPanel from './WorkflowPanel.vue'
 import EngineeringPanel from './EngineeringPanel.vue'
 import RemoteWorkersPanel from './RemoteWorkersPanel.vue'
 import RemoteAccessPanel from './RemoteAccessPanel.vue'
+import TeamServicesPanel from './TeamServicesPanel.vue'
 import PreferenceControls from './PreferenceControls.vue'
 import AboutDialog from './AboutDialog.vue'
 import type { Workflow, WorkflowNode } from './api'
@@ -18,8 +19,19 @@ const PAGE = 40
 const projects = ref<Project[]>([]), sessions = ref<Session[]>([]), runs = ref<ManagedRun[]>([])
 const runtimes = ref<Runtime[]>([]), system = ref<SystemInfo>()
 const runtimeDescriptors = ref<RuntimeDescriptor[]>([])
-const showWorkers = ref(false)
-const showAccess = ref(false)
+const managementView = ref<'access'|'workers'|'teams'>()
+const showWorkers = computed({
+  get:() => managementView.value === 'workers',
+  set:(open:boolean) => { if (open) managementView.value = 'workers'; else if (managementView.value === 'workers') managementView.value = undefined }
+})
+const showAccess = computed({
+  get:() => managementView.value === 'access',
+  set:(open:boolean) => { if (open) managementView.value = 'access'; else if (managementView.value === 'access') managementView.value = undefined }
+})
+const showTeams = computed({
+  get:() => managementView.value === 'teams',
+  set:(open:boolean) => { if (open) managementView.value = 'teams'; else if (managementView.value === 'teams') managementView.value = undefined }
+})
 const showAbout = ref(false)
 const project = ref<Project>(), session = ref<Session>(), selected = ref<ManagedRun>()
 const isEngineeringSession = computed(() => session.value?.runtimeId === 'engineering')
@@ -506,6 +518,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
         <span class="local-tag">{{ t('localOnly') }}</span>
         <button class="quiet" :aria-expanded="showAccess" :disabled="busy" @click="showAccess=!showAccess">{{t('accessTitle')}}</button>
         <button class="quiet" :aria-expanded="showWorkers" :disabled="busy" @click="showWorkers=!showWorkers">{{t('remoteWorkers')}}</button>
+        <button class="quiet" :aria-expanded="showTeams" :disabled="busy" @click="showTeams=!showTeams">{{t('teamsTitle')}}</button>
         <PreferenceControls />
         <button class="quiet" aria-haspopup="dialog" @click="showAbout=true">{{t('about')}}</button>
         <button class="quiet" :disabled="loading || busy" @click="refresh">{{ t('refresh') }}</button>
@@ -549,8 +562,9 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
         </section>
       </aside>
       <main id="main-content" class="workspace" tabindex="-1">
-        <RemoteAccessPanel v-if="showAccess" :project="project" :parent-busy="busy" :t="t" @close="showAccess=false" />
-        <RemoteWorkersPanel v-if="showWorkers" :project="project" :authorized="!!grant?.authorized" :parent-busy="busy" :t="t" @close="showWorkers=false" @changed="refresh" @open-run="openRemoteRun" @create-session="createRemoteSession" />
+        <TeamServicesPanel v-if="showTeams" :project="project" :parent-busy="busy" :t="t" @close="showTeams=false" />
+        <RemoteAccessPanel v-else-if="showAccess" :project="project" :parent-busy="busy" :t="t" @close="showAccess=false" />
+        <RemoteWorkersPanel v-else-if="showWorkers" :project="project" :authorized="!!grant?.authorized" :parent-busy="busy" :t="t" @close="showWorkers=false" @changed="refresh" @open-run="openRemoteRun" @create-session="createRemoteSession" />
         <template v-else>
         <div v-if="!project" class="placeholder"><span class="placeholder-icon">▣</span><h2>{{t('selectProject')}}</h2><button class="primary" @click="showProject=true">{{t('newProject')}}</button></div>
         <template v-else>

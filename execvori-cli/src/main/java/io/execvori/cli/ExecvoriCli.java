@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 /** Framework-free CLI for exercising the same runtime facade as the local server. */
 public final class ExecvoriCli {
     public static final String VERSION = ProductInformation.current().version();
+    private static final String MILESTONE = ProductInformation.current().milestone();
     private static final String DEFAULT_PROMPT = "Verify the Execvori EX M0 runtime contract.";
     private final DemoService demos;
 
@@ -56,7 +57,7 @@ public final class ExecvoriCli {
                 }
                 case "version", "--version", "-V" -> {
                     requireSingleArgument(args);
-                    out.println("Execvori EX " + VERSION + " (M11 candidate)");
+                    out.println("Execvori EX " + VERSION + " (" + MILESTONE + " candidate)");
                 }
                 case "runtimes" -> {
                     if (args.length == 2 && "status".equals(args[1])) {
@@ -76,7 +77,7 @@ public final class ExecvoriCli {
                 }
                 case "doctor" -> {
                     requireSingleArgument(args);
-                    out.println("Execvori EX " + VERSION + " (M11 candidate)");
+                    out.println("Execvori EX " + VERSION + " (" + MILESTONE + " candidate)");
                     out.println("Java: " + Runtime.version());
                     out.println("Local demo storage: IN_MEMORY (not persisted)");
                     out.println("Persistent commands: local HTTP control server backed by SQLite.");
@@ -89,7 +90,7 @@ public final class ExecvoriCli {
                     if (explicitServer) throw new IllegalArgumentException("Storage maintenance is offline; omit --server and stop the database owner");
                     return StorageCommands.run(args, out, err);
                 }
-                case "system", "projects", "sessions", "runs", "approvals", "workflows", "workers", "access", "engineering" -> {
+                case "system", "projects", "sessions", "runs", "approvals", "workflows", "workers", "access", "engineering", "teams" -> {
                     return new PersistentCommands(server).run(args, out, err);
                 }
                 default -> throw new IllegalArgumentException("Unknown command: " + args[0]);
@@ -140,7 +141,7 @@ public final class ExecvoriCli {
     }
 
     private static void printHelp(PrintWriter out) {
-        out.println("Execvori EX " + VERSION + " — local M11 candidate command line");
+        out.println("Execvori EX " + VERSION + " — local " + MILESTONE + " candidate command line");
         out.println("Usage: java -jar execvori-cli-" + VERSION + ".jar [--server URL] <command>");
         out.println();
         out.println("Commands:");
@@ -159,6 +160,13 @@ public final class ExecvoriCli {
         out.println();
         out.println("Persistent commands (require the running local server):");
         out.println("  system info                  Show a redacted product/build/data compatibility summary");
+        out.println("  teams list [--limit N] [--offset N]");
+        out.println("  teams show|projects|workers TEAM_ID");
+        out.println("  teams members|audit TEAM_ID [--limit N] [--offset N]");
+        out.println("  teams create --file TEAM.json");
+        out.println("  teams update|assign-project|assign-worker|member-add TEAM_ID --file REQUEST.json");
+        out.println("  teams member-revoke|invite TEAM_ID MEMBER_ID --file REQUEST.json");
+        out.println("  teams usage TEAM_ID --from ISO_INSTANT --to ISO_INSTANT [--limit N] [--offset N]");
         out.println("  runtimes status");
         out.println("  projects list [--limit N] [--offset N]");
         out.println("  projects create --name NAME --workspace PATH");

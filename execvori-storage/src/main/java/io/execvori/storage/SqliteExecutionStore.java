@@ -5,6 +5,8 @@ import io.execvori.control.remote.RemoteWorkerStore;
 import io.execvori.control.access.RemoteAccessStore;
 import io.execvori.control.engineering.EngineeringStore;
 import io.execvori.control.engineering.EngineeringProtocol;
+import io.execvori.control.teams.TeamStore;
+import io.execvori.control.teams.TeamProtocol;
 import static io.execvori.control.engineering.EngineeringProtocol.*;
 import io.execvori.control.access.RemoteAccessProtocol.AuditAction;
 import io.execvori.control.access.RemoteAccessProtocol.AuditEntry;
@@ -60,7 +62,7 @@ import java.util.HexFormat;
  * Single-owner local SQLite store. One synchronized JDBC connection serializes transactions;
  * every state transition and its canonical event commit together before a method returns.
  */
-public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerStore, RemoteAccessStore, EngineeringStore {
+public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerStore, RemoteAccessStore, EngineeringStore, TeamStore {
     private static final String CONTROL_SOURCE = "control";
     private static final java.time.format.DateTimeFormatter EVIDENCE_TIME = new java.time.format.DateTimeFormatterBuilder().appendInstant(9).toFormatter();
     private static final String WORKFLOW_RUN_ELIGIBLE = """
@@ -81,6 +83,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
     private final RemoteSqliteRepository remote;
     private final RemoteAccessSqliteRepository access;
     private final EngineeringSqliteRepository engineering;
+    private final TeamSqliteRepository teams;
     private final StorageMaintenance.SnapshotReceipt upgradeBackup;
     private final Object accessGate = new Object();
     private final EventCodec codec = new EventCodec();
@@ -104,8 +107,9 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
             lease = acquired;
             connection = opened;
             upgradeBackup = beforeUpgrade;
-            remote = new RemoteSqliteRepository(opened);
-            access = new RemoteAccessSqliteRepository(opened);
+            teams = new TeamSqliteRepository(opened);
+            remote = new RemoteSqliteRepository(opened, teams);
+            access = new RemoteAccessSqliteRepository(opened, teams);
             engineering = new EngineeringSqliteRepository(opened);
         } catch (SQLException | ClassNotFoundException | java.io.IOException | RuntimeException e) {
             if (opened != null) {
@@ -123,6 +127,22 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
     public Optional<StorageMaintenance.SnapshotReceipt> upgradeBackup() { return Optional.ofNullable(upgradeBackup); }
 
     @Override public Object remoteAccessGate() { return accessGate; }
+
+    @Override public synchronized List<TeamProtocol.Team> listTeams(int limit, long offset) { return read(() -> teams.teams(limit, offset)); }
+    @Override public synchronized Optional<TeamProtocol.Team> findTeam(UUID id) { return read(() -> teams.findTeam(id)); }
+    @Override public synchronized TeamProtocol.Team createTeam(UUID id, String name, TeamProtocol.Policy policy, Instant now) { return transaction(() -> teams.create(id, name, policy, now)); }
+    @Override public synchronized TeamProtocol.Change updateTeam(UUID id, long expected, String name, TeamProtocol.Status status, TeamProtocol.Policy policy, Instant now) { return transaction(() -> teams.updateTeam(id, expected, name, status, policy, now)); }
+    @Override public synchronized List<TeamProtocol.ProjectAssignment> teamProjects(UUID teamId) { return read(() -> teams.projects(teamId)); }
+    @Override public synchronized List<TeamProtocol.WorkerAssignment> teamWorkers(UUID teamId) { return read(() -> teams.workers(teamId)); }
+    @Override public synchronized TeamProtocol.Change assignTeamProject(UUID teamId, UUID projectId, long expected, Instant now) { return transaction(() -> teams.assignProject(teamId, projectId, expected, now)); }
+    @Override public synchronized TeamProtocol.Change assignTeamWorker(UUID teamId, UUID workerId, long expected, Instant now) { return transaction(() -> teams.assignWorker(teamId, workerId, expected, now)); }
+    @Override public synchronized List<TeamProtocol.Member> listTeamMembers(UUID teamId, int limit, long offset) { return read(() -> teams.members(teamId, limit, offset)); }
+    @Override public synchronized Optional<TeamProtocol.Member> findTeamMember(UUID memberId) { return read(() -> teams.findMember(memberId)); }
+    @Override public synchronized TeamProtocol.Member createTeamMember(UUID id, UUID teamId, long expected, String name, io.execvori.control.access.RemoteAccessProtocol.Role role, List<UUID> projectIds, Instant now) { return transaction(() -> teams.createMember(id, teamId, expected, name, role, projectIds, now)); }
+    @Override public synchronized TeamProtocol.Change revokeTeamMember(UUID teamId, UUID memberId, long expected, Instant now) { return transaction(() -> teams.revokeMember(teamId, memberId, expected, now)); }
+    @Override public synchronized void createTeamAccessInvitation(UUID memberId, InvitationView invitation, String tokenHash, Instant now) { ensureOpen(); access.createTeamInvitation(memberId, invitation, tokenHash, now); }
+    @Override public synchronized TeamProtocol.UsageReport teamUsage(UUID teamId, Instant from, Instant to, Instant asOf, int limit, long offset) { return read(() -> teams.usage(teamId, from, to, asOf, limit, offset)); }
+    @Override public synchronized List<TeamProtocol.AuditEntry> teamAudit(UUID teamId, int limit, long offset) { return read(() -> teams.audits(teamId, limit, offset)); }
     @Override public synchronized void createAccessInvitation(InvitationView invitation, String tokenHash) { ensureOpen(); access.createInvitation(invitation, tokenHash); }
     @Override public synchronized List<InvitationView> listAccessInvitations(int limit, long offset) { ensureOpen(); return access.invitations(limit, offset); }
     @Override public synchronized InvitationView revokeAccessInvitation(UUID id, Instant now) { ensureOpen(); return access.revokeInvitation(id, now); }
@@ -473,6 +493,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
                     worktree.id(), worktree.parentProjectId(), worktree.projectId(), worktree.sessionId(), worktree.workspace(),
                     worktree.branch(), worktree.baseCommit(), worktree.commonDirectory(), worktree.state(), worktree.problem(),
                     worktree.createdAt(), worktree.updatedAt());
+            teams.inheritProject(worktree.parentProjectId(), project.id(), worktree.createdAt());
             return worktree;
         });
     }
@@ -731,6 +752,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
             if (reservedByWorkflow(requested, null)) throw new StoreConflictException("An active workflow reserves this workspace, even through another project alias");
         }
         requireManagedWorktreeReady(owner.projectId());
+        teams.admit(managed, owner);
         if (managed.previousRunId() != null) {
             ManagedRun previous = requireRun(managed.previousRunId());
             if (scalarLong("SELECT COUNT(*) FROM workflow_nodes WHERE run_id=?", managed.previousRunId()) != 0) {
@@ -743,6 +765,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
         update("INSERT INTO runs(id,session_id,prompt,scenario,previous_run_id,state,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
                 run.id(), run.sessionId(), managed.prompt(), managed.scenario(), managed.previousRunId(),
                 run.state(), run.createdAt(), run.updatedAt());
+        teams.recordAdmission(managed, owner);
     }
 
     @Override
@@ -985,12 +1008,13 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
                   AND r.rowid=(SELECT MIN(q.rowid) FROM runs q WHERE q.session_id=r.session_id AND q.state='QUEUED')
                   AND NOT EXISTS (SELECT 1 FROM runs active WHERE active.session_id=r.session_id
                     AND active.state IN ('RUNNING','WAITING_APPROVAL','RECOVERING'))
-                """ + WORKFLOW_RUN_ELIGIBLE + excluded + " ORDER BY r.rowid LIMIT ?", this::runRow, parameters.toArray()));
+                """ + WORKFLOW_RUN_ELIGIBLE + TeamSqliteRepository.RUN_ELIGIBLE + excluded + " ORDER BY r.rowid LIMIT ?", this::runRow, parameters.toArray()));
     }
 
     @Override
     public synchronized void claimRun(UUID runId, String canonicalWorkspace, Instant now) {
         transaction(() -> {
+            teams.requireClaim(runId);
             ManagedRun current = requireRun(runId);
             Session owner = one("SELECT * FROM sessions WHERE id=?", this::sessionRow, current.run().sessionId()).orElseThrow();
             if (EngineeringProtocol.RUNTIME_ID.equals(owner.runtimeId())) engineering.verifyClaim(runId, canonicalWorkspace);
@@ -1257,6 +1281,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
         if (expected != next && !expected.canTransitionTo(next)) {
             throw new StoreConflictException("Attempt state transition is invalid");
         }
+        if (expected == RunState.QUEUED && next == RunState.RUNNING) teams.requireClaim(runId);
         if (next == RunState.RUNNING && expected != RunState.RUNNING
                 && scalarLong("SELECT COUNT(*) FROM runs WHERE session_id=? AND id<>? AND state IN ('RUNNING','WAITING_APPROVAL','RECOVERING')",
                 run.sessionId(), runId) != 0) {
@@ -1281,6 +1306,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
         update("UPDATE runs SET state=?,updated_at=? WHERE id=?", next, now, runId);
         update("INSERT INTO events(event_id,run_id,sequence,timestamp,source,schema_version,type,payload,expected_state,next_state) VALUES(?,?,?,?,?,?,?,?,?,?)",
                 eventId, runId, sequence, now, source, 1, type, codec.encode(payload), expected, next);
+        teams.recordUsage(runId, eventId, payload, now);
         if (next.isTerminal() && source.equals("remote")) remote.publishedTerminal(runId);
         return event;
     }

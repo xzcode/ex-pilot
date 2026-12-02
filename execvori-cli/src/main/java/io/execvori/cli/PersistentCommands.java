@@ -3,12 +3,15 @@ package io.execvori.cli;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -38,6 +41,8 @@ final class PersistentCommands {
             err.println("Local server request failed: " + exception.getClass().getSimpleName());
             if (request.idempotencyKey() != null) {
                 err.println("The response is unconfirmed. Repeat the same command with the same --idempotency-key to retrieve its result.");
+            } else if (request.method().equals("POST") && request.path().startsWith("/api/v1/teams")) {
+                err.println("The team change outcome is unconfirmed. Read the team and its audit before submitting another change.");
             }
             return 1;
         }
@@ -67,9 +72,65 @@ final class PersistentCommands {
             case "workers" -> workers(args);
             case "access" -> access(args);
             case "engineering" -> engineering(args);
+            case "teams" -> teams(args);
             case "approvals" -> approvals(args);
             default -> throw new IllegalArgumentException("Unknown command");
         };
+    }
+
+    private static Request teams(String[] args) {
+        String root = "/api/v1/teams";
+        return switch (args[1]) {
+            case "list" -> {
+                Map<String, String> options = options(args, 2, Set.of("--limit", "--offset"));
+                yield get(root + "?" + pagination(options));
+            }
+            case "create" -> {
+                Map<String, String> options = options(args, 2, Set.of("--file"));
+                yield post(root, jsonFile(required(options, "--file"), "team"));
+            }
+            case "show", "projects", "workers" -> {
+                requireLength(args, 3);
+                yield get(root + "/" + uuid(args[2]) + (args[1].equals("show") ? "" : "/" + args[1]));
+            }
+            case "members", "audit" -> {
+                if (args.length < 3) throw new IllegalArgumentException("A team ID is required");
+                Map<String, String> options = options(args, 3, Set.of("--limit", "--offset"));
+                yield get(root + "/" + uuid(args[2]) + "/" + args[1] + "?" + pagination(options));
+            }
+            case "usage" -> {
+                if (args.length < 3) throw new IllegalArgumentException("A team ID is required");
+                Map<String, String> options = options(args, 3, Set.of("--from", "--to", "--limit", "--offset"));
+                Instant from = usageInstant(required(options, "--from")), to = usageInstant(required(options, "--to"));
+                if (!from.isBefore(to)) throw new IllegalArgumentException("--from must precede --to (exclusive)");
+                yield get(root + "/" + uuid(args[2]) + "/usage?from=" + URLEncoder.encode(from.toString(), StandardCharsets.UTF_8)
+                        + "&to=" + URLEncoder.encode(to.toString(), StandardCharsets.UTF_8) + "&" + pagination(options));
+            }
+            case "update", "assign-project", "assign-worker", "member-add" -> {
+                if (args.length < 3) throw new IllegalArgumentException("A team ID is required");
+                Map<String, String> options = options(args, 3, Set.of("--file"));
+                String collection = switch (args[1]) {
+                    case "update" -> "policy";
+                    case "assign-project" -> "projects";
+                    case "assign-worker" -> "workers";
+                    default -> "members";
+                };
+                yield post(root + "/" + uuid(args[2]) + "/" + collection, jsonFile(required(options, "--file"), "team"));
+            }
+            case "member-revoke", "invite" -> {
+                if (args.length < 4) throw new IllegalArgumentException("A team ID and member ID are required");
+                Map<String, String> options = options(args, 4, Set.of("--file"));
+                String action = args[1].equals("invite") ? "invitations" : "revoke";
+                yield post(root + "/" + uuid(args[2]) + "/members/" + uuid(args[3]) + "/" + action,
+                        jsonFile(required(options, "--file"), "team"));
+            }
+            default -> throw new IllegalArgumentException("Unknown teams subcommand");
+        };
+    }
+
+    private static Instant usageInstant(String value) {
+        try { return Instant.parse(value); }
+        catch (DateTimeParseException invalid) { throw new IllegalArgumentException("Usage dates require ISO-8601 instants with an offset"); }
     }
 
     private static Request access(String[] args) {

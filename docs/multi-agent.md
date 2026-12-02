@@ -167,14 +167,14 @@ stub scenarios for orchestration checks.
 ## CLI contract
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar workflows create \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar workflows create \
   --file plan.json --idempotency-key feature-team-1
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar workflows list --project PARENT_PROJECT_UUID
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar workflows show WORKFLOW_UUID
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar workflows capture WORKFLOW_UUID
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar workflows report WORKFLOW_UUID
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar workflows history WORKFLOW_UUID
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar workflows cancel WORKFLOW_UUID
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar workflows list --project PARENT_PROJECT_UUID
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar workflows show WORKFLOW_UUID
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar workflows capture WORKFLOW_UUID
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar workflows report WORKFLOW_UUID
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar workflows history WORKFLOW_UUID
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar workflows cancel WORKFLOW_UUID
 ```
 
 CLI creation requires an explicit submission key and a valid UTF-8 file of at most 64 KiB. If the

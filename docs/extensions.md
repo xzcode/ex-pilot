@@ -90,18 +90,18 @@ execvori:
 ```
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.11.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar \
   --spring.config.additional-location=file:/absolute/operator/ex-m6.yml
 ```
 
 Register and authorize the existing workspace, then inspect the configured sources:
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar projects create \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar projects create \
   --name "Local extension fixture" --workspace /absolute/path/to/workspace
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar projects authorize PROJECT_ID \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar projects authorize PROJECT_ID \
   --workspace /absolute/path/to/workspace
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar projects context PROJECT_ID \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar projects context PROJECT_ID \
   --runtime native-api
 ```
 

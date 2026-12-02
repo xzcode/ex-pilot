@@ -23,17 +23,39 @@ import java.util.UUID;
 final class RemoteAccessSqliteRepository {
     private static final DateTimeFormatter TIME = new DateTimeFormatterBuilder().appendInstant(9).toFormatter();
     private final Connection db;
+    private final TeamSqliteRepository teams;
 
-    RemoteAccessSqliteRepository(Connection db) { this.db = db; }
+    RemoteAccessSqliteRepository(Connection db, TeamSqliteRepository teams) { this.db = db; this.teams = teams; }
 
     void createInvitation(InvitationView invitation, String tokenHash) {
+        validateInvitation(invitation, tokenHash);
+        tx(() -> {
+            teams.requireLegacyInvitation(invitation);
+            insertInvitation(invitation, tokenHash);
+            return null;
+        });
+    }
+
+    void createTeamInvitation(UUID memberId, InvitationView invitation, String tokenHash, Instant now) {
+        validateInvitation(invitation, tokenHash);
+        tx(() -> {
+            teams.requireTeamInvitation(memberId, invitation);
+            insertInvitation(invitation, tokenHash);
+            teams.linkInvitation(memberId, invitation, now);
+            return null;
+        });
+    }
+
+    private static void validateInvitation(InvitationView invitation, String tokenHash) {
         hash(tokenHash);
         if (invitation.projectIds().isEmpty() || invitation.projectIds().size() > 100
                 || invitation.consumedAt() != null || invitation.revokedAt() != null || invitation.deviceId() != null) {
             throw new IllegalArgumentException("A new invitation requires an explicit project scope and unused identity");
         }
-        tx(() -> {
-            update("INSERT INTO access_invitations(id,name,role,token_hash,created_at,expires_at,session_seconds) VALUES(?,?,?,?,?,?,?)",
+    }
+
+    private void insertInvitation(InvitationView invitation, String tokenHash) throws SQLException {
+        update("INSERT INTO access_invitations(id,name,role,token_hash,created_at,expires_at,session_seconds) VALUES(?,?,?,?,?,?,?)",
                     invitation.id(), invitation.name(), invitation.role(), tokenHash, invitation.createdAt(),
                     invitation.expiresAt(), invitation.sessionSeconds());
             int ordinal = 0;
@@ -42,8 +64,6 @@ final class RemoteAccessSqliteRepository {
                         invitation.id(), project, ordinal++);
             }
             completeAudit(null, AuditAction.INVITATION_CREATED, invitation.id(), invitation.createdAt());
-            return null;
-        });
     }
 
     List<InvitationView> invitations(int limit, long offset) {
@@ -73,6 +93,7 @@ final class RemoteAccessSqliteRepository {
                 throw RemoteAccessService.pairingUnavailable();
             }
             if (invitation.projectIds().isEmpty()) throw new StoreConflictException("Invitation scope is unavailable");
+            teams.requirePairing(invitation);
             update("INSERT INTO access_devices(id,invitation_id,name,role,credential_hash,created_at,expires_at,last_seen_at) VALUES(?,?,?,?,?,?,?,?)",
                     deviceId, invitation.id(), invitation.name(), invitation.role(), credentialHash,
                     now, now.plusSeconds(invitation.sessionSeconds()), now);
@@ -95,12 +116,13 @@ final class RemoteAccessSqliteRepository {
             if (device.revokedAt() != null || !device.expiresAt().isAfter(now) || now.isBefore(device.createdAt())) {
                 return Optional.empty();
             }
+            if (teams.effectiveDevice(device, now).isEmpty()) return Optional.empty();
             // Authentication is checked on every request; presence writes are deliberately throttled.
             if (!device.lastSeenAt().plusSeconds(60).isAfter(now)) {
                 update("UPDATE access_devices SET last_seen_at=? WHERE id=? AND revoked_at IS NULL", now, device.id());
                 device = requiredDevice(device.id());
             }
-            return Optional.of(device);
+            return teams.effectiveDevice(device, now);
         });
     }
 

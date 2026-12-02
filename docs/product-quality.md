@@ -1,7 +1,7 @@
 # Product quality, data protection and manual upgrades
 
-M11 moves the development application to **0.11.0-SNAPSHOT**, with Web/native packages at
-**0.11.0**. Runtime protocol profiles keep their own versions. This is an unsigned development
+M12 uses development application **0.12.0-SNAPSHOT**, with Web/native packages at
+**0.12.0**, retaining the M11 package and data-protection contract. Runtime protocol profiles keep their own versions. This is an unsigned development
 candidate with manual package replacement; it has no automatic update download or installation.
 Observed platform, browser and task-contract results belong in [M11 verification](verification/m11.md).
 
@@ -14,7 +14,7 @@ database locations, environment variables, prompts, logs, device identities or p
 The same read-only result is available through:
 
 ```sh
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar system info
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar system info
 ```
 
 The local endpoint is `GET /api/v1/system/info`. M9 remote devices do not receive this endpoint or
@@ -67,10 +67,10 @@ its link-count attribute; Windows queries an actual file handle through the narr
 These checks do not create an OS sandbox or protect against a malicious host owner.
 
 ```sh
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar \
   storage inspect --database /absolute/path/execvori.db
 
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar \
   storage backup --database /absolute/path/execvori.db \
   --output /absolute/path/backups/before-update.sqlite
 ```
@@ -110,8 +110,9 @@ When a nonempty older schema needs migration, startup first creates a verified s
 
 The migration and its history advance transactionally. A SQL migration failure rolls back its
 changes and retains the pre-upgrade snapshot. Reopening the same schema does not create another
-upgrade backup. M11 continues to use schema 8: replacing M10 with M11 at schema 8 does not invent
-a migration or create a backup on every launch. Backups are retained until the operator removes
+upgrade backup. M10 and M11 use schema 8; M12 adds schema 9 for team governance. Replacing a schema-8
+installation with M12 creates the verified pre-upgrade snapshot before that migration. A
+schema-9 restart does not create a backup on every launch. Backups are retained until the operator removes
 them; automatic retention pruning is not implemented.
 
 Do not use a previous binary on a database written by an incompatible schema. A previous binary
@@ -125,12 +126,12 @@ could repeat queued work or restore an older device-revocation state. M11 theref
 **restoration for offline inspection and extraction**, with no automatic reactivation:
 
 ```sh
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar \
   storage restore --backup /absolute/path/backups/before-update.sqlite \
   --sha256 FULL_64_CHARACTER_SNAPSHOT_SHA256 \
   --output /absolute/path/recovery/inspection-copy.sqlite
 
-java -jar execvori-cli/target/execvori-cli-0.11.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar \
   storage inspect --database /absolute/path/recovery/inspection-copy.sqlite
 ```
 

@@ -65,14 +65,14 @@ class ControlApiTest {
                 .expectBody().jsonPath("$.status").isEqualTo("UP");
         client.get().uri("/api/v1/system").exchange().expectStatus().isOk()
                 .expectBody().jsonPath("$.name").isEqualTo("Execvori EX")
-                .jsonPath("$.milestone").isEqualTo("M11 implementation candidate")
+                .jsonPath("$.milestone").isEqualTo("M12 implementation candidate")
                 .jsonPath("$.storageMode").isEqualTo("SQLITE")
                 .jsonPath("$.externalRuntimesAvailable").isEqualTo(false);
         client.get().uri("/api/v1/system/info").exchange().expectStatus().isOk()
                 .expectHeader().valueEquals("Cache-Control", "no-store")
                 .expectBody().jsonPath("$.product").isEqualTo("Execvori EX")
-                .jsonPath("$.version").isEqualTo("0.11.0")
-                .jsonPath("$.database.schemaVersion").isEqualTo(8)
+                .jsonPath("$.version").isEqualTo("0.12.0")
+                .jsonPath("$.database.schemaVersion").isEqualTo(9)
                 .jsonPath("$.database.compatibility").isEqualTo("CURRENT")
                 .jsonPath("$.updates.mode").isEqualTo("MANUAL")
                 .jsonPath("$.updates.signed").isEqualTo(false)

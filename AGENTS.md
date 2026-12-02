@@ -72,6 +72,22 @@ Package checks run before Java and cover the complete resource inventory; unsign
 are consistency checks, not publisher authentication. Keep build revisions honest and distinguish
 the accepted implementation from later documentation. Only locale/theme cross UI tabs.
 
+M12 adds explicit single-deployment team governance, scoped M9 member pairing and observed usage.
+Unmanaged resources retain prior behavior until explicitly assigned; no flag may bypass persisted
+governance. Team ownership is permanent in this version; require idle resources and revoke old
+project-scoped access on adoption. Managed-worktree children inherit their parent team. Enforce
+runtime admission and quota at common run insertion/claim and before queue pagination; retain
+guarded/uncertain work in quota accounting. Team changes never release guards or replay effects.
+Use the M9 access gate before the store for permission changes; no store-to-execution lock inversion.
+Team/device scope and role remain intersections, never new human administration/engineering authority.
+Suspension, member removal and restrictive policy changes permanently revoke affected credentials;
+re-enabling does not revive them. Require matching project/Worker ownership at original bind/offer
+transactions and current policy before an offered lease is claimed, while accepting existing
+heartbeat/evidence/cleanup under the old lease identity.
+Freeze run attribution at admission and sum unique MODEL_USAGE increments, not cumulative values;
+missing reports stay unknown. Usage is non-monetary evidence, not paid settlement or a provider invoice.
+The local administrator remains trusted; this is not hostile-tenant or OS isolation.
+
 ## Architecture
 
 - Use Java 21 and the checked-in Maven Wrapper. Keep dependency and plugin versions in the parent POM.
@@ -134,6 +150,12 @@ protocol completion is not task success and fixture tasks are not live-model qua
 Use fresh evidence directories. Native CI also runs the data gate with its bundled Java/CLI,
 and the Linux browser gate includes four M11 preference/About/theme cases. Retain explicit
 Windows unsupported-adapter cases; do not convert them into successful task executions.
+
+M12 additionally runs `python3 scripts/m12-smoke.py` against actual team governance, M9 HTTPS,
+member revocation/SSE, scheduling quotas, a separate TLS Worker and usage/restart persistence.
+Native CI runs its bundled-Java/CLI subset; omitted HTTPS/Worker groups remain explicit, not passes.
+Verify schema-8 migration snapshots, fixed attribution, duplicate usage rejection, unknown coverage
+and common submission paths. Fixtures establish neither real provider bills nor public hosting.
 
 Update the English and Chinese READMEs together when user-facing behavior changes. Record
 actual commands, outcomes and remaining limitations in the milestone evidence and handoff.
