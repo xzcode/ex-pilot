@@ -19,7 +19,7 @@ public interface RuntimeSession extends AutoCloseable {
         return execute(request, observer, cancellation);
     }
 
-    /** Durable checkpoint execution is explicit; other adapters must not silently ignore it. */
+    /** Durable operation/checkpoint execution is explicit; it does not imply checkpoint continuation. */
     default Run execute(RunRequest request, Consumer<RuntimeEvent> observer, CancellationToken cancellation,
                         ApprovalHandler approvals, RuntimeJournal journal) {
         throw new UnsupportedCapabilityException(session().runtimeId(), RuntimeCapability.RESUME);

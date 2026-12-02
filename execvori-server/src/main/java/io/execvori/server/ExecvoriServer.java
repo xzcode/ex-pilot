@@ -3,6 +3,10 @@ package io.execvori.server;
 import io.execvori.control.DemoService;
 import io.execvori.control.ExecutionService;
 import io.execvori.control.WorkflowEvidenceService;
+import io.execvori.control.engineering.EngineeringCatalog;
+import io.execvori.control.engineering.EngineeringRuntime;
+import io.execvori.control.engineering.EngineeringService;
+import io.execvori.control.engineering.EngineeringStore;
 import io.execvori.control.access.RemoteAccessService;
 import io.execvori.control.remote.RemoteCoordinator;
 import io.execvori.control.remote.RemoteRuntime;
@@ -28,7 +32,7 @@ import org.springframework.context.annotation.Bean;
 
 /** Local durable control API with optional, explicitly enabled execution adapters. */
 @SpringBootApplication
-@EnableConfigurationProperties({CodexProperties.class, ExternalRuntimeProperties.class, NativeProperties.class, RemoteWorkerProperties.class, RemoteAccessProperties.class})
+@EnableConfigurationProperties({CodexProperties.class, ExternalRuntimeProperties.class, NativeProperties.class, RemoteWorkerProperties.class, RemoteAccessProperties.class, EngineeringProperties.class})
 public class ExecvoriServer {
     public static void main(String[] args) {
         if (args.length > 0 && "worker".equals(args[0])) {
@@ -54,6 +58,16 @@ public class ExecvoriServer {
         return new RemoteCoordinator((RemoteWorkerStore) store, store, Duration.ofSeconds(properties.leaseSeconds()));
     }
 
+    @Bean
+    EngineeringCatalog engineeringCatalog(EngineeringProperties properties) {
+        return properties.catalog();
+    }
+
+    @Bean
+    EngineeringService engineeringService(ExecutionStore store, ExecutionService executions, EngineeringCatalog catalog) {
+        return new EngineeringService(store, executions, catalog);
+    }
+
     @Bean(destroyMethod = "close")
     RemoteWorkerGateway remoteWorkerGateway(RemoteCoordinator coordinator, RemoteWorkerProperties properties,
                                             ExecutionService executions) {
@@ -77,7 +91,7 @@ public class ExecvoriServer {
     ExecutionService executionService(ExecutionStore store,
             @Value("${execvori.execution.max-concurrency:4}") int maxConcurrency, CodexProperties codex,
             ExternalRuntimeProperties providers, NativeProperties nativeApi,
-            RemoteCoordinator remote, RemoteWorkerProperties remoteProperties) {
+            RemoteCoordinator remote, RemoteWorkerProperties remoteProperties, EngineeringCatalog engineering) {
         if (maxConcurrency < 1 || maxConcurrency > 256) {
             throw new IllegalArgumentException("execvori.execution.max-concurrency must be between 1 and 256");
         }
@@ -87,6 +101,7 @@ public class ExecvoriServer {
                         new OpenCodeRuntime(providers.opencode().options("opencode")),
                         new NativeRuntime(nativeApi.options())));
         runtimes.add(new RemoteRuntime(remote, remoteProperties.enabled()));
+        runtimes.add(new EngineeringRuntime(engineering, (EngineeringStore) store));
         return new ExecutionService(store, maxConcurrency, runtimes);
     }
 

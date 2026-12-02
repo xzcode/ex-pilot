@@ -10,7 +10,7 @@
 
 Execvori EX is a local-first platform for running and coordinating AI agents across projects and execution environments. Its long-term direction combines adapters for existing agent runtimes with an independently developed harness.
 
-## Current scope: M9 remote Web and mobile supervision (development candidate)
+## Current scope: M10 engineering automation (development candidate)
 
 Execvori has SQLite-backed projects, sessions, runs, ordered events and approvals, with a local
 WebFlux API, CLI, Vue console and Tauri desktop shell. Optional Codex, Claude Code and OpenCode
@@ -20,7 +20,7 @@ reviewed named host commands, bounded context compaction and explicit checkpoint
 M6 adds optional local MCP tools, version/SHA-256-pinned Skills and scoped repository instruction
 precedence, preserving the durable operation journal and idempotent HTTP/CLI submissions.
 **All model runtimes and local extensions are disabled by default.** The deterministic stub and
-M4/M5/M6/M7/M8/M9 fixture acceptance need no provider account. Remote execution and human HTTPS access are also disabled by default.
+M4/M5/M6/M7/M8/M9/M10 fixture acceptance need no provider account. Remote execution and human HTTPS access are also disabled by default.
 M7 adds durable dependency graphs, bounded parallel tasks in independent managed worktrees,
 whole-group cancellation and checksummed Git-overlap/tool-evidence reports.
 M8 adds a separate authenticated TLS Worker channel, short-lived enrollment, explicit remote
@@ -46,12 +46,24 @@ passes 276 Java tests with 41 explicit skips, macOS 277 with 40, and both pass 4
 All three platforms execute the ten M9 HTTPS groups. The [M9 verification record](docs/verification/m9.md)
 retains exact source/tree equality, actual jobs, artifacts, fixture corrections and the macOS
 runner retries. [Draft PR #8](https://github.com/xzcode/execvori-ex/pull/8) remains stacked on M8.
-The next feature milestone is M10 engineering automation. Mobile support is responsive Web;
+M10 engineering automation is implemented below. Mobile support is responsive Web;
 public WAN deployment and live-provider acceptance remain separate.
+
+M10 adds an opt-in host catalog of fixed **build → test → review** pipelines, immutable execution
+plans, append-only human reviews and revision-checked milestone acceptance. Separate Git commit,
+exact-SHA push, CI and deployment actions consume a reviewed source and require fresh local
+approval. Unknown effects retain their operation intent and workspace guard; they are never
+automatically replayed. M9 human roles do not gain engineering mutation authority.
+
+M10 local verification and final-source three-platform acceptance are being completed on
+`milestone/m10-engineering-automation`, stacked on the final M9 source. The
+[engineering guide](docs/engineering-automation.md) explains configuration, source binding and
+reconciliation; [M10 verification](docs/verification/m10.md) records observed results. CI/deployment
+fixtures establish adapter behavior, not a live account workflow or a completed deployment.
 
 | Implemented | Later milestones |
 | --- | --- |
-| Durable projects, sessions, runs, approvals, artifacts and idempotent submissions | Broader verification and engineering automation |
+| Durable projects, sessions, runs, approvals, artifacts and idempotent submissions | Broader task-level evaluations |
 | Native model API, typed tool loop, reviewed file/command tools and budgets | Broader supported tool profiles |
 | Approved local MCP discovery/calls, pinned Skills and scoped repository instructions | Remote MCP transports and wider extension compatibility |
 | Local context compaction, checkpoint pause and explicit native continuation | Provider-native session/checkpoint resume |
@@ -60,6 +72,7 @@ public WAN deployment and live-provider acceptance remain separate.
 | Managed Git worktrees, durable multi-agent DAGs, concurrency and actual conflict evidence | Automatic branch integration and replacement node attempts |
 | Local Web console, native desktop packages with bundled Java and authenticated mobile Web supervision | Native mobile apps and hosted access services |
 | Authenticated remote Workers, pinned TLS, explicit bindings, leases and retained uncertainty | Remote task graphs and broader Worker runtime profiles |
+| Fixed engineering pipelines, exact-source Git/CI/deployment actions and explicit milestone acceptance | Additional integration adapters and live account acceptance |
 | English/Chinese, system locale and four themes | Signed releases, updates and wider localization |
 
 The [remote Worker guide](docs/remote-workers.md) covers enrollment, TLS, local authority, run
@@ -147,7 +160,7 @@ workspace-grant, task-start, retry/recovery or device-administration authority.
 
 The responsive console displays project/session/task navigation, exact approvals, retained logs,
 reconnecting SSE and text artifacts. Local device revocation and remote logout invalidate the
-server-side session. M7 graph cancellation stays local. Public networking, trusted certificates,
+server-side session. M7 graph cancellation and M10 engineering approval/cancellation stay local. Public networking, trusted certificates,
 native mobile apps and offline operation are separate from this profile.
 
 See [remote human access](docs/remote-access.md) and [ADR 0008](docs/adr/0008-authenticated-remote-supervision.md).

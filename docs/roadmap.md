@@ -1,6 +1,6 @@
 # Development roadmap
 
-Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages; M7 local multi-agent implementation and all account-independent gates passed, including final-source three-platform core CI and native packages; M8 secure remote Worker implementation and all account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles. M9 authenticated remote human supervision implementation and all scoped account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles; M10 is the next feature milestone**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M9 verification](verification/m9.md), [M8 verification](verification/m8.md), [M7 verification](verification/m7.md), [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
+Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages; M7 local multi-agent implementation and all account-independent gates passed, including final-source three-platform core CI and native packages; M8 secure remote Worker implementation and all account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles. M9 authenticated remote human supervision implementation and all scoped account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles; M10 engineering automation is implemented with final-source acceptance in progress**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M9 verification](verification/m9.md), [M8 verification](verification/m8.md), [M7 verification](verification/m7.md), [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
 
 | Stage | Scope | Acceptance gate |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ Milestones are acceptance gates, not delivery-date promises. Status: **M1 comple
 | M7 — implementation/account-independent gates passed | Local multi-agent scheduling | Atomic dependency graph, bounded concurrency, separate workspaces, conflict evidence and verification history |
 | M8 — implementation/account-independent gates passed | Secure remote worker | Authenticated enrollment, pinned TLS, durable leases/evidence, heartbeat, revocation and retained workspace claims |
 | M9 — implementation/account-independent gates passed | Remote/Web/mobile control | Authenticated multi-device run supervision, approvals, logs, artifacts and cancellation |
-| M10 | Engineering automation | Build/test/review pipeline, milestone tracking, scoped Git/CI/deployment integrations |
+| M10 — implementation candidate; acceptance in progress | Engineering automation | Build/test/review pipeline, milestone tracking, scoped Git/CI/deployment integrations |
 | M11 | Quality and productization | Cross-platform packaging, localization, themes, upgrades, adapter contract tests, task-level evaluations |
 | M12 | Optional commercial services | Evaluate hosted workers, team access, billing and enterprise policies only after local product viability |
 
@@ -198,5 +198,22 @@ gates remain deferred. M9 adds authenticated remote/Web/mobile supervision below
 See [remote human access](remote-access.md), [ADR 0008](adr/0008-authenticated-remote-supervision.md)
 and [M9 verification](verification/m9.md). The mobile target is responsive Web; a native mobile app,
 hosted relay, offline cache, public deployment and WAN availability are outside this gate. Existing
-real-provider and trusted-Worker limits remain unchanged. The next feature milestone is M10
-engineering automation.
+real-provider and trusted-Worker limits remain unchanged. M10 engineering automation is tracked below.
+
+
+## M10 implementation and acceptance checklist
+
+- [x] Add an opt-in host catalog with fixed BUILD/TEST/REVIEW argv and separate Git/CI/deployment profiles.
+- [x] Atomically create immutable source/configuration-bound execution, dedicated session and run; reject generic start, retry, resume and DAG bypasses.
+- [x] Approve each exact action locally, persist intent before effects, and preserve paused uncertainty/guards without automatic replay.
+- [x] Retain source/output/receipt evidence; require explicit append-only review and revision-checked milestone acceptance.
+- [x] Implement exact-index commit, non-force exact-SHA push and a bounded single-request HTTPS POST adapter with dedicated environment credentials.
+- [x] Add local HTTP/CLI and English/Chinese UI, durable submission recovery and explicit process/target reconciliation.
+- [x] Refuse engineering approval/cancellation through existing M9 remote operator routes.
+- [x] Pass all 77 local packaged groups, including ten M10 groups using actual commands, Git, HTTP and HTTPS authority checks, lost response and forced JVM loss; pass 330 Java tests, final focused corrections, Vue build and five Node checks.
+- [ ] Complete exact-source three-platform core/native package gates and all twelve Linux browser cases; the local rendered gate is blocked by a missing browser executable and HTTP 403 from the official dependency download.
+
+See [engineering automation](engineering-automation.md), [ADR 0009](adr/0009-engineering-automation.md)
+and [M10 verification](verification/m10.md). A receipt does not establish a remote CI pass or a
+completed deployment. Live account/provider gates remain separately deferred. The next planned
+feature milestone is M11 quality and productization.

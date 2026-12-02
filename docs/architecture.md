@@ -1,6 +1,6 @@
 # Execvori EX architecture
 
-This document describes execution and supervision through the M9 candidate and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) defines the adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records durable control, [ADR 0006](adr/0006-optional-codex-app-server.md) the optional Codex process boundary, [ADR 0007](adr/0007-authenticated-remote-worker.md) the separate Worker transport, and [ADR 0008](adr/0008-authenticated-remote-supervision.md) project-scoped human supervision. Implementation status and observed real-provider acceptance remain separately tracked.
+This document describes execution and supervision through the M10 candidate and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) defines the adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records durable control, [ADR 0006](adr/0006-optional-codex-app-server.md) the optional Codex process boundary, [ADR 0007](adr/0007-authenticated-remote-worker.md) the separate Worker transport, and [ADR 0008](adr/0008-authenticated-remote-supervision.md) project-scoped human supervision. Implementation status and observed real-provider acceptance remain separately tracked.
 
 ## Module boundaries
 
@@ -345,3 +345,22 @@ See the [remote-access guide](remote-access.md) for setup and operating procedur
 [ADR 0008](adr/0008-authenticated-remote-supervision.md) for the decision, and
 [M9 verification](verification/m9.md) for observed acceptance and remaining limits. Responsive
 browser support adds no native mobile runtime, relay, background push or WAN availability claim.
+
+
+## Engineering automation (M10)
+
+The JDK-only control module supplies an operator-configured engineering catalog and runtime.
+An immutable execution plan, dedicated session and queued run commit atomically in SQLite V008.
+BUILD/TEST/REVIEW commands execute serially under the canonical workspace guard and individual
+approvals. The `DURABLE_OPERATIONS` capability receives the existing operation journal without
+advertising resume. Generic start/retry/resume/DAG paths cannot create engineering work.
+
+Git commit/push and source-bound CI/deployment POST profiles create separate executions from an
+accepted pipeline. Executables, configuration and source are rechecked after approval. Unknown
+operations pause with retained intent/guard; dedicated reconciliation records process and target
+observations before an explicit cancellation retires the old attempt. No mutation is replayed.
+
+Retained evidence, append-only reviews and revision-checked milestone acceptance are separate
+records. A changed source-review revision makes a historical milestone acceptance require review.
+M9 existing approval/cancellation endpoints explicitly refuse engineering tasks. See
+[ADR 0009](adr/0009-engineering-automation.md) and [engineering automation](engineering-automation.md).

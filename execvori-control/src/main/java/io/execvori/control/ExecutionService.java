@@ -8,6 +8,8 @@ import io.execvori.control.store.RunOperation;
 import io.execvori.control.store.StoreConflictException;
 import io.execvori.control.store.StoreNotFoundException;
 import io.execvori.control.remote.RemoteRuntime;
+import io.execvori.control.engineering.EngineeringProtocol;
+import io.execvori.control.engineering.EngineeringStore;
 import io.execvori.domain.Approval;
 import io.execvori.domain.ApprovalStatus;
 import io.execvori.domain.ManagedRun;
@@ -313,6 +315,46 @@ public final class ExecutionService implements AutoCloseable {
         project(projectId);
         if (!confirmedStopped) throw new IllegalArgumentException("Confirm that the prior provider and its tools have stopped");
         synchronized (dispatchGate) {
+            if (isEngineeringRun(runId)) throw new StoreConflictException("Engineering operations require their dedicated stopped-process and target reconciliation");
+            requireStoppedWorkspace(projectId, runId);
+            return store.reconcileWorkspaceGuard(projectId, runId);
+        }
+    }
+
+    /** Shares dispatch/authorization exclusion while preparing and atomically submitting a fixed plan. */
+    public <T> T withEngineeringWorkspace(UUID projectId, java.util.function.Function<Project, T> action) {
+        ensureOpen();
+        requireAvailable(requiredRuntime(EngineeringProtocol.RUNTIME_ID));
+        synchronized (dispatchGate) {
+            ensureOpen();
+            Path canonical = authorizedRepository(projectId);
+            requireWorktreeIdle(projectId);
+            if (activeWorkspacePaths.values().stream().anyMatch(path -> canonical.startsWith(path) || path.startsWith(canonical))) {
+                throw new StoreConflictException("Another execution still owns an overlapping engineering workspace");
+            }
+            WorkspaceAuthorization grant = workspaceAuthorization(projectId);
+            T result = action.apply(project(projectId));
+            if (!grant.equals(workspaceAuthorization(projectId))) throw new WorkspaceAuthorizationException("Workspace authorization changed during engineering review");
+            return result;
+        }
+    }
+
+    /** The operator's two observations and release of the original guard commit together. */
+    public EngineeringProtocol.Reconciliation reconcileEngineering(UUID executionId, boolean confirmedStopped,
+            boolean confirmedTargetReviewed, String notes) {
+        ensureOpen();
+        if (!confirmedStopped || !confirmedTargetReviewed) throw new IllegalArgumentException("Confirm stopped owned processes and inspection of the operation's actual target effects");
+        EngineeringProtocol.text(notes, "reconciliation notes", 4096);
+        if (!(store instanceof EngineeringStore engineering)) throw new StoreConflictException("Engineering persistence is unavailable");
+        synchronized (dispatchGate) {
+            EngineeringProtocol.Execution execution = engineering.findExecution(executionId)
+                    .orElseThrow(() -> new StoreNotFoundException("Engineering execution not found"));
+            requireStoppedWorkspace(execution.projectId(), execution.runId());
+            return engineering.reconcileEngineeringExecution(executionId, notes, Instant.now());
+        }
+    }
+
+    private void requireStoppedWorkspace(UUID projectId, UUID runId) {
             WorkspaceExecutionGuard guard = store.findWorkspaceGuard(projectId)
                     .orElseThrow(() -> new StoreNotFoundException("Workspace guard not found"));
             ManagedRun attempt = requiredRun(runId);
@@ -323,7 +365,7 @@ public final class ExecutionService implements AutoCloseable {
             if (runtime instanceof RemoteRuntime remote) {
                 // Remote process identifiers belong to another host. Reconcile that lease's
                 // explicit stopped-process assertion before releasing the local scope anchor.
-                remote.reconcileRun(runId, confirmedStopped);
+                remote.reconcileRun(runId, true);
             } else store.runtimeStartEvent(runId).ifPresent(event -> {
                 long pid = ((EventPayload.RuntimeStarted) event.payload()).processId();
                 ProcessHandle.of(pid).filter(ProcessHandle::isAlive).ifPresent(process -> {
@@ -336,8 +378,6 @@ public final class ExecutionService implements AutoCloseable {
                     }
                 });
             });
-            return store.reconcileWorkspaceGuard(projectId, runId);
-        }
     }
 
     public WorkspaceAuthorization authorizeWorkspace(UUID projectId, String confirmedWorkspace, boolean authorized) {
@@ -418,6 +458,7 @@ public final class ExecutionService implements AutoCloseable {
         project(projectId);
         requireManagedWorktreeReady(projectId);
         String selected = runtimeId == null ? "stub" : runtimeId;
+        if (EngineeringProtocol.RUNTIME_ID.equals(selected)) throw new StoreConflictException("Submit a configured engineering execution to create its dedicated session");
         requireAvailable(requiredRuntime(selected));
         return store.createSession(new Session(UUID.randomUUID(), projectId, selected, Instant.now()));
     }
@@ -444,6 +485,7 @@ public final class ExecutionService implements AutoCloseable {
         var existing = store.findIdempotentRun(request);
         if (existing.isPresent()) return existing.get();
         Session session = session(sessionId);
+        if (EngineeringProtocol.RUNTIME_ID.equals(session.runtimeId())) throw new StoreConflictException("Engineering sessions cannot start generic attempts; submit a new immutable engineering plan");
         AgentRuntime runtime = requiredRuntime(session.runtimeId());
         requireAvailable(runtime);
         synchronized (dispatchGate) {
@@ -468,6 +510,7 @@ public final class ExecutionService implements AutoCloseable {
         // Runtime installation probes can block and do not hold the dispatch/approval gate.
         for (WorkflowNodeInput node : nodes) {
             AgentRuntime runtime = requiredRuntime(session(node.sessionId()).runtimeId());
+            if (EngineeringProtocol.RUNTIME_ID.equals(runtime.descriptor().id())) throw new StoreConflictException("Engineering plans cannot be detached into local multi-agent graphs");
             if (runtime.descriptor().capabilities().contains(RuntimeCapability.REMOTE_EXECUTION)) {
                 throw new IllegalArgumentException("Local workflow DAGs cannot verify remote worktrees; use an independent remote session");
             }
@@ -810,9 +853,14 @@ public final class ExecutionService implements AutoCloseable {
     }
 
     private void requireIndependentAttempt(UUID runId) {
+        if (isEngineeringRun(runId)) throw new RecoveryConflictException("Engineering attempts cannot be retried or resumed. Inspect uncertain effects, reconcile their target and submit an explicitly reviewed new plan.");
         if (store.workflowForRun(runId).isPresent()) {
             throw new RecoveryConflictException("A workflow node cannot be retried or resumed outside its graph. Inspect and reconcile its workspace, cancel the graph, then submit an explicit new graph.");
         }
+    }
+
+    private boolean isEngineeringRun(UUID runId) {
+        return EngineeringProtocol.RUNTIME_ID.equals(session(requiredRun(runId).run().sessionId()).runtimeId());
     }
 
     private Path validateWorkflowNodeWorkspace(ManagedRun run, Session session, Path defaultWorkspace) {
@@ -975,7 +1023,8 @@ public final class ExecutionService implements AutoCloseable {
                         event -> acceptRuntimeEvent(id, runtime.descriptor().id(), event);
                 io.execvori.runtime.spi.ApprovalHandler approvals = (request, token) -> providerApproval(id, request,
                         () -> cancellation.isCancellationRequested() || token.isCancellationRequested());
-                Run result = runtime.descriptor().capabilities().contains(RuntimeCapability.RESUME)
+                Run result = (runtime.descriptor().capabilities().contains(RuntimeCapability.RESUME)
+                        || runtime.descriptor().capabilities().contains(RuntimeCapability.DURABLE_OPERATIONS))
                         ? runtimeSession.execute(new RunRequest(id, attempt.prompt()), observer, cancellation,
                                 approvals, journal(id))
                         : runtimeSession.execute(new RunRequest(id, attempt.prompt()), observer, cancellation, approvals);
@@ -1211,7 +1260,10 @@ public final class ExecutionService implements AutoCloseable {
     private void cancelAfterInterruption(UUID id) {
         try {
             if (!requiredRun(id).run().state().isTerminal()) {
-                store.cancelRun(id, Instant.now());
+                if (store.pendingOperation(id).isPresent()) store.pauseRun(id,
+                        "An operation outcome remains unconfirmed after interruption. Inspect its effects before reconciliation; the operation will not be replayed.",
+                        eventTime(requiredRun(id), Instant.now()));
+                else store.cancelRun(id, Instant.now());
             }
         } catch (RuntimeException error) {
             LOG.log(System.Logger.Level.ERROR, "Unable to record interrupted fixture cancellation", error);
@@ -1223,6 +1275,11 @@ public final class ExecutionService implements AutoCloseable {
         try {
             ManagedRun current = requiredRun(id);
             if (!current.run().state().isTerminal() && current.run().state() != RunState.PAUSED) {
+                if (store.pendingOperation(id).isPresent()) {
+                    store.pauseRun(id, "Execution stopped with an unconfirmed operation outcome. Retain its workspace guard and inspect the target before reconciliation.",
+                            eventTime(current, Instant.now()));
+                    return;
+                }
                 store.append(id, UUID.randomUUID(), "control", EventType.RUN_FINISHED,
                         new EventPayload.RunFinished(RunState.FAILED, "Execution failed. See local diagnostics."),
                         current.run().state(), RunState.FAILED, eventTime(current, Instant.now()));

@@ -90,7 +90,7 @@ class MigrationV2Test {
              var statement = connection.createStatement()) {
             try (var rows = statement.executeQuery("PRAGMA user_version")) {
                 assertTrue(rows.next());
-                assertEquals(7, rows.getInt(1));
+                assertEquals(8, rows.getInt(1));
             }
             try (var rows = statement.executeQuery("SELECT version, checksum FROM schema_migrations ORDER BY version")) {
                 assertTrue(rows.next());
@@ -108,6 +108,8 @@ class MigrationV2Test {
                 assertEquals(6, rows.getInt(1));
                 assertTrue(rows.next());
                 assertEquals(7, rows.getInt(1));
+                assertTrue(rows.next());
+                assertEquals(8, rows.getInt(1));
                 assertFalse(rows.next());
             }
         }

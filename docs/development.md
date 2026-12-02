@@ -160,7 +160,7 @@ The local management base URL is `http://127.0.0.1:7820`. Identifiers are UUID s
 | Method and path | Body/query and result |
 | --- | --- |
 | `GET /actuator/health` | Basic application health |
-| `GET /api/v1/system` | M9 implementation candidate / SQLITE / external-runtime preflight availability report |
+| `GET /api/v1/system` | M10 implementation candidate / SQLITE / external-runtime preflight availability report |
 | `GET /api/v1/runtimes` | Available runtime descriptors and implemented capabilities |
 | `GET /api/v1/runtimes/status` | `{id, available, version, message}` entries, including unavailable runtimes |
 | `GET /api/v1/projects` | Optional `limit`, `offset`; project array |
@@ -290,6 +290,7 @@ python3 scripts/m6-smoke.py
 python3 scripts/m7-smoke.py
 python3 scripts/m8-smoke.py
 python3 scripts/m9-smoke.py
+python3 scripts/m10-smoke.py
 ```
 
 Python 3 is required; the M2 and worktree fixtures also require Git. These use temporary workspace/database directories, selected unused loopback ports and packaged JARs. M1 covers persistent CLI reads, SSE reconnect, approval, cancellation and true kill/restart recovery. M2 launches a deterministic Python protocol peer and covers runtime availability, authorization refusal/grant/revocation, correlated file approval, command denial, API/CLI artifact retention, process cancellation, unexpected exit and hard-kill/restart with an unreleased guard. It confirms its controlled peer stopped before explicitly reconciling that guard and permitting a new attempt. The peer's file change is simulated. Evidence goes under ignored `target/m1-smoke/` and `target/m2-smoke/`.
@@ -443,3 +444,23 @@ CSRF, one-use pairing, scoped permissions, expiry/revocation, bounded streams, e
 stalled request closure. Keep disposable certificates and test credentials out of Git. Browser,
 packaged, native desktop and real-provider results remain separate evidence categories in
 [verification/m9.md](verification/m9.md); the mobile feature is responsive Web, not a native app.
+
+
+## M10 engineering development
+
+Configure `execvori.engineering.*` on the local host; the default is disabled. The
+[engineering guide](engineering-automation.md) gives fixed pipeline/Git/HTTP profile examples and
+the `/api/v1/engineering` API and CLI. Engineering profiles are immutable inputs to each execution,
+not commands accepted from HTTP bodies or model instructions.
+
+Run `python3 scripts/m10-smoke.py` against the packaged JARs and the engineering browser flow
+after rebuilding the frontend. The portable fixture executes real child processes, exact-index Git
+commit, exact-SHA push to a disposable bare remote, and single requests to local HTTP peers. It
+checks lost responses, forced JVM loss, retained pending operations, explicit reconciliation and
+M9 authority refusal through real HTTPS. It does not contact live CI/deployment accounts.
+
+Keep `DURABLE_OPERATIONS` distinct from `RESUME`: engineering has durable intents without
+continuation/replay support. Creation atomically binds the plan, dedicated session and run.
+Successful automatic work still needs human review; milestone acceptance and integration dispatch
+are separate actions. A newer source review makes a formerly accepted milestone require review
+without deleting its historical acceptance.

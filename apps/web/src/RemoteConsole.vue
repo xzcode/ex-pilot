@@ -19,6 +19,8 @@ const events = ref<ExecutionEvent[]>([]), cursor = ref(0), earlier = ref<Executi
 const connection = ref<'connecting'|'connected'|'reconnecting'|'closed'>('closed')
 const device = computed(() => auth.value.authenticated ? auth.value.device : undefined)
 const canOperate = computed(() => verified.value && device.value?.role === 'OPERATOR')
+const engineeringReadOnly = computed(() => session.value?.runtimeId === 'engineering')
+const canOperateRun = computed(() => canOperate.value && !engineeringReadOnly.value)
 const pending = computed(() => approvals.value.filter(a => a.status === 'PENDING'))
 const visibleEvents = computed(() => earlier.value ?? events.value)
 const PAGE = 30, EVENT_PAGE = 100
@@ -175,7 +177,7 @@ async function inspect(value:Artifact) {
   } catch(e) { if (current(epoch) && selectedEpoch === runEpoch) error.value = message(e) }
 }
 async function operate(path:string, body:unknown, confirmation:MessageKey) {
-  if (!canOperate.value || busy.value || !run.value || !window.confirm(t(confirmation))) return
+  if (!canOperateRun.value || busy.value || !run.value || !window.confirm(t(confirmation))) return
   const epoch = authEpoch, selectedEpoch = runEpoch, id = run.value.run.id
   busy.value = true; error.value = ''
   try { await client.post(path,body,abort.signal); await details(id,epoch,selectedEpoch) }
@@ -327,18 +329,19 @@ onUnmounted(() => {
             <div v-if="project" class="pager"><button :disabled="busy || sessionOffset===0" @click="page('sessions',Math.max(0,sessionOffset-PAGE))">{{t('prev')}}</button><button :disabled="busy || sessions.length<PAGE" @click="page('sessions',sessionOffset+PAGE)">{{t('next')}}</button></div>
           </section>
           <section class="access-card remote-runs"><h2>{{t('runs')}}</h2><p v-if="!session" class="muted empty">{{t('accessSelectSession')}}</p><p v-else-if="!runs.length" class="muted empty">{{t('noItems')}}</p>
-            <button v-for="item in runs" :key="item.run.id" class="run-item" :class="{active:run?.run.id===item.run.id}" :data-run="item.run.id" :disabled="busy" @click="chooseRun(item)"><span :class="['status-dot',item.run.state.toLowerCase()]"></span><span class="nav-text"><b>{{item.prompt}}</b><small>{{state(item.run.state)}} · {{short(item.run.id)}}</small></span></button>
+            <button v-for="item in runs" :key="item.run.id" class="run-item" :class="{active:run?.run.id===item.run.id}" :data-run="item.run.id" :disabled="busy" @click="chooseRun(item)"><span :class="['status-dot',item.run.state.toLowerCase()]"></span><span class="nav-text"><b>{{engineeringReadOnly?t('engineeringRunLabel'):item.prompt}}</b><small>{{state(item.run.state)}} · {{short(item.run.id)}}</small></span></button>
             <div v-if="session" class="pager"><button :disabled="busy || runOffset===0" @click="page('runs',Math.max(0,runOffset-PAGE))">{{t('prev')}}</button><button :disabled="busy || runs.length<PAGE" @click="page('runs',runOffset+PAGE)">{{t('next')}}</button></div>
           </section>
         </aside>
         <section v-if="run" class="run-detail remote-run-detail" :data-run="run.run.id" :data-state="run.run.state">
           <div class="section-title"><h2>{{t('runDetails')}}</h2><span :class="['pill',run.run.state.toLowerCase()]">{{state(run.run.state)}}</span></div>
           <div class="detail-meta"><code>{{run.run.id}}</code><time>{{date(run.run.createdAt)}}</time></div>
-          <p class="task-prompt">{{run.prompt}}</p>
-          <div class="actions"><span v-if="run.cancellationRequestedAt" class="muted">{{t('cancellation')}}</span><button v-if="canOperate && !terminal(run.run.state)" :disabled="busy || !!run.cancellationRequestedAt" @click="operate('/runs/'+run.run.id+'/cancel',{},'accessConfirmCancel')">{{t('cancelRun')}}</button></div>
+          <p v-if="engineeringReadOnly" class="notice remote-engineering-note">{{t('engineeringRemoteReadOnly')}}</p>
+          <p v-else class="task-prompt">{{run.prompt}}</p>
+          <div class="actions"><span v-if="run.cancellationRequestedAt" class="muted">{{t('cancellation')}}</span><button v-if="canOperateRun && !terminal(run.run.state)" :disabled="busy || !!run.cancellationRequestedAt" @click="operate('/runs/'+run.run.id+'/cancel',{},'accessConfirmCancel')">{{t('cancelRun')}}</button></div>
           <section class="detail-section remote-approvals"><div class="section-title"><h3>{{t('accessPending')}}</h3><span class="pill">{{pending.length}}</span></div><p v-if="!pending.length" class="muted">{{t('accessNoPending')}}</p>
             <article v-for="item in pending" :key="item.id" class="approval" :data-approval="item.id"><pre>{{item.description}}</pre><small class="muted">{{date(item.createdAt)}}</small>
-              <div v-if="canOperate" class="actions"><button class="primary" :disabled="busy" @click="operate('/approvals/'+item.id+'/decision',{approved:true},'accessConfirmApprove')">{{t('approve')}}</button><button :disabled="busy" @click="operate('/approvals/'+item.id+'/decision',{approved:false},'accessConfirmDeny')">{{t('deny')}}</button></div><p v-else class="muted">{{t('accessReadOnly')}}</p>
+              <div v-if="canOperateRun" class="actions"><button class="primary" :disabled="busy" @click="operate('/approvals/'+item.id+'/decision',{approved:true},'accessConfirmApprove')">{{t('approve')}}</button><button :disabled="busy" @click="operate('/approvals/'+item.id+'/decision',{approved:false},'accessConfirmDeny')">{{t('deny')}}</button></div><p v-else class="muted">{{t('accessReadOnly')}}</p>
             </article>
           </section>
           <section class="detail-section remote-artifacts"><h3>{{t('artifacts')}}</h3><p v-if="!artifacts.length" class="muted empty">{{t('noItems')}}</p>

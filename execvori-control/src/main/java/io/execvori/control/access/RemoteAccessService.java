@@ -191,7 +191,7 @@ public final class RemoteAccessService {
             requireOperator(device, approvalId);
             Approval approval = executionStore.findApproval(Objects.requireNonNull(approvalId))
                     .orElseThrow(RemoteAccessService::unavailable);
-            scopedRun(device, approval.runId());
+            requireLocalEngineeringMutation(scopedRun(device, approval.runId()));
             return audited(device, approved ? AuditAction.APPROVAL_ALLOW : AuditAction.APPROVAL_DENY,
                     approvalId, () -> executions.decide(approvalId, approved));
         }
@@ -201,7 +201,7 @@ public final class RemoteAccessService {
         synchronized (gate) {
             Device device = authenticated(credential);
             requireOperator(device, runId);
-            scopedRun(device, runId);
+            requireLocalEngineeringMutation(scopedRun(device, runId));
             if (executionStore.workflowForRun(runId).isPresent()) {
                 throw new RemoteAccessException(409, "REMOTE_WORKFLOW_CANCEL_UNSUPPORTED",
                         "Cancel workflow tasks through the local workflow controls");
@@ -214,6 +214,14 @@ public final class RemoteAccessService {
         synchronized (gate) {
             scopedRun(authenticated(credential), runId);
             return executions.artifacts(runId);
+        }
+    }
+
+    /** M9 human roles do not acquire M10 command, Git or deployment authority. */
+    private void requireLocalEngineeringMutation(ManagedRun run) {
+        if ("engineering".equals(executions.session(run.run().sessionId()).runtimeId())) {
+            throw new RemoteAccessException(409, "REMOTE_ENGINEERING_MUTATION_UNSUPPORTED",
+                    "Review and control engineering operations through the local engineering controls");
         }
     }
 

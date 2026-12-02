@@ -3,6 +3,9 @@ package io.execvori.storage;
 import static io.execvori.control.remote.RemoteProtocol.*;
 import io.execvori.control.remote.RemoteWorkerStore;
 import io.execvori.control.access.RemoteAccessStore;
+import io.execvori.control.engineering.EngineeringStore;
+import io.execvori.control.engineering.EngineeringProtocol;
+import static io.execvori.control.engineering.EngineeringProtocol.*;
 import io.execvori.control.access.RemoteAccessProtocol.AuditAction;
 import io.execvori.control.access.RemoteAccessProtocol.AuditEntry;
 import io.execvori.control.access.RemoteAccessProtocol.AuditOutcome;
@@ -57,7 +60,7 @@ import java.util.HexFormat;
  * Single-owner local SQLite store. One synchronized JDBC connection serializes transactions;
  * every state transition and its canonical event commit together before a method returns.
  */
-public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerStore, RemoteAccessStore {
+public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerStore, RemoteAccessStore, EngineeringStore {
     private static final String CONTROL_SOURCE = "control";
     private static final java.time.format.DateTimeFormatter EVIDENCE_TIME = new java.time.format.DateTimeFormatterBuilder().appendInstant(9).toFormatter();
     private static final String WORKFLOW_RUN_ELIGIBLE = """
@@ -77,6 +80,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
     private final Connection connection;
     private final RemoteSqliteRepository remote;
     private final RemoteAccessSqliteRepository access;
+    private final EngineeringSqliteRepository engineering;
     private final Object accessGate = new Object();
     private final EventCodec codec = new EventCodec();
     private boolean closed;
@@ -98,6 +102,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
             connection = opened;
             remote = new RemoteSqliteRepository(opened);
             access = new RemoteAccessSqliteRepository(opened);
+            engineering = new EngineeringSqliteRepository(opened);
         } catch (SQLException | ClassNotFoundException | RuntimeException e) {
             if (opened != null) {
                 try { opened.close(); } catch (SQLException suppressed) { e.addSuppressed(suppressed); }
@@ -119,6 +124,50 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
     @Override public synchronized AuditEntry beginAccessAudit(UUID id, UUID deviceId, AuditAction action, UUID resourceId, Instant now) { ensureOpen(); return access.beginAudit(id, deviceId, action, resourceId, now); }
     @Override public synchronized void finishAccessAudit(UUID id, AuditOutcome outcome, Instant now) { ensureOpen(); access.finishAudit(id, outcome, now); }
     @Override public synchronized List<AuditEntry> listAccessAudit(int limit, long offset) { ensureOpen(); return access.audits(limit, offset); }
+
+    @Override public synchronized Optional<Execution> findIdempotentEngineeringExecution(UUID projectId, String key, String fingerprint) { return read(() -> engineering.idempotentExecution(projectId, key, fingerprint)); }
+    @Override public synchronized Optional<Execution> findExecution(UUID id) { return read(() -> engineering.execution(id)); }
+    @Override public synchronized Optional<Execution> findExecutionForRun(UUID id) { return read(() -> engineering.executionForRun(id)); }
+    @Override public synchronized List<Execution> listEngineeringExecutions(UUID projectId, int limit, long offset) { return read(() -> engineering.executions(projectId, limit, offset)); }
+    @Override public synchronized Evidence saveEngineeringEvidence(Evidence evidence) { return transaction(() -> engineering.saveEvidence(evidence)); }
+    @Override public synchronized Optional<Evidence> findEngineeringEvidence(UUID id) { return read(() -> engineering.evidence(id)); }
+    @Override public synchronized Review reviewEngineeringExecution(UUID id, ReviewDecision decision, long expectedRevision, String evidenceSha256, String notes, Instant now) { return transaction(() -> engineering.review(id, decision, expectedRevision, evidenceSha256, notes, now)); }
+    @Override public synchronized List<Review> listEngineeringReviews(UUID id, int limit, long offset) { return read(() -> engineering.reviews(id, limit, offset)); }
+    @Override public synchronized Optional<Milestone> findIdempotentEngineeringMilestone(UUID projectId, String key, String fingerprint) { return read(() -> engineering.idempotentMilestone(projectId, key, fingerprint)); }
+    @Override public synchronized Milestone createEngineeringMilestone(Milestone milestone, String key, String fingerprint) { return transaction(() -> engineering.createMilestone(milestone, key, fingerprint)); }
+    @Override public synchronized Optional<Milestone> findEngineeringMilestone(UUID id) { return read(() -> engineering.milestone(id)); }
+    @Override public synchronized List<Milestone> listEngineeringMilestones(UUID projectId, int limit, long offset) { return read(() -> engineering.milestones(projectId, limit, offset)); }
+    @Override public synchronized MilestoneAcceptance acceptEngineeringMilestone(UUID id, UUID executionId, long expectedRevision, String notes, Instant now) { return transaction(() -> engineering.acceptMilestone(id, executionId, expectedRevision, notes, now)); }
+    @Override public synchronized List<MilestoneAcceptance> listEngineeringMilestoneHistory(UUID id, int limit, long offset) { return read(() -> engineering.history(id, limit, offset)); }
+    @Override public synchronized Reconciliation reconcileEngineeringExecution(UUID id, String notes, Instant now) { return transaction(() -> engineering.reconcile(id, notes, now)); }
+    @Override public synchronized List<Reconciliation> listEngineeringReconciliations(UUID id, int limit, long offset) { return read(() -> engineering.reconciliations(id, limit, offset)); }
+
+    /** The dedicated session, run and immutable plan become dispatchable in the same commit. */
+    @Override public synchronized Execution createEngineeringExecution(Execution input, Session session, ManagedRun run, String key, String fingerprint) {
+        Objects.requireNonNull(input); Objects.requireNonNull(session); Objects.requireNonNull(run);
+        return transaction(() -> {
+            Optional<Execution> previous = engineering.idempotentExecution(input.projectId(), key, fingerprint);
+            if (previous.isPresent()) return previous.get();
+            if (!input.projectId().equals(session.projectId()) || !input.sessionId().equals(session.id())
+                    || !input.runId().equals(run.run().id()) || !session.id().equals(run.run().sessionId())
+                    || !EngineeringProtocol.RUNTIME_ID.equals(session.runtimeId()) || run.previousRunId() != null
+                    || !run.prompt().equals("engineering:" + input.id()) || !run.scenario().equals("normal")) {
+                throw new IllegalArgumentException("The engineering session, attempt and immutable plan must match");
+            }
+            requireManagedWorktreeReady(input.projectId());
+            WorkspaceAuthorization grant = one("SELECT * FROM workspace_authorizations WHERE project_id=?", this::authorizationRow, input.projectId())
+                    .orElseThrow(() -> new StoreConflictException("Engineering execution requires an authorized workspace"));
+            if (!grant.authorized() || !grant.workspace().equals(input.snapshot().workspace())) throw new StoreConflictException("Engineering workspace authorization changed before submission");
+            Path requested = Path.of(grant.workspace());
+            for (WorkspaceExecutionGuard guard : rows("SELECT * FROM workspace_execution_guards", this::guardRow)) {
+                Path owned = Path.of(guard.workspace());
+                if (requested.startsWith(owned) || owned.startsWith(requested)) throw new StoreConflictException("Engineering workspace has another owner or an unresolved guard");
+            }
+            update("INSERT INTO sessions(id,project_id,runtime_id,created_at) VALUES(?,?,?,?)", session.id(), session.projectId(), session.runtimeId(), session.createdAt());
+            insertRun(run, false, true);
+            return engineering.insertExecution(input, key, fingerprint);
+        });
+    }
 
     @Override public synchronized void createRemoteEnrollment(UUID id,String name,String hash,Instant expires,Instant now) { ensureOpen(); remote.createEnrollment(id,name,hash,expires,now); }
     @Override public synchronized Worker enrollRemote(String tokenHash,String credentialHash,Instant now) { ensureOpen(); return remote.enroll(tokenHash,credentialHash,now); }
@@ -541,6 +590,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
     @Override
     public synchronized WorkspaceExecutionGuard reconcileWorkspaceGuard(UUID projectId, UUID runId) {
         return transaction(() -> {
+            if (engineering.executionForRun(runId).isPresent()) throw new StoreConflictException("Engineering effects require the dedicated stopped-process and target reconciliation");
             WorkspaceExecutionGuard guard = one("SELECT * FROM workspace_execution_guards WHERE project_id=?",
                     this::guardRow, projectId).orElseThrow(() -> new StoreNotFoundException("Workspace guard not found"));
             if (!guard.runId().equals(runId) || requireRun(runId).run().state() != RunState.PAUSED) {
@@ -560,6 +610,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
     @Override
     public synchronized Session createSession(Session session) {
         Objects.requireNonNull(session, "session");
+        if (EngineeringProtocol.RUNTIME_ID.equals(session.runtimeId())) throw new StoreConflictException("Engineering sessions are created only with an immutable engineering plan");
         return transaction(() -> {
             requireManagedWorktreeReady(session.projectId());
             if (one("SELECT * FROM projects WHERE id=?", this::projectRow, session.projectId()).isEmpty()) {
@@ -647,12 +698,19 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
     }
 
     private void insertRun(ManagedRun managed, boolean graphCreation) throws SQLException {
+        insertRun(managed, graphCreation, false);
+    }
+
+    private void insertRun(ManagedRun managed, boolean graphCreation, boolean engineeringCreation) throws SQLException {
         Run run = managed.run();
         if (run.state() != RunState.QUEUED || managed.cancellationRequestedAt() != null) {
             throw new StoreConflictException("A new attempt must be queued");
         }
         Session owner = one("SELECT * FROM sessions WHERE id=?", this::sessionRow, run.sessionId())
                 .orElseThrow(() -> new StoreNotFoundException("Session does not exist"));
+        if (EngineeringProtocol.RUNTIME_ID.equals(owner.runtimeId()) != engineeringCreation) {
+            throw new StoreConflictException("Engineering attempts require their immutable plan and cannot use generic start, retry, resume or graph submission");
+        }
         if (!graphCreation && (scalarLong("SELECT COUNT(*) FROM workflow_nodes WHERE session_id=?", owner.id()) != 0
                 || activeWorkflow(owner.projectId()))) {
             throw new StoreConflictException("Workflow sessions and active workflow workspaces cannot start independent attempts");
@@ -926,6 +984,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
         transaction(() -> {
             ManagedRun current = requireRun(runId);
             Session owner = one("SELECT * FROM sessions WHERE id=?", this::sessionRow, current.run().sessionId()).orElseThrow();
+            if (EngineeringProtocol.RUNTIME_ID.equals(owner.runtimeId())) engineering.verifyClaim(runId, canonicalWorkspace);
             Optional<WorkflowNode> workflowNode = one("SELECT n.*,r.state AS run_state FROM workflow_nodes n JOIN runs r ON r.id=n.run_id WHERE n.run_id=?",
                     this::workflowNodeRow, runId);
             if (workflowNode.isPresent()) {
@@ -1203,6 +1262,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
             }
         }
         if (next.isTerminal()) {
+            if (engineering.executionForRun(runId).isPresent()) engineering.verifyTerminal(runId, next);
             if (source.equals("remote")) remote.verifyTerminal(runId, next);
             expirePending(current, now);
             update("DELETE FROM workspace_execution_guards WHERE run_id=?", runId);

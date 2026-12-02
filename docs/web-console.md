@@ -220,3 +220,24 @@ hint does not suppress the gate. The run's artifacts include source and frozen c
 Recovery can refuse changed local sources before creating a child, or fail a newly created child
 when its freshly approved MCP discovery differs. See [extensions.md](extensions.md) and
 [M6 verification](verification/m6.md) for observed coverage and limitations.
+
+
+## M10 local engineering controls
+
+The project **Engineering** panel selects fixed host profiles and displays ordered step approvals,
+actual output, immutable source/evidence digests, review history and milestone acceptance. A
+successful pipeline remains **Review required** until the user reviews its exact evidence. New
+Git/CI/deployment actions select a reviewed pipeline and require independent approval. They do not
+launch when a milestone is accepted. Receipt messages distinguish request acceptance from remote
+job/deployment completion.
+
+Execution and milestone submissions retain the exact body and idempotency key before sending.
+Unknown review/acceptance decisions first inspect stored revisions and history; explicit repeat
+uses the same compare-and-set decision. The recovery form records both stopped processes and
+external target inspection. Generic session/run composition does not offer the engineering runtime,
+and a retained engineering session links back to its dedicated controls.
+
+English/Chinese and existing themes apply to this panel. The engineering browser fixture drives
+the real packaged service and actual child commands, including lost-response submission recovery,
+manual review, milestone acceptance and a separately approved HTTP CI receipt. M9 remote human
+roles retain read scope but cannot approve, cancel or administer engineering operations.

@@ -5,6 +5,7 @@ import type { Project, Session, Runtime, RuntimeDescriptor, ManagedRun, Approval
 import { loadSubmission, saveSubmission, clearSubmission, type RunSubmission } from './runSubmissions'
 import { usePreferences } from './preferences'
 import WorkflowPanel from './WorkflowPanel.vue'
+import EngineeringPanel from './EngineeringPanel.vue'
 import RemoteWorkersPanel from './RemoteWorkersPanel.vue'
 import RemoteAccessPanel from './RemoteAccessPanel.vue'
 import type { Workflow, WorkflowNode } from './api'
@@ -18,6 +19,7 @@ const runtimeDescriptors = ref<RuntimeDescriptor[]>([])
 const showWorkers = ref(false)
 const showAccess = ref(false)
 const project = ref<Project>(), session = ref<Session>(), selected = ref<ManagedRun>()
+const isEngineeringSession = computed(() => session.value?.runtimeId === 'engineering')
 const grant = ref<Grant>(), guard = ref<Guard | null>(null)
 const workflowContext = ref<Workflow>(), workflowReturnProject = ref<Project>()
 const isWorkflowRun = computed(() => !!selected.value && !!workflowContext.value?.nodes.some(node => node.runId === selected.value!.run.id))
@@ -41,7 +43,7 @@ const showProject = ref(false), showSession = ref(false), showGrant = ref(false)
 const busy = ref(false), error = ref(''), loading = ref(false)
 const connection = ref<'connecting'|'connected'|'reconnecting'|'closed'>('connecting')
 const visibleEvents = computed(() => history.value ?? events.value)
-const available = computed(() => runtimes.value.filter(r => r.available))
+const available = computed(() => runtimes.value.filter(r => r.available && r.id !== 'engineering'))
 const availableLocal = computed(() => available.value.filter(r => r.id !== 'remote'))
 let projectEpoch = 0, sessionEpoch = 0, runEpoch = 0, artifactEpoch = 0, historyEpoch = 0
 let projectListEpoch = 0, sessionListEpoch = 0, runListEpoch = 0
@@ -290,12 +292,12 @@ async function openRemoteRun(id: string) {
 }
 async function submitRun() {
   const s = session.value?.id
-  if (!s) return
+  if (!s || isEngineeringSession.value) return
   await createSubmission('start', '/runs', {sessionId:s,prompt:prompt.value,scenario:session.value?.runtimeId === 'stub' ? scenario.value : 'normal'})
 }
 
 async function createSubmission(kind: RunSubmission['kind'], path: string, body: RunSubmission['body']) {
-  if (busy.value || pendingSubmission.value || !project.value || !session.value) return
+  if (busy.value || pendingSubmission.value || !project.value || !session.value || isEngineeringSession.value) return
   const request: RunSubmission = {kind, path, body, key: crypto.randomUUID(), projectId:project.value.id, sessionId:session.value.id}
   try { saveSubmission(request) } catch(e) { report(e); return }
   pendingSubmission.value = request
@@ -630,13 +632,15 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
             </template>
           </section>
           <WorkflowPanel :key="project.id" :project="project" :authorized="!!grant?.authorized" :parent-busy="busy" :t="t" :focus-id="workflowContext?.projectId===project.id?workflowContext.id:undefined" @selected="workflowContext=$event" @open-node="openWorkflowNode" @open-workspace="openWorkflowWorkspace" @open-workflow="openWorkflow" />
+          <EngineeringPanel :key="'engineering-'+project.id" :project="project" :authorized="!!grant?.authorized" :parent-busy="busy" :t="t" />
           <div v-if="!session" class="placeholder"><span class="placeholder-icon">◈</span><h2>{{t('selectSession')}}</h2><button :disabled="busy" class="primary" @click="showSession=true">{{t('newSession')}}</button></div>
           <template v-else>
             <section class="composer">
               <div class="section-title"><h2>{{t('input')}}</h2><span class="pill neutral">{{session.runtimeId}} · {{short(session.id)}}</span></div>
-              <p class="muted">{{session.runtimeId==='stub'?t('stubNote'):session.runtimeId==='codex'?t('codexNote'):session.runtimeId==='native-api'?t('nativeNote'):session.runtimeId==='remote'?t('remoteNote'):t('externalNote')}}</p>
+              <p v-if="isEngineeringSession" class="notice engineering-session-note">{{t('engineeringSessionNote')}} <a :href="'#engineering-'+project.id">{{t('engineeringOpenControls')}}</a></p>
+              <p v-else class="muted">{{session.runtimeId==='stub'?t('stubNote'):session.runtimeId==='codex'?t('codexNote'):session.runtimeId==='native-api'?t('nativeNote'):session.runtimeId==='remote'?t('remoteNote'):t('externalNote')}}</p>
               <div class="capabilities" :aria-label="t('capabilities')"><span v-for="c in capabilities(session.runtimeId)" :key="c" class="pill">{{capabilityLabel(c)}}</span></div>
-              <form @submit.prevent="submitRun">
+              <form v-if="!isEngineeringSession" @submit.prevent="submitRun">
                 <textarea v-model="prompt" :placeholder="t('prompt')" rows="3" maxlength="16384" required :disabled="busy || !!pendingSubmission"></textarea>
                 <div class="composer-bottom">
                   <label v-if="session.runtimeId==='stub'" class="inline-label">{{t('scenario')}}<select v-model="scenario"><option value="normal">{{t('normal')}}</option><option value="approval">{{t('approval')}}</option><option value="wait">{{t('wait')}}</option></select></label>
@@ -656,13 +660,13 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
               <section v-if="selected" class="run-detail">
                 <div class="section-title"><h2>{{t('runDetails')}}</h2><span :class="['pill',selected.run.state.toLowerCase()]">{{stateLabel(selected.run.state)}}</span></div>
                 <div class="detail-meta"><code>{{selected.run.id}}</code><span>{{date(selected.run.createdAt)}}</span></div>
-                <p class="task-prompt">{{selected.prompt}}</p>
+                <p v-if="!isEngineeringSession" class="task-prompt">{{selected.prompt}}</p>
                 <p v-if="isWorkflowRun" class="notice">{{t('workflowRecoveryNote')}}</p>
                 <div v-if="selected.previousRunId" class="muted">↳ {{selected.previousRunId}}</div>
                 <div v-if="selected.cancellationRequestedAt && !terminal(selected.run.state)" class="notice">{{t('cancellation')}}</div>
                 <div class="actions">
                   <button :disabled="busy || terminal(selected.run.state) || !!selected.cancellationRequestedAt || (selected.run.state==='PAUSED' && guard?.runId===selected.run.id)" @click="cancelRun">{{t('cancelRun')}}</button>
-                  <button :disabled="busy || isWorkflowRun || !!pendingSubmission || !['FAILED','CANCELED','PAUSED'].includes(selected.run.state) || !!guard" @click="retry">{{t('retry')}}</button>
+                  <button :disabled="busy || isWorkflowRun || isEngineeringSession || !!pendingSubmission || !['FAILED','CANCELED','PAUSED'].includes(selected.run.state) || !!guard" @click="retry">{{t('retry')}}</button>
                   <button v-if="session.runtimeId==='native-api'" :disabled="busy || !['RUNNING','WAITING_APPROVAL'].includes(selected.run.state) || !!selected.cancellationRequestedAt || !!checkpoint?.pauseRequested" @click="pauseRun">{{t('pauseAtCheckpoint')}}</button>
                 </div>
                 <section v-if="session.runtimeId==='native-api' && checkpoint" class="detail-section checkpoint-panel">

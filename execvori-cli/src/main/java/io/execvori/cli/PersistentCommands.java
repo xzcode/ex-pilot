@@ -61,6 +61,7 @@ final class PersistentCommands {
             case "workflows" -> workflows(args);
             case "workers" -> workers(args);
             case "access" -> access(args);
+            case "engineering" -> engineering(args);
             case "approvals" -> approvals(args);
             default -> throw new IllegalArgumentException("Unknown command");
         };
@@ -102,6 +103,59 @@ final class PersistentCommands {
                 yield post("/api/v1/access/" + kind + "/" + uuid(args[2]) + "/revoke", "{}");
             }
             default -> throw new IllegalArgumentException("Unknown access subcommand");
+        };
+    }
+
+    private static Request engineering(String[] args) {
+        String root = "/api/v1/engineering";
+        return switch (args[1]) {
+            case "profiles" -> {
+                requireLength(args, 2);
+                yield get(root + "/profiles");
+            }
+            case "list", "milestones" -> {
+                Map<String, String> options = options(args, 2, Set.of("--project", "--limit", "--offset"));
+                String collection = args[1].equals("list") ? "executions" : "milestones";
+                yield get(root + "/" + collection + "?projectId=" + uuid(required(options, "--project"))
+                        + "&" + pagination(options));
+            }
+            case "submit", "milestone-create" -> {
+                Map<String, String> options = options(args, 2, Set.of("--file", "--idempotency-key"));
+                required(options, "--idempotency-key");
+                String collection = args[1].equals("submit") ? "executions" : "milestones";
+                yield post(root + "/" + collection, jsonFile(required(options, "--file"), "engineering"),
+                        idempotencyKey(options));
+            }
+            case "show", "evidence", "reviews", "cancel", "reconciliations", "milestone", "milestone-history" -> {
+                requireLength(args, 3);
+                String id = uuid(args[2]);
+                yield switch (args[1]) {
+                    case "milestone" -> get(root + "/milestones/" + id);
+                    case "milestone-history" -> get(root + "/milestones/" + id + "/history");
+                    case "show" -> get(root + "/executions/" + id);
+                    case "cancel" -> post(root + "/executions/" + id + "/cancel", "{}");
+                    default -> get(root + "/executions/" + id + "/" + args[1]);
+                };
+            }
+            case "review", "milestone-accept" -> {
+                if (args.length < 3) throw new IllegalArgumentException("An engineering identifier is required");
+                Map<String, String> options = options(args, 3, Set.of("--file"));
+                String path = args[1].equals("review") ? "/executions/" + uuid(args[2]) + "/review"
+                        : "/milestones/" + uuid(args[2]) + "/accept";
+                yield post(root + path, jsonFile(required(options, "--file"), "engineering"));
+            }
+            case "reconcile" -> {
+                if (args.length < 3) throw new IllegalArgumentException("An engineering execution ID is required");
+                Set<String> flags = Set.of("--confirm-stopped", "--confirm-target-reviewed");
+                Map<String, String> options = options(args, 3,
+                        Set.of("--confirm-stopped", "--confirm-target-reviewed", "--notes"), flags);
+                if (!options.keySet().containsAll(flags)) {
+                    throw new IllegalArgumentException("--confirm-stopped and --confirm-target-reviewed are required after inspecting the process and external target");
+                }
+                yield post(root + "/executions/" + uuid(args[2]) + "/reconcile", json(Map.of(
+                        "confirmedStopped", true, "confirmedTargetReviewed", true, "notes", required(options, "--notes"))));
+            }
+            default -> throw new IllegalArgumentException("Unknown engineering subcommand");
         };
     }
 
@@ -341,19 +395,23 @@ final class PersistentCommands {
     }
 
     private static String workflowFile(String filename) {
+        return jsonFile(filename, "workflow");
+    }
+
+    private static String jsonFile(String filename, String label) {
         try (var input = Files.newInputStream(Path.of(filename))) {
             byte[] bytes = input.readNBytes(65_537);
             if (bytes.length == 0 || bytes.length > 65_536) {
-                throw new IllegalArgumentException("The workflow JSON file must contain 1..65536 UTF-8 bytes");
+                throw new IllegalArgumentException("The " + label + " JSON file must contain 1..65536 UTF-8 bytes");
             }
             String body = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
-            if (body.isBlank()) throw new IllegalArgumentException("The workflow JSON file is empty");
+            if (body.isBlank()) throw new IllegalArgumentException("The " + label + " JSON file is empty");
             return body;
         } catch (CharacterCodingException invalid) {
-            throw new IllegalArgumentException("The workflow JSON file must use valid UTF-8");
+            throw new IllegalArgumentException("The " + label + " JSON file must use valid UTF-8");
         } catch (IOException unreadable) {
-            throw new IllegalArgumentException("The workflow JSON file could not be read");
+            throw new IllegalArgumentException("The " + label + " JSON file could not be read");
         }
     }
 

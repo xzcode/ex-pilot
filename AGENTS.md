@@ -50,6 +50,16 @@ while entering ExecutionService's dispatch gate. Audit requested and observed ou
 Remote UI state and streams clear on authentication loss, and credentials never enter browser
 storage or URLs. Mobile support is responsive Web; public hosting/native mobile apps are separate.
 
+M10 adds default-off host-configured engineering profiles. Bind immutable plans, dedicated sessions
+and runs atomically; approve each fixed BUILD/TEST/REVIEW or separate Git/CI/deployment action.
+Use DURABLE_OPERATIONS without RESUME, and reject generic creation, retries, continuation and DAG
+bypasses. Retain source/configuration/executable identities and recheck after approval. Successful
+checks require explicit evidence review; milestone acceptance binds the exact review revision and
+requires review again when that revision changes. Git/HTTP uncertainty keeps its intent and guard;
+record stopped-process and target observations through engineering reconciliation, then explicitly
+retire the paused attempt. Never replay an uncertain effect or equate a remote receipt with job or
+deployment completion. M9 approve/cancel must refuse engineering runtime sessions.
+
 ## Architecture
 
 - Use Java 21 and the checked-in Maven Wrapper. Keep dependency and plugin versions in the parent POM.
@@ -99,6 +109,11 @@ sessions. Cover local CLI pairing, role/project isolation, approvals/cancellatio
 access, durable restart, logout/revocation and forbidden administration routes. Browser acceptance
 uses separate device contexts and mobile viewport checks. Fixture certificates are trusted only
 inside temporary tests; do not weaken operator TLS trust or count same-host testing as WAN proof.
+
+M10 additionally runs `python3 scripts/m10-smoke.py`: actual portable child commands, exact-index
+commit and exact-SHA push to a disposable bare remote, single-request HTTP peers, real HTTPS M9
+authority refusal, lost responses and forced JVM loss with no replay. Exercise the engineering
+browser flow against freshly packaged assets. Live CI/deployment accounts remain separate gates.
 
 Update the English and Chinese READMEs together when user-facing behavior changes. Record
 actual commands, outcomes and remaining limitations in the milestone evidence and handoff.

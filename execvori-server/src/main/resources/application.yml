@@ -8,6 +8,9 @@ execvori:
     path: ${user.home}/.execvori/execvori.db
   execution:
     max-concurrency: 4
+  engineering:
+    enabled: false
+    profiles: {}
   access:
     enabled: false
     address: 127.0.0.1
