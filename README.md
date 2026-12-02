@@ -12,30 +12,192 @@
 
 EX Pilot is a local-first platform for running and coordinating AI agents across projects and execution environments. Its long-term direction combines adapters for existing agent runtimes with an independently developed harness.
 
-## Current scope: M2 optional Codex integration
+The [naming transition](docs/branding.md) covers the current EX Pilot display text, repository links
+and standardized desktop download names. The [branding verification record](docs/verification/branding.md)
+tracks the follow-up source separately from the original M12 acceptance below. Existing installation
+identifiers and data paths remain compatible; internal installer names may still use Execvori EX.
 
-EX Pilot has SQLite-backed projects, sessions, runs, events and approvals, with a local WebFlux API and CLI. M2 adds an optional Codex app-server adapter, explicit workspace authorization, owned process execution, provider tool events and retained text artifacts. **Codex is disabled by default.** The deterministic stub remains available without a provider account.
+## Current scope: M12 teams and commercial-service foundations
 
-| Available | Planned for later milestones |
+M12 adds explicit team ownership of projects and existing Workers, member-scoped device pairing,
+version-checked policies, actual run admission/scheduling checks and non-monetary usage reports.
+The local administrator remains the deployment owner. Team constraints only apply after explicit
+resource assignment, and they cannot enlarge M9 human access or bypass M8 Worker/engineering authority.
+
+Application artifacts are **0.12.0-SNAPSHOT**; Web/native packages are **0.12.0**, with additive
+schema 9 and M11's verified pre-migration snapshot. **M12 implementation and all scoped
+account-independent acceptance gates are complete.** Accepted source
+[5e45bd57](https://github.com/xzcode/ex-pilot/commit/5e45bd57451522d1a28ec7db22d9168f50e172fd)
+passes [core CI](https://github.com/xzcode/ex-pilot/actions/runs/46826134793) and
+[native package CI](https://github.com/xzcode/ex-pilot/actions/runs/46826134795), both on attempt 1:
+
+| Platform | Java tests passed | Explicit Java skips | Packaged groups passed |
+| --- | ---: | ---: | ---: |
+| Linux | 355 | 0 | 92 |
+| Windows | 314 | 41 | 68 |
+| macOS | 315 | 40 | 68 |
+
+All platforms execute the original ten M9 HTTPS groups and nine M12 governance groups. Linux
+passes all eighteen browser cases: fifteen rendered flows and three client-state checks. The
+English desktop, Chinese mobile and four-theme success screenshots are inspected. Actual native
+lifecycles pass for the extracted Linux Debian package, installed Windows NSIS application and
+macOS ARM64 application; Linux also passes four real native WebView checks. Bundled M12 executes
+its four-group subset, with human HTTPS and a separate Worker exercised by core CI instead.
+
+[Draft PR #11](https://github.com/xzcode/ex-pilot/pull/11) remains on
+`milestone/m12-team-governance`, stacked on the accepted M11 documentation HEAD; it is not merged.
+The documentation-only closeout leaves the tested implementation and packaged guides unchanged.
+The [team services guide](docs/team-services.md) explains ownership, pairing, policy, usage and
+commercial boundaries; [M12 verification](docs/verification/m12.md) records exact source/checkout
+identity, platform coverage, earlier corrections and artifact digests. Hosted provisioning,
+external identity, pricing/settlement, real-provider acceptance and public deployment remain
+separate integrations. Packages remain unsigned development candidates; no cloud resources,
+subscriptions, invoices or payments are created.
+
+## Accepted M11 baseline: quality and productization
+
+M11 adds verified package inventories, matching product/build metadata, bundled offline data
+inspection/backup/recovery tools and pre-migration snapshots. Recovery copies remain isolated so
+old task queues and device authority cannot be reactivated by restoring a file. Shared appearance
+preferences keep complete English/Chinese UI and four themes consistent across panels and tabs;
+a local About dialog provides a deliberately redacted support summary. A reusable three-adapter
+evaluator separates protocol contracts from independently verified task results.
+
+The M11 baseline used **0.11.0-SNAPSHOT / 0.11.0**. **M11 implementation and all scoped
+account-independent acceptance gates are complete.** Accepted source
+[8ff15d30](https://github.com/xzcode/ex-pilot/commit/8ff15d30fd1f16384d87c3c3ecc53973d245aa3a)
+passes [core CI](https://github.com/xzcode/ex-pilot/actions/runs/46805409032) and
+[native package CI](https://github.com/xzcode/ex-pilot/actions/runs/46805408890):
+
+| Platform | Java tests passed | Explicit Java skips | Packaged groups passed |
+| --- | ---: | ---: | ---: |
+| Linux | 342 | 0 | 83 |
+| Windows | 301 | 41 | 59 |
+| macOS | 302 | 40 | 59 |
+
+Linux also passes all sixteen browser cases and four native WebView checks. Actual package
+lifecycles pass for the extracted Linux Debian package, the installed Windows NSIS application
+and the macOS ARM64 application. The M11 fixture evaluator passes eighteen contract cases on
+Linux and macOS. Windows passes six executed contract cases, records twelve as
+`NOT_RUN_UNSUPPORTED`, and passes two actual session-creation refusal checks for unsupported adapters.
+Independent task-verifier results remain separate from protocol-contract results.
+
+[Draft PR #10](https://github.com/xzcode/ex-pilot/pull/10) remains on
+`milestone/m11-quality-productization`, with base `milestone/m10-engineering-automation`.
+This documentation-only closeout leaves the accepted implementation unchanged; CI evidence stays
+bound to that implementation commit. See [product quality and data protection](docs/product-quality.md)
+and [M11 verification](docs/verification/m11.md) for scope, jobs and artifact identities.
+Real-provider/account acceptance remains separately deferred. Packages remain unsigned development
+candidates, and updates require manual replacement of a complete package. M12 acceptance is described above.
+
+EX Pilot has SQLite-backed projects, sessions, runs, ordered events and approvals, with a local
+WebFlux API, CLI, Vue console and Tauri desktop shell. Optional Codex, Claude Code and OpenCode
+adapters and the new `native-api` harness share workspace grants, durable events, cancellation and
+recovery. The native harness adds direct streaming model HTTP, typed file tools, individually
+reviewed named host commands, bounded context compaction and explicit checkpoint continuation.
+M6 adds optional local MCP tools, version/SHA-256-pinned Skills and scoped repository instruction
+precedence, preserving the durable operation journal and idempotent HTTP/CLI submissions.
+**All model runtimes and local extensions are disabled by default.** The deterministic stub and
+M4/M5/M6/M7/M8/M9/M10/M11/M12 fixture acceptance need no provider account. Remote execution and human HTTPS access are also disabled by default.
+M7 adds durable dependency graphs, bounded parallel tasks in independent managed worktrees,
+whole-group cancellation and checksummed Git-overlap/tool-evidence reports.
+M8 adds a separate authenticated TLS Worker channel, short-lived enrollment, explicit remote
+workspace bindings, durable leases, approval/event/artifact forwarding and conservative reconnect,
+revocation and crash recovery. The Worker runs as an independent process with its own local store.
+
+**M8 implementation and all account-independent acceptance gates are complete.** Accepted source
+[a70acdbc](https://github.com/xzcode/ex-pilot/commit/a70acdbc1cec26154ff43a2e5e8bc7cbd649b319)
+passed Linux/Windows/macOS core CI and actual native desktop package lifecycles, including Linux
+browser/native WebView flows, the installed Windows NSIS package and the macOS ARM64 application.
+The [M8 record](docs/verification/m8.md) identifies the exact source, successful jobs and coverage.
+These checks use trusted Workers and same-host TLS/loopback-model fixtures; they do not establish
+WAN availability or real-provider quality. Packages remain unsigned development candidates.
+M9 adds a separate human HTTPS console, local one-use device pairing, explicit project/role grants,
+revocable sessions and responsive mobile supervision of approvals, cancellation, events and text
+artifacts. It preserves the local management and Worker credential boundaries.
+
+**M9 implementation and all scoped account-independent acceptance gates are complete.** Accepted
+source [3bbf2cfa](https://github.com/xzcode/ex-pilot/commit/3bbf2cfa2559f54f82c3e7286dd717941e93ea4e)
+passes Linux/Windows/macOS core CI and actual native package lifecycles. Linux passes 317 Java
+tests, 67 packaged groups and all eight browser flows plus three client-state checks; Windows
+passes 276 Java tests with 41 explicit skips, macOS 277 with 40, and both pass 43 packaged groups.
+All three platforms execute the ten M9 HTTPS groups. The [M9 verification record](docs/verification/m9.md)
+retains exact source/tree equality, actual jobs, artifacts, fixture corrections and the macOS
+runner retries. [Draft PR #8](https://github.com/xzcode/ex-pilot/pull/8) remains stacked on M8.
+M10 engineering automation is implemented below. Mobile support is responsive Web;
+public WAN deployment and live-provider acceptance remain separate.
+
+M10 adds an opt-in host catalog of fixed **build → test → review** pipelines, immutable execution
+plans, append-only human reviews and revision-checked milestone acceptance. Separate Git commit,
+exact-SHA push, CI and deployment actions consume a reviewed source and require fresh local
+approval. Unknown effects retain their operation intent and workspace guard; they are never
+automatically replayed. M9 human roles do not gain engineering mutation authority.
+
+**M10 implementation and all scoped account-independent acceptance gates are complete.** Accepted
+source [39a6876f](https://github.com/xzcode/ex-pilot/commit/39a6876f2a491bc913d2d6d1c3cb559946376fb4)
+passes final-source three-platform core CI and actual native package lifecycles. Linux passes 334
+Java tests, 77 packaged groups and nine browser flows plus three client-state checks; Windows
+passes 293 Java tests with 41 explicit skips, macOS 294 with 40, and both pass 53 packaged groups.
+Every platform passes all ten M10 groups. English desktop and Chinese mobile success screenshots
+are visually inspected. [Draft PR #9](https://github.com/xzcode/ex-pilot/pull/9) remains stacked
+on the final M9 source. The [engineering guide](docs/engineering-automation.md) explains
+configuration, source binding and reconciliation; [M10 verification](docs/verification/m10.md)
+records exact source/tree equality, actual jobs, artifacts and earlier corrections. Product
+CI/deployment fixtures establish adapter behavior; live account workflows and completed deployments
+remain separate gates. M11 quality and productization is described above.
+
+| Implemented | Later milestones |
 | --- | --- |
-| Persisted project/session/run creation and queries | Claude Code and OpenCode adapters |
-| Optional Codex process adapter and workspace grants | An independently developed harness and its tools |
-| Durable ordered events, JSON pagination and SSE reconnect | Context compaction and provider checkpoint resume |
-| Scoped file approvals, cancellation and linked retries | Automated worktree management and broader approval policies |
-| Tool events and artifacts with provenance/hash metadata | A general independent artifact-verification service |
-| Local API, CLI and separate fixture/real-provider acceptance scripts | Remote workers, Tauri packaging and multi-agent scheduling |
+| Explicit team/project/Worker ownership, scoped members, enforced policy and observed usage | Hosted provisioning, external identity and paid settlement |
+| Verified complete packages, local diagnostics, offline snapshots and isolated recovery copies | Signed distribution, automatic updates and reviewed recovery activation |
+| Durable projects, sessions, runs, approvals, artifacts and idempotent submissions | Live-provider task-level evaluations |
+| Native model API, typed tool loop, reviewed file/command tools and budgets | Broader supported tool profiles |
+| Approved local MCP discovery/calls, pinned Skills and scoped repository instructions | Remote MCP transports and wider extension compatibility |
+| Local context compaction, checkpoint pause and explicit native continuation | Provider-native session/checkpoint resume |
+| Optional Codex app-server, Claude Code stdio and OpenCode ACP adapters | Additional provider profiles |
+| Scoped file-change review, cancellation and linked retries | Broader tool execution and approval policies |
+| Managed Git worktrees, durable multi-agent DAGs, concurrency and actual conflict evidence | Automatic branch integration and replacement node attempts |
+| Local Web console, native desktop packages with bundled Java and authenticated mobile Web supervision | Native mobile apps and hosted access services |
+| Authenticated remote Workers, pinned TLS, explicit bindings, leases and retained uncertainty | Remote task graphs and broader Worker runtime profiles |
+| Fixed engineering pipelines, exact-source Git/CI/deployment actions and explicit milestone acceptance | Additional integration adapters and live account acceptance |
+| English/Chinese, system locale and four themes | Signed releases, updates and wider localization |
 
-The adapter's implementation and its acceptance evidence are separate. `scripts/m2-smoke.py` uses a clearly labeled simulated protocol peer; it proves neither a model call nor a working provider sandbox. `scripts/m2-codex-smoke.py` is the explicit real-provider gate: an actual Codex edit must fix a failing independent verifier, and real process cancellation/failure must be observed. See the [M2 verification record](docs/verification/m2.md) for the gate's observed outcome and any environment blocker. A successful version/login probe alone does not prove app-server startup, model access or quota.
+The [remote Worker guide](docs/remote-workers.md) covers enrollment, TLS, local authority, run
+supervision and two-sided recovery; [M8 verification](docs/verification/m8.md) records actual gates.
+The [remote human access guide](docs/remote-access.md) covers HTTPS configuration, scoped device
+pairing, VIEWER/OPERATOR roles, revocation, mobile operation and audit semantics.
+The [multi-agent guide](docs/multi-agent.md) covers task groups, worktree prerequisites, dependency
+semantics, crash handling and reviewable evidence; [M7 verification](docs/verification/m7.md) records
+its actual gates.
 
-Prompts, workspace paths, tool output and execution history are stored in plaintext SQLite. An enabled Codex run can send project context to the configured provider and edit its authorized Git workspace. EX Pilot does not read or copy Codex authentication files, supply subscriptions or store provider credentials. Review the [local execution boundary](docs/security/threat-model.md) before enabling it.
+The [native guide](docs/native-harness.md) covers operator configuration, tool scope and budgets.
+[M6 extensions](docs/extensions.md) explains MCP startup/call approvals, pinned Skills and source
+precedence; [M6 verification](docs/verification/m6.md) records its scoped acceptance evidence.
+[M5 context and recovery](docs/context-recovery.md) explains safe continuation, compaction and request
+deduplication; [M5 verification](docs/verification/m5.md) records the accepted M5 baseline.
+The [M4 record](docs/verification/m4.md) retains the earlier account-independent baseline. Account-dependent
+gates were explicitly deferred while implementation proceeds. Implementation and live acceptance
+remain separate. The [M3 verification record](docs/verification/m3.md)
+records exact results and remaining provider-account/destination-authorization gates. Earlier native
+installed-package checks have passed on Linux, Windows and macOS; milestone records identify the
+tested source. A version probe, protocol fixture or CLI handshake alone does not prove a successful model task. The earlier
+[M2 real Codex gate](docs/verification/m2.md) remains independently tracked; M3 does not erase it.
 
-## Local Web control console (M3 work in progress)
+Prompts, workspace paths and retained output are stored in plaintext SQLite. Enabled providers can
+receive project context and edit an explicitly authorized Git checkout. EX Pilot does not copy
+provider authentication files, provide subscriptions or store provider credentials. See the
+[local execution boundary](docs/security/threat-model.md).
 
-The initial Vue 3 / TypeScript console is packaged with the server when its frontend is built.
-It creates projects, sessions and runs, displays runtime availability, follows durable SSE events,
-reviews approvals and artifacts, and requests cancellation or linked retries. English and Simplified
-Chinese follow the system locale by default; four selectable themes are retained locally. It does not
-enable a remote listener, resume provider threads or supply new provider adapters.
+## Web and desktop workflow
+
+The Vue 3 / TypeScript console manages projects, sessions and runs, shows actual runtime
+availability and capabilities, follows durable SSE events, reviews approvals and artifacts, and
+requests cancellation, checkpoint pause/continuation or linked fresh retries. English and Simplified Chinese follow the system locale
+by default. Black, gray, soft white, white and system themes are retained locally. The console uses
+the pinned EX Brand V1.0 icon.
+
+For an authorized project, **Inspect context** shows instruction scopes, Skill versions/hashes and
+configured MCP tool allowlists. This metadata preview does not start an MCP program or contact a model.
 
 Build the frontend before Maven packaging (Node.js 24 is used in CI):
 
@@ -45,37 +207,176 @@ Build the frontend before Maven packaging (Node.js 24 is used in CI):
     cd ../..
     ./mvnw -B -ntp clean verify
 
-Start the JAR below and open http://127.0.0.1:7820/ directly in a local browser. A Java-only build
-without a frontend distribution remains supported for CLI/API use. The browser accepts only the
-same loopback origin, with a process-scoped random capability for writes. Do not expose the local
-service through a proxy or tunnel. See [the console guide](docs/web-console.md).
+Start the server JAR and open [http://127.0.0.1:7820/](http://127.0.0.1:7820/).
+A Java-only build remains supported for CLI/API use. Browser mutations require the exact local
+origin and a process-scoped capability. See the [console guide](docs/web-console.md).
 
-The M2 live-provider gate and the rest of M3 (Claude Code/OpenCode, Git worktrees and desktop
-packaging) remain pending. The system API continues reporting M2 until the stage is complete.
+The [Tauri desktop package](docs/desktop.md) includes the same console, server and a platform-specific
+Java 21 runtime. Its native window owns an ephemeral loopback service, preserves the database
+between launches, and closes the service through its normal lifecycle. No separate Java installation
+is needed. Current packages are unsigned development candidates; Linux uses WebKitGTK, and Windows
+requires Windows 10 1903 or later with WebView2. The Windows Java launcher's manifest is adjusted
+for Unicode paths; its original settings, modification record and hashes are documented in the
+[desktop guide](docs/desktop.md). The desktop exposes no native shell/filesystem IPC to web content.
+
+In an authorized Git project, **New worktree** creates a new branch, separate checkout, project
+and initial session. The new workspace requires its own execution grant. **Remove worktree**
+refuses changed, untracked, ignored or occupied checkouts, and retains the branch and execution
+history. Interrupted operations require explicit stopped-process verification and reconciliation.
+See the [managed worktree guide](docs/managed-worktrees.md).
+
+## Multi-agent task groups
+
+In the parent project, select separately authorized managed worktree sessions, add task prompts and
+dependencies, and choose a concurrency limit. Nodes use the existing run approvals, durable events
+and artifacts. A failed or paused node blocks new dispatch; canceling the group freezes its queued
+work before cleaning up active tasks. All successful nodes lead to **Ready for review**.
+
+Capture evidence to inspect actual changed paths, conservative overlaps, file/artifact digests and
+committed command results. Reports retain their timestamp and history. Dependencies control execution
+order; code is integrated and independently verified through an explicit operator step. Graph nodes
+cannot use an ordinary detached retry/resume. See [multi-agent workflows](docs/multi-agent.md).
+
+## Remote Web and mobile supervision
+
+Enable the separate `execvori.access` HTTPS listener with a reviewed origin and private PKCS12
+identity. From the local console or CLI, issue a short-lived code naming a device, explicit project
+IDs and either read-only VIEWER or approval/cancellation OPERATOR access. Pair the intended browser
+at that origin; its credential stays in a Secure/HttpOnly/SameSite cookie. No remote device receives
+workspace-grant, task-start, retry/recovery or device-administration authority.
+
+The responsive console displays project/session/task navigation, exact approvals, retained logs,
+reconnecting SSE and text artifacts. Local device revocation and remote logout invalidate the
+server-side session. M7 graph cancellation and M10 engineering approval/cancellation stay local. Public networking, trusted certificates,
+native mobile apps and offline operation are separate from this profile.
+
+See [remote human access](docs/remote-access.md) and [ADR 0008](docs/adr/0008-authenticated-remote-supervision.md).
+
+## Secure remote Workers
+
+The controller's browser and management API remain loopback-only. An explicitly configured,
+separate TLS listener accepts only the Worker protocol. The Worker makes outbound requests,
+pins the reviewed controller certificate and persists its private credential before enrollment.
+The controller retains credential hashes. The Worker exposes no management HTTP listener.
+
+An operator configures canonical, non-overlapping directories and allowed `stub`/`native-api`
+profiles on the Worker host. In **Remote workers**, issue a short-lived enrollment token, review
+the connected Worker's workspace catalogue, and bind an authorized local project to one remote
+workspace/profile. Start an independent `remote` session and use the existing approvals, event
+history, artifacts and cancellation controls. The local project directory is an authorization
+anchor; files are not copied or synchronized. M7 local task graphs reject remote sessions.
+
+The same server JAR provides the separate Worker entry point:
+
+```bash
+java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar worker --config /absolute/private/worker.json
+```
+
+Each Worker handles one unresolved lease at a time. Heartbeats renew that lease; reconnect only
+retransmits identical retained evidence. Expiry, revocation or either process restarting retains
+uncertain work for inspection. Same-user host ownership prevents another Worker state directory
+from taking over an overlapping unresolved workspace. Recovery explicitly checks and reconciles
+the Worker host first, then the controller; it never replays the accepted attempt. See the
+[complete setup and recovery commands](docs/remote-workers.md).
+
+Remote `native-api` retains the current Linux secure-file profile and per-operation approvals;
+Windows/macOS use the portable `stub` profile. Host commands have host privileges, not an OS sandbox.
+Remote provider adapters, MCP/Skills configuration, checkpoint continuation and remote Git DAGs
+are outside this M8 profile. Provider credentials stay on the Worker host.
+
+## Native model API and tools
+
+Choose `native-api` for EX Pilot's own model/tool loop. The operator configures an HTTPS Chat
+Completions endpoint, a model and an API-key environment variable name. Discovery shows the
+destination; prompts and selected tool results are sent there only after explicitly enabling the
+runtime and authorizing a workspace. File writes show complete before/after content for review.
+Named commands use fixed operator-configured argv and require their own approval; they run with
+host permissions and do not have an OS sandbox. No commands are configured by default.
+
+The M4 file profile requires POSIX identities and secure relative directory access. With the Java 21 baseline, Windows and macOS
+report this profile unavailable; Linux supplies the required secure-directory support. Complete streams and reported usage are required before tool
+execution. Turn/tool/byte/time budgets are enforced, and usage survives replay/restart. The
+reported-token threshold is checked after responses, so it is not an exact pre-request spending
+cap. See the [native harness guide](docs/native-harness.md) for configuration and supported scope.
+
+Run `python3 scripts/m4-smoke.py` against a packaged build to exercise actual file changes,
+command verification, approvals, cancellation and restart with a local model simulator. This
+requires no provider credentials and is recorded separately from real-model acceptance.
+
+## MCP, Skills and repository instructions
+
+The native runtime can opt into MCP **2025-11-25 stdio tools** using fixed operator-configured
+programs and explicit tool allowlists. Starting each trusted host program requires approval, and
+every tool call needs a separate approval showing its exact arguments and frozen definition hash,
+including tools advertised as read-only. A stdio program retains host filesystem/network permissions;
+there is no OS sandbox, remote MCP transport, OAuth flow or automatic operation retry.
+
+Repository guidance loads from bounded root/nested `AGENTS.md` sources with explicit scope and
+precedence below runtime policy and the original user task. Selected local Skills require both a
+declared version and an exact SHA-256 pin. Their metadata is available initially; `load_skill`
+explicitly loads the selected body and preserves it through compaction/continuation. Prose cannot
+grant tools or execute Skill scripts. Source/configuration changes refuse old checkpoint continuation;
+live MCP catalog changes are checked after newly approved process startup and before model/tool work.
+
+See the [M6 extension guide](docs/extensions.md) for precise configuration, supported formats,
+limits, metadata API/CLI and recovery boundaries. `python3 scripts/m6-smoke.py` exercises real local
+MCP processes, approvals, effects and recovery against synthetic peers without provider accounts.
+
+## Enable Claude Code or OpenCode
+
+For Claude Code, install and authenticate with its supported CLI, then explicitly enable the adapter:
+
+```bash
+java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar \
+  --execvori.providers.claude.enabled=true \
+  --execvori.providers.claude.executable=/absolute/path/to/claude
+```
+
+Choose `claude-code` or `opencode` when creating a session and authorize its exact workspace path.
+Each run gets a fresh provider session; existing provider history is not resumed. The supported
+subset is scoped file reading/editing with individual change approvals. Shell, network tools,
+delegation and third-party tools are not enabled by these adapters. Existing mandatory policies
+and provider authentication remain in place. OpenCode currently supports the reviewed official
+`@opencode/cli` 2.4.3 in an explicitly selected one-shot state mode. Shared database/OAuth mode
+is unavailable: its server can run stored automations, while changing databases can omit
+organization policy. The adapter refuses one-shot mode when a known persistent identity or
+unverifiable account state exists. It neither moves nor copies credentials. An older
+`opencode-ai` 1.x installation is not treated as compatible. Follow
+[external runtime integration](docs/external-runtimes.md) for settings, protocol versions,
+limitations and the separate real-provider acceptance command.
+
+The current Claude/OpenCode file-tool profiles support Linux/macOS and report unavailable on
+Windows. Claude additionally requires a direct Git checkout and refuses linked worktrees or
+local settings/instruction sources whose policies cannot be preserved by this profile. Desktop
+platform packaging and provider support are separate acceptance checks.
 
 ## Build
 
-Requirements: **JDK 21** and network access for the first dependency download. The checked-in wrapper selects **Maven 3.9.11**. Smoke scripts require Python 3; the M2 scripts and Codex adapter also require Git.
+Requirements: **JDK 21** and network access for the first dependency download. The checked-in wrapper selects **Maven 3.9.11**. Smoke scripts require Python 3; external-provider and managed-worktree workflows require Git.
 
 ```bash
 ./mvnw -B -ntp clean verify
 python3 scripts/smoke.py
 python3 scripts/m1-smoke.py
 python3 scripts/m2-smoke.py
+python3 scripts/m4-smoke.py
+python3 scripts/m5-smoke.py
+python3 scripts/m6-smoke.py
+python3 scripts/m7-smoke.py
 ```
 
-On Windows, use `mvnw.cmd` instead of `./mvnw`, and `python` or `py -3` for Python scripts. Packaged smoke scripts use temporary databases and workspaces. Ordinary CI uses the simulated peer and needs no provider login. Real-provider results must be recorded separately, including their platform and Codex version.
+On Windows, use `mvnw.cmd` instead of `./mvnw`, and `python` or `py -3` for Python scripts. Packaged smoke scripts use temporary databases and workspaces. Ordinary CI uses simulated peers and needs no provider login. Real-provider results must be recorded separately, including their platform and provider version. The Node guard and browser gates are documented in [development.md](docs/development.md).
 
 ## Start and use the local service
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar
+java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar
 ```
 
 The server listens on `http://127.0.0.1:7820` and stores data at `~/.execvori/execvori.db` by default. To use another local database or port:
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar \
   --execvori.database.path=/absolute/local/path/execvori.db \
   --server.port=7830
 ```
@@ -83,16 +384,16 @@ java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar \
 In another terminal, use the CLI. Place `--server` before the command; omit it for the default URL:
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar --help
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar projects list
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar projects create \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar --help
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar projects list
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar projects create \
   --name "Example" --workspace /absolute/path/to/project
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar sessions create --project PROJECT_ID
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar runs start \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar sessions create --project PROJECT_ID
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar runs start \
   --session SESSION_ID --prompt "Check the execution flow" --scenario approval
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar approvals list --run RUN_ID
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar approvals approve APPROVAL_ID
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar runs watch RUN_ID
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar approvals list --run RUN_ID
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar approvals approve APPROVAL_ID
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar runs watch RUN_ID
 ```
 
 Replace the uppercase IDs with values returned by the preceding commands. Persistent CLI commands return JSON; `runs watch` reads SSE. This example uses the default `stub` runtime: its `normal`, `approval` and `wait` scenarios exercise orchestration without a model or workspace tools. The standalone `demo` also remains available without a server and does not persist a run.
@@ -102,7 +403,7 @@ Replace the uppercase IDs with values returned by the preceding commands. Persis
 Install Codex separately and authenticate through its supported CLI. Start the server with the adapter enabled and an operator-selected executable:
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar \
   --execvori.codex.enabled=true \
   --execvori.codex.executable=/absolute/path/to/codex
 ```
@@ -110,14 +411,14 @@ java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar \
 Use an existing Git repository root as the project workspace. Project registration alone grants no execution permission. After creating the project, confirm its exact path and create a Codex session:
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar runtimes status
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar projects authorize PROJECT_ID \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar runtimes status
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar projects authorize PROJECT_ID \
   --workspace /absolute/path/to/project
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar sessions create \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar sessions create \
   --project PROJECT_ID --runtime codex
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar runs start \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar runs start \
   --session CODEX_SESSION_ID --prompt "Describe the failing test and implement a focused fix"
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar runs artifacts RUN_ID
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar runs artifacts RUN_ID
 ```
 
 Codex sessions support `normal` only. Each attempt gets a fresh app-server process and provider thread. The adapter requests a workspace-write sandbox, no tool network access and `on-request` approval, and verifies the effective workspace/policy before starting the turn. Optional inherited integrations are disabled for this narrow execution path.
@@ -135,10 +436,14 @@ Routine operations already allowed by the sandbox may execute without an approva
 - SSE reconnect uses the last received sequence. Events remain queryable after the server restarts.
 - Interrupted running or approval-waiting work is paused, and stale pending approvals expire. Already queued work can start after restart when no retained workspace guard blocks its project.
 - Completed runs retain their terminal state. Explicit retries create linked new attempts instead of rewriting previous results.
+- Native continuation restores only a committed checkpoint with no uncertain in-flight operation. Completed tool results and cumulative budgets are retained; the source can have only one continuation.
+- Submission/retry/resume keys deduplicate concurrent and repeated HTTP/CLI requests across server restarts.
 
-Recovered in-flight runs remain `PAUSED`; there is no automatic provider resume or replay of a previously started attempt. **An orderly server shutdown, including Ctrl+C, also pauses active external attempts and retains their workspace guards**, even when child-process cleanup finishes. Crash recovery and unconfirmed cleanup retain the same guard. After any such interrupted external attempt, inspect `projects guard PROJECT_ID`, confirm the previous provider **and child tools** have stopped, then use `projects reconcile PROJECT_ID --run RUN_ID --confirm-stopped` before further workspace execution or retrying/canceling that paused attempt. Reconciliation refuses a known live original provider process and performs no automatic kill.
+Recovered in-flight runs remain `PAUSED`; there is no automatic provider resume or replay of a previously started attempt. **An orderly server shutdown, including Ctrl+C, also pauses active external attempts and retains their workspace guards**, even when child-process cleanup finishes. Crash recovery and unconfirmed cleanup retain the same guard. After an interrupted local provider attempt, inspect `projects guard PROJECT_ID`, confirm the previous provider **and child tools** have stopped, then use `projects reconcile PROJECT_ID --run RUN_ID --confirm-stopped` before further workspace execution or retrying/canceling that paused attempt. This local process check refuses a known live original provider process and performs no automatic kill.
 
-Use a local filesystem for the database. The service enforces loopback binding, matching Host and same-origin browser capabilities; it provides no multi-user authentication, encrypted store or container boundary. Codex's sandbox is delegated to the installed runtime and operating system, with limits described in the [threat model](docs/security/threat-model.md).
+For a `remote` attempt, follow the [two-sided recovery procedure](docs/remote-workers.md#recovery-procedure-worker-first-then-controller): inspect and reconcile the Worker host first, then use `workers reconcile LEASE_ID --confirm-stopped` on the controller. Controller reconciliation does not inspect remote process IDs or release the Worker host's retained workspace ownership.
+
+Use a local filesystem for the database. The management listener enforces loopback binding, matching Host and same-origin browser capabilities; it provides no multi-user authentication, encrypted store or container boundary. Codex's sandbox is delegated to the installed runtime and operating system, with limits described in the [threat model](docs/security/threat-model.md).
 
 ## Modules and product direction
 
@@ -148,12 +453,16 @@ Use a local filesystem for the database. The service enforces loopback binding, 
 | `execvori-runtime-spi` | Capabilities, lifecycle, cancellation and typed events |
 | `execvori-runtime-stub` | Deterministic runtime without model or workspace tools |
 | `execvori-runtime-codex` | Optional app-server protocol, scoped approvals and owned process lifecycle |
+| `execvori-runtime-external` | Claude Code stdio and OpenCode ACP, scoped file tools and process ownership |
+| `execvori-runtime-native` | Direct model API, reviewed local/MCP tools, scoped instructions, pinned Skills, compaction and checkpoints |
 | `execvori-control` | Execution orchestration and storage contracts |
 | `execvori-storage` | SQLite migrations, durable records/events and ownership |
 | `execvori-server` | Spring Boot 3.5.16 / WebFlux API and SSE |
 | `execvori-cli` | Local diagnostics plus HTTP control commands |
 
-The initial local Web console uses Vue 3 / TypeScript and includes English/Chinese and system-locale selection plus black, gray, soft-white and white themes. Tauri packaging, other UI languages and a later mobile control client remain planned. Other providers, the native harness, remote workers and a general verification service remain later work.
+The Web console and Tauri desktop share Vue 3 / TypeScript views, locales and themes. M8 delivers
+remote Workers and M9 adds authenticated multi-device/mobile Web supervision. Additional providers,
+native mobile applications and a general verification service remain later work.
 
 There is no arbitrary product-level project, session or task-count cap. Active execution has a configurable concurrency bound (default `4`), and request, event-page and provider-output sizes are bounded. One attempt owns a session at a time; workspace execution is also serialized to avoid overlapping writes.
 

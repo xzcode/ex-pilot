@@ -1,5 +1,5 @@
 import { createApp } from 'vue'
-import App from './App.vue'
+import ConsoleRoot from './ConsoleRoot.vue'
 import './style.css'
 
-createApp(App).mount('#app')
+createApp(ConsoleRoot).mount('#app')

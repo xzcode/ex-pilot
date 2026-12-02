@@ -1,0 +1,57 @@
+.engineering-panel { background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:14px; box-shadow:var(--shadow); min-width:0; display:flex; flex-direction:column; gap:12px }
+.engineering-heading { align-items:flex-start; margin:0 }
+.engineering-heading>div:first-child { min-width:0; flex:1 }
+.engineering-heading p { margin-top:5px; max-width:720px }
+.engineering-heading .actions { justify-content:flex-end }
+.engineering-error { color:var(--danger); border:1px solid var(--danger); border-radius:6px; padding:10px; display:flex; align-items:flex-start; justify-content:space-between; gap:10px; overflow-wrap:anywhere }
+.engineering-pending button { margin-top:8px }
+.engineering-form,.engineering-review-form,.engineering-recovery { border:1px solid var(--line); background:var(--input); border-radius:7px; padding:12px; display:flex; flex-direction:column; align-items:stretch; gap:10px; min-width:0 }
+.engineering-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+.engineering-stage-preview { display:flex; flex-wrap:wrap; gap:7px }
+.engineering-source-choice { color:var(--muted); overflow-wrap:anywhere }
+.engineering-layout { min-width:0 }
+.engineering-layout.has-selection { display:grid; grid-template-columns:minmax(185px,.3fr) minmax(0,1fr); gap:14px; align-items:start }
+.engineering-list { min-width:0 }
+.engineering-list>h3 { margin-bottom:9px }
+.engineering-list-item { width:100%; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px; padding:10px; margin:0 0 6px; white-space:normal; text-align:left; font-weight:400; min-width:0 }
+.engineering-list-item.active { background:var(--selected); border-color:var(--accent) }
+.engineering-list-item>b { flex:1; min-width:120px; overflow-wrap:anywhere }
+.engineering-list-item>small,.engineering-list-item>time { flex-basis:100%; color:var(--muted); font-size:11px }
+.engineering-detail { border:1px solid var(--line); border-radius:7px; padding:13px; display:flex; flex-direction:column; gap:15px; min-width:0; overflow:hidden }
+.engineering-detail>.section-title { margin-bottom:0; align-items:flex-start }
+.engineering-detail h3 { overflow-wrap:anywhere }
+.engineering-source { display:grid; grid-template-columns:minmax(100px,.25fr) minmax(0,1fr); gap:6px 10px; margin:0; font-size:11px }
+.engineering-source dt { color:var(--muted) }
+.engineering-source dd { margin:0; min-width:0; overflow-wrap:anywhere }
+.engineering-source code { font-size:11px }
+.engineering-steps,.engineering-approvals,.engineering-evidence,.engineering-reviews,.engineering-reconciliations { display:flex; flex-direction:column; gap:9px; min-width:0 }
+.engineering-step,.engineering-approval,.engineering-history-record { border:1px solid var(--line); border-radius:6px; background:var(--input); padding:10px; min-width:0 }
+.engineering-step .section-title,.engineering-approval .section-title { margin-bottom:0; align-items:flex-start }
+.engineering-step-output { max-height:240px }
+.engineering-approval .actions { margin-top:10px }
+.engineering-approval time,.engineering-evidence time,.engineering-history-record time { font-size:11px; color:var(--muted) }
+.engineering-approval pre { max-height:280px }
+.engineering-detail pre { user-select:text }
+.engineering-report { max-height:420px; padding:10px; border:1px solid var(--line); border-radius:6px; background:var(--input) }
+.engineering-check { flex-direction:row; align-items:flex-start; font-weight:400; color:var(--ink); line-height:1.55 }
+.engineering-check input { margin:3px 3px 0 0; flex-shrink:0 }
+.engineering-review-form>button,.engineering-recovery>button,.engineering-cancel { align-self:flex-start }
+.engineering-history-record { display:flex; flex-direction:column; align-items:flex-start; gap:5px; overflow-wrap:anywhere }
+.engineering-history-record p { white-space:pre-wrap }
+.engineering-history-record code { color:var(--muted); font-size:11px }
+.engineering-events { min-width:0; border-top:1px solid var(--line); padding-top:10px }
+.engineering-events summary { cursor:pointer; color:var(--muted); font-size:12px; font-weight:600 }
+.engineering-events .event { max-height:300px; overflow:auto }
+.engineering-milestones { border-top:1px solid var(--line); padding-top:14px; display:flex; flex-direction:column; gap:10px; min-width:0 }
+.engineering-milestones>.section-title { margin-bottom:0 }
+.engineering-milestone-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:10px }
+.engineering-milestone { min-width:0; border:1px solid var(--line); border-radius:6px; padding:11px; display:flex; flex-direction:column; gap:8px; overflow-wrap:anywhere }
+.engineering-milestone>.section-title { margin-bottom:0 }
+.engineering-milestone p { white-space:pre-wrap; color:var(--muted); font-size:12px }
+.engineering-milestone code { font-size:11px }
+.engineering-acceptance-history { display:flex; flex-direction:column; gap:8px }
+.engineering-panel .pill.accepted { color:var(--accent) }
+.engineering-panel .pill.rejected,.engineering-panel .pill.failed { color:var(--danger) }
+.engineering-panel .pill.review_required,.engineering-panel .pill.paused { color:var(--warning) }
+@media (max-width:1100px) { .engineering-heading { flex-direction:column; gap:10px } .engineering-heading .actions { justify-content:flex-start } .engineering-layout.has-selection { grid-template-columns:1fr } .engineering-list { max-height:320px; overflow:auto } }
+@media (max-width:650px) { .engineering-panel { padding:11px } .engineering-fields { grid-template-columns:1fr } .engineering-source { grid-template-columns:1fr; gap:3px } .engineering-source dd { margin-bottom:6px } .engineering-detail { padding:10px } .engineering-heading .actions button { white-space:normal } .engineering-approval .section-title { flex-wrap:wrap } .engineering-milestones .section-title { flex-wrap:wrap } }

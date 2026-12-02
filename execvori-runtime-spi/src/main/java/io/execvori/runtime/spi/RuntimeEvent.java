@@ -29,6 +29,11 @@ public record RuntimeEvent(UUID eventId, UUID runId, long sequence, Instant time
             case EventPayload.ToolUpdated ignored -> EventType.TOOL_UPDATED;
             case EventPayload.Artifact ignored -> EventType.ARTIFACT;
             case EventPayload.CancellationRequested ignored -> EventType.CANCELLATION_REQUESTED;
+            case EventPayload.ModelUsage ignored -> EventType.MODEL_USAGE;
+            case EventPayload.CheckpointSaved ignored -> EventType.CHECKPOINT_SAVED;
+            case EventPayload.OperationStarted ignored -> EventType.OPERATION_STARTED;
+            case EventPayload.RunResumed ignored -> EventType.RUN_RESUMED;
+            case EventPayload.CheckpointPauseRequested ignored -> EventType.CHECKPOINT_PAUSE_REQUESTED;
         };
         if (type != expected) {
             throw new IllegalArgumentException("Event type and payload do not match");

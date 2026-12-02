@@ -1,106 +1,163 @@
-# M2 implementation and live-acceptance handoff
+# M12 team governance handoff
 
-Date: 2026-11-30. Current candidate: `0.3.0-SNAPSHOT`. M1 is complete; **M2's real-provider
-acceptance remains pending**. Do not advance its status solely from fixture or CI results.
+## EX Pilot branding follow-up
 
-## Implemented baseline
+The repository and public product are now `xzcode/ex-pilot` and **EX Pilot**. The M12 acceptance
+below describes the original accepted implementation, not every later branding commit.
+The first rename at `92d1cdeae79af03852b32aa2127f05674134af26` passed native packaging but failed
+the core packaged gate on all three platforms because `scripts/smoke.py` still required the old
+CLI display name. Later packaged/browser gates in that core run did not execute.
 
-Eight Java 21 modules cover domain, runtime SPI, offline stub, optional Codex adapter,
-control, SQLite storage, HTTP server and CLI. M1's durable projects/sessions/runs, transactional
-events, SSE replay, approvals, linked retries and loopback access boundary remain available.
+The follow-up corrects that assertion, finishes active product/repository text and publishes
+consistently named desktop downloads. Native installation keys, resource inventory identity,
+application data, CLI/configuration/protocol names and logo bytes remain compatible. Native
+installer identity is not silently migrated. See [branding](branding.md) and the separate
+[branding verification record](verification/branding.md) for current-source evidence and remaining
+limitations. This work remains on M12's draft PR #11; it does not merge the stacked milestone PRs.
 
-The Codex adapter is disabled by default. When enabled, it probes the operator's installed
-executable and supported login status, launches an app-server per attempt with direct argv,
-and creates an ephemeral thread. Installation/login availability does not prove model or quota
-access. The adapter preserves existing authentication and mandatory policies.
+The follow-up implementation `edc90410e2ea7378ced081e41f6bdfda13c7e655` now passes
+[three-platform core CI](https://github.com/xzcode/ex-pilot/actions/runs/46864415308) and
+[three-platform native packaging](https://github.com/xzcode/ex-pilot/actions/runs/46864415282).
+Core succeeds on attempt 2 after one same-source Linux dependency-resolution retry; native succeeds
+on attempt 1. Linux runs 355 Java tests, 92 packaged groups and all 18 browser cases. Windows/macOS
+run 314/315 Java tests with 41/40 explicit skips and 68 packaged groups each. Actual native lifecycles,
+Linux WebView, display metadata and standardized download staging all pass. The implementation and
+actual PR checkout `23dcafc38134d5eb29f2081383b2c16bc8a442a3` share tree
+`83f8ae1748654b52a22a0a411f037e60f745a7ca`.
 
-A project path is metadata until its canonical directory is explicitly authorized. External runs
-have one workspace owner across all sessions, persisted atomically with the running state.
-A bounded protocol reader maps text, tool progress/output and provider diff artifacts into
-committed events. Artifact retrieval is scoped by run and event ID, with UTF-8 byte counts,
-SHA-256, truncation and provenance metadata.
+Master's minimal smoke repair is `b38e6a90d925ed6e989c0d0c75bdd299414d83f6`. Its Linux/Windows gates
+pass; its macOS job is cancelled twice after waiting without a Runner or executing any steps, so
+that separate master gate remains pending. M12's executed macOS core/native acceptance is complete.
+The documentation-only closeout leaves the accepted implementation, workflows and packaged guides
+unchanged. Full job/artifact identities and the retained failures are in the branding record above.
 
-The supported approval subset is a fully described file change within the authorized directory.
-Missing, excessive or out-of-scope proposals are declined. Command escalation, network and
-unsupported requests are declined. Inherited optional MCP, apps, plugins, skills, hooks, web and
-delegation capabilities are constrained and checked before a turn. See
-[runtime-contract.md](runtime-contract.md) and [ADR 0006](adr/0006-optional-codex-app-server.md)
-for the exact protocol and limitations.
+## Current implementation and acceptance status
 
-## Cancellation and recovery
+M12 implements single-deployment team governance and observed usage. Implementation and all scoped
+account-independent acceptance gates are complete on 2026-12-02 (Asia/Kuala_Lumpur).
+Application artifacts are `0.12.0-SNAPSHOT`;
+Web/native packages are `0.12.0`; the additive database schema is 9.
 
-Active external cancellation first persists `cancellationRequestedAt` and an event. The attempt
-remains active until observed owned processes stop. Only then may the adapter publish a final
-result. Cleanup uncertainty raises `RuntimeCleanupException`, pauses the attempt and retains
-its workspace guard. Orderly shutdown also conservatively pauses active external work and
-retains its guard. Restart pauses interrupted execution and retains that guard; queued
-writers cannot bypass it through a second session or an overlapping project authorization.
+Branch `milestone/m12-team-governance` is published in
+[draft PR #11](https://github.com/xzcode/ex-pilot/pull/11), stacked on the accepted M11
+branch `milestone/m11-quality-productization` at `8411d70fc6ba35f8259a34bd5c02ca74ba0cac97`.
+The PR remains open and unmerged. M11's accepted implementation, corrections and artifacts remain
+in [its original verification record](verification/m11.md).
 
-`projects guard PROJECT_ID` exposes the outstanding guard. Reconciliation requires a matching
-paused attempt, no active worker and explicit confirmation that the provider **and child tool
-processes** have stopped. A known still-live provider PID is rejected; process birth time avoids
-confusing later PID reuse with the original process. The system does not kill an arbitrary PID
-or automatically claim that all orphaned tools have stopped.
+| Identity | Accepted implementation |
+| --- | --- |
+| Implementation | `5e45bd57451522d1a28ec7db22d9168f50e172fd` |
+| Source tree | `31564f845b05b7c830bdaa04760f7db0e55e184e` |
+| PR merge commit | `6c5982fa1d03ed855ea67b0d0e0f0317165cca88` |
+| PR merge tree | `31564f845b05b7c830bdaa04760f7db0e55e184e` |
+| Database schema | `9` |
 
-```bash
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar projects guard PROJECT_ID
-# Run only after checking that the prior provider and its tools have stopped:
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar projects reconcile PROJECT_ID --run RUN_ID --confirm-stopped
-```
+The Git commit API confirms the identical source/merge tree. The
+[corrected core run](https://github.com/xzcode/ex-pilot/actions/runs/46826134793) and
+[corrected native run](https://github.com/xzcode/ex-pilot/actions/runs/46826134795) both pass on
+attempt 1. Actual checkout logs, embedded product metadata, screenshots and package evidence bind
+acceptance to the implementation above. The later documentation-only `[skip ci]` commit changes
+only README files, roadmap, handoff and verification; it is not a newly tested product revision.
 
-Reconciliation clears the guard while preserving the paused history. A subsequent retry is a
-new linked attempt. Revoking a workspace grant requests cancellation of its active execution;
-it does not silently clear an uncertain guard.
+| Platform | Java passed / skipped | Packaged groups | Rust passed | Bundled M3 / M11 / M12 |
+| --- | --- | ---: | ---: | --- |
+| Linux | 355 / 0 | 92 | 9 | 3 / 5 / 4 |
+| Windows | 314 / 41 | 68 | 10 | 3 / 5 / 4 |
+| macOS | 315 / 40 | 68 | 9 | 3 / 5 / 4 |
 
-## Verification and current blocker
+All core platforms pass five Node checks, all ten original M9 groups and nine M12 groups using
+actual HTTPS and an independent TLS Worker. Platform skips remain explicit. Linux passes all
+eighteen browser cases (fifteen rendered and three client-state); seven actual screenshots are
+visually inspected. The Debian installed layout, NSIS-installed Windows application and macOS
+ARM64 application all pass actual native lifecycles. Only Linux runs the four native WebView
+checks. Bundled M12's four groups explicitly omit human HTTPS/separate Worker, covered by core CI.
 
-The reproducible gates are:
+M11's fixture evaluator passes eighteen contracts on Linux/macOS and six executed contracts on
+Windows, where twelve are `NOT_RUN_UNSUPPORTED` and two actual unsupported-adapter session
+creation refusals pass. Protocol contracts, independently verified fixture tasks and live-provider
+acceptance remain distinct. No live-provider task is executed.
 
-```bash
-./mvnw -B -ntp clean verify
-python3 scripts/smoke.py
-python3 scripts/m1-smoke.py
-python3 scripts/m2-smoke.py
-```
+## Delivered behavior
 
-Use `mvnw.cmd` and an available Python 3 launcher on Windows. Scripts use disposable
-databases, repositories and local ports. M2 smoke launches a protocol fixture and reports
-`realProviderCalled: false`; it does not call a model. GitHub Actions runs these gates on
-Ubuntu, Windows and macOS. Actual outcomes are in [verification/m2.md](verification/m2.md).
+- The local administrator can create teams, register scoped members and assign existing projects
+  and Workers. Ownership is permanent in this version; idle-resource checks prevent adoption
+  around queued, running, paused or unresolved work. Managed-worktree descendants inherit the
+  parent team. Explicit assignments replace no OS or administrator trust boundary.
+- Policy and ownership changes use the current team revision. Member creation/revocation and
+  worktree inheritance also advance it. A stale write returns conflict, and clients require a
+  refresh/review. Unknown mutation outcomes are not automatically retried.
+- Runtime policy is enforced at common run insertion, including normal starts, retries,
+  continuations, DAG nodes and engineering submissions. Queue selection filters team capacity
+  before LIMIT; atomic claim and the initial state transition recheck it. Paused work retaining
+  a guard or unresolved lease still consumes capacity. Team changes never clear uncertainty.
+- A governed project and its Worker require the same team at bind and offer. Both the controller
+  `remote` runtime and the actual binding runtime must be allowed. Offered leases are checked
+  again before becoming active, without deleting their identity or extending expiry. Existing
+  heartbeat, ordered evidence and cleanup remain accepted after suspension.
+- M9 member invitations reuse the one-use token/hash protocol. A member is a local name, fixed
+  VIEWER/OPERATOR role and explicit project scope, not an external SSO identity. Original device
+  role/scope are always ceilings. Adoption revokes earlier project access; member revocation,
+  suspension and restrictive policy updates permanently revoke affected invitations/devices.
+  Re-enabling does not revive them. The M9 listener cannot administer teams or mutate engineering.
+- Each newly admitted run freezes team/project/runtime/admission-policy revision. Usage selects
+  a run creation cohort `[from,to)`, sums unique committed MODEL_USAGE increments and preserves
+  unknown/partial coverage. It never sums continuation cumulative counters or backfills personal
+  history. JSON exports contain no prompt, workspace path, artifact body, credential or payment.
+- The local Web page, HTTP API and `teams` CLI expose the same real governance operations. English
+  and Chinese controls use shared four-theme preferences, mobile layout and stable accessible
+  select labels. Requests are scoped to the selected team; authentication loss clears pairing
+  codes and cached data, and late responses cannot restore cleared state.
+- Schema 8 to 9 follows the established read-only preflight and verified private pre-migration
+  snapshot. M11 offline inspection/backup/isolated recovery remain non-executable and cannot
+  activate old queues or credentials. Native package inventory includes the team operating guide.
 
-The inspected real executable is `codex-cli 0.172.0-alpha.2`, with a successful supported
-`codex login status` probe. The managed Codex home is mounted read-only and lacks the
-writable installation identifier required by app-server startup. Supported separate state/log
-paths do not remove that requirement. Authentication files were not copied or modified, and
-mandatory policies were not relaxed. No real coding result is claimed.
+Operating contract: [team services](team-services.md). Design: [ADR 0011](adr/0011-team-governance-and-usage.md).
+Complete commands, observations and corrections: [M12 verification](verification/m12.md).
 
-## Next action: finish the real gate
+## Verification and correction history
 
-On a host with a supported Codex installation, its own existing authorized login and a normal
-writable Codex home, build the repository and run:
+The initial local full clean build passes 355 Java tests, five Node boundary checks and three
+browser-independent client state tests. Fresh packaged applications pass 83 historical groups
+and all nine M12 groups. One earlier local M9 connection closure remains recorded; the same-JAR
+isolated execution and the first source's original CI script on all three platforms subsequently
+pass all ten groups without script retries. Its first local cause remains unconfirmed.
 
-```bash
-python3 scripts/m2-codex-smoke.py --codex /absolute/path/to/codex --run-real-provider
-```
+Initial source `82d7224c51f3608ef4b0e0a6e47f821941a68ec4` passes all three native matrices and the
+three core Java/packaged matrices, but Linux browser acceptance reports fifteen passed and three
+failed cases. The correction updates the About schema expectation, stabilizes four select labels
+and checks an alert message independently of its Close button. Required authority, usage,
+revocation, stale-response and state-clearing assertions remain. Corrected Vue type checking and
+bundling pass; the corrected-source complete core, browser and native acceptance all pass as
+recorded above. The previous failed browser artifacts and unidentified local M9 transport event
+remain historical observations, without being silently relabeled as successful first runs.
 
-This command explicitly permits real provider use and may consume the operator's quota.
-It creates a disposable Git repository containing a broken interval utility, verifies that the seed
-fails an independent verifier outside the workspace, asks Codex to repair it, and checks the
-actual permitted diff plus independent test output. It then exercises cancellation and an
-injected owned-process failure. It never substitutes a fixture or issues blanket approvals.
-Evidence goes under ignored `target/m2-codex-smoke/`; review it before sharing.
+Final [core artifacts](https://github.com/xzcode/ex-pilot/actions/runs/46826134793) include the
+tested Java candidate and three platform evidence ZIPs. Final
+[native artifacts](https://github.com/xzcode/ex-pilot/actions/runs/46826134795) contain the actual
+Linux, Windows and macOS candidates. Exact artifact IDs, sizes, digest scope and tested JAR hashes
+are retained in [M12 verification](verification/m12.md). Complete core ZIPs are locally rehashed;
+native ZIP digests come from official metadata, with selected inventory/result entries independently
+read by byte range and CRC-verified. No local full native ZIP rehash is claimed.
 
-If the live gate exposes a protocol/version or host-policy incompatibility, fix the adapter within
-that boundary and retain the failing evidence. Complete M2 only after all three live scenarios
-pass. Desktop/Web UI and other external adapters remain M3; a native model/tool harness
-remains M4. No GUI, remote worker or commercial service is delivered by this candidate.
+## Preserved release and service boundaries
 
-## Parallel M3 Web console slice
+The source remains Apache-2.0 and local-first. Teams operate within one trusted local deployment;
+there is no public multi-tenant or OS-isolation promise. M8 Worker identity, M9 human identity and
+M10 engineering authority remain separate. Unknown operations retain their intents and guards;
+no team action replays, reassigns or automatically reconciles them. M7 graph success still does
+not establish integrated code acceptance.
 
-The initial Vue control console is being developed against the unchanged durable API while the M2
-real-provider gate remains blocked. It includes safe same-origin browser mutations, paginated
-projects/sessions/runs, SSE replay, approvals, artifact views, cancellation and explicit retries.
-See [web-console.md](web-console.md) and [verification/m3-web.md](verification/m3-web.md).
-Do not mark M2 or M3 complete until their remaining gates pass. The GUI does not yet reconcile
-interrupted workspace guards; use the existing explicit CLI process-stop verification workflow.
-Claude Code, OpenCode, Git worktree management, Tauri packaging and other locales remain open.
+Hosted machine provisioning, external user identity, pricing, payments, invoices, settlement and
+public deployment remain separate integrations. Usage evidence is not a provider invoice or proof
+that provider consumption stopped. Controlled TLS/Worker/Git/HTTP/model fixtures do not establish
+live-provider quality, WAN availability or completed external deployment.
+
+The existing account-dependent gates remain deferred, including the earlier rejected
+`models.opencode.ai` destination. Preserve its rejection; do not retry through another route or
+alter provider credentials/mandatory policies. Packages remain unsigned development candidates,
+with manual complete-package replacement and isolated data recovery. No merge, release, cloud
+purchase, payment or public deployment is performed by this milestone.
+
+M12's scoped implementation/acceptance is closed. A subsequent stage must preserve the accepted
+source and evidence and explicitly choose its next integration scope; it must not reopen deferred
+provider destinations or activate paid/public services by inferring authorization from fixture passes.

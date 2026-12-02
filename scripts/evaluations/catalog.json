@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "execvori-task-contracts-v1",
+  "tasks": [
+    {
+      "id": "intervals-v1",
+      "description": "Repair interval merging while preserving the caller's input and rejecting reversed intervals.",
+      "seedReference": "scripts/m2-codex-smoke.py:SEED",
+      "specificationReference": "scripts/m2-codex-smoke.py:SPECIFICATION",
+      "verifierReference": "scripts/m2-codex-smoke.py:VERIFIER",
+      "allowedChanges": ["src/intervals.py"],
+      "independentCases": ["empty", "unsorted-disjoint", "overlap", "touching", "contained", "chain-negative", "input-preserved", "invalid-interval"],
+      "providerAccountsRequiredForFixture": false,
+      "liveAcceptanceRequires": ["explicit run-real-provider opt-in", "authorized provider account and destination", "supported installed CLI", "unchanged mandatory host/provider policies"]
+    }
+  ],
+  "scenarios": [
+    {"id": "repair", "expectedTaskSucceeded": true},
+    {"id": "false-success", "expectedTaskSucceeded": false},
+    {"id": "faulty-repair", "expectedTaskSucceeded": false},
+    {"id": "denied", "expectedTaskSucceeded": false},
+    {"id": "crash", "expectedTaskSucceeded": false},
+    {"id": "cancel", "expectedTaskSucceeded": false}
+  ],
+  "providers": {
+    "codex": {
+      "contract": "app-server scoped file changes",
+      "requiredCapabilities": ["WORKSPACE_EXECUTION", "APPROVALS", "TOOL_EVENTS", "CANCELLATION"],
+      "platformPrerequisites": ["Java 21", "Python 3", "Git"],
+      "livePrerequisites": ["supported Codex CLI and login", "writable provider-managed state without weakening mandatory policies"],
+      "legacyLiveGate": "scripts/m2-codex-smoke.py"
+    },
+    "claude-code": {
+      "contract": "Claude stream-json with fail-closed scoped file hooks",
+      "requiredCapabilities": ["WORKSPACE_EXECUTION", "APPROVALS", "TOOL_EVENTS", "CANCELLATION"],
+      "platformPrerequisites": ["Java 21", "Python 3", "Git", "Unix hard-link metadata"],
+      "livePrerequisites": ["audited Claude Code 2.1.332 CLI and login", "supported automatic instruction/configuration sources", "fail-closed workspace hooks"],
+      "legacyLiveGate": "scripts/m3-provider-smoke.py"
+    },
+    "opencode": {
+      "contract": "OpenCode ACP v1 with scoped guard acknowledgement",
+      "requiredCapabilities": ["WORKSPACE_EXECUTION", "APPROVALS", "TOOL_EVENTS", "CANCELLATION"],
+      "platformPrerequisites": ["Java 21", "Python 3", "Git", "non-Windows host"],
+      "livePrerequisites": ["audited OpenCode 2.4.3 CLI", "explicit operator-selected in-memory mode", "verified absence of stored accounts", "separate authorization for the configured model destination"],
+      "legacyLiveGate": "scripts/m3-provider-smoke.py"
+    }
+  }
+}

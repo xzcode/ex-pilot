@@ -3,7 +3,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <parent>
-    <groupId>io.execvori</groupId><artifactId>execvori-ex</artifactId><version>0.3.0-SNAPSHOT</version>
+    <groupId>io.execvori</groupId><artifactId>execvori-ex</artifactId><version>0.12.0-SNAPSHOT</version>
   </parent>
   <artifactId>execvori-control</artifactId>
   <name>EX Pilot Control</name>
@@ -11,4 +11,18 @@
     <dependency><groupId>io.execvori</groupId><artifactId>execvori-runtime-stub</artifactId><version>${project.version}</version></dependency>
     <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
   </dependencies>
+  <build>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>true</filtering>
+        <includes><include>io/execvori/control/product.properties</include></includes>
+      </resource>
+      <resource>
+        <directory>${maven.multiModuleProjectDirectory}</directory>
+        <targetPath>META-INF</targetPath>
+        <includes><include>LICENSE</include><include>NOTICE</include></includes>
+      </resource>
+    </resources>
+  </build>
 </project>

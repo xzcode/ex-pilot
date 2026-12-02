@@ -1,29 +1,54 @@
 package io.execvori.storage;
 
+import static io.execvori.control.remote.RemoteProtocol.*;
+import io.execvori.control.remote.RemoteWorkerStore;
+import io.execvori.control.access.RemoteAccessStore;
+import io.execvori.control.engineering.EngineeringStore;
+import io.execvori.control.engineering.EngineeringProtocol;
+import io.execvori.control.teams.TeamStore;
+import io.execvori.control.teams.TeamProtocol;
+import static io.execvori.control.engineering.EngineeringProtocol.*;
+import io.execvori.control.access.RemoteAccessProtocol.AuditAction;
+import io.execvori.control.access.RemoteAccessProtocol.AuditEntry;
+import io.execvori.control.access.RemoteAccessProtocol.AuditOutcome;
+import io.execvori.control.access.RemoteAccessProtocol.Device;
+import io.execvori.control.access.RemoteAccessProtocol.InvitationView;
 import io.execvori.control.store.EventPage;
 import io.execvori.control.store.ExecutionStore;
+import io.execvori.control.store.IdempotencyRequest;
+import io.execvori.control.store.RunCheckpoint;
+import io.execvori.control.store.RunOperation;
+import io.execvori.control.store.WorkflowEvidence;
 import io.execvori.control.store.StoreConflictException;
 import io.execvori.control.store.StoreException;
 import io.execvori.control.store.StoreNotFoundException;
 import io.execvori.domain.Approval;
 import io.execvori.domain.ApprovalStatus;
 import io.execvori.domain.ManagedRun;
+import io.execvori.domain.ManagedWorktree;
 import io.execvori.domain.Project;
 import io.execvori.domain.Run;
 import io.execvori.domain.RunState;
 import io.execvori.domain.Session;
 import io.execvori.domain.WorkspaceAuthorization;
 import io.execvori.domain.WorkspaceExecutionGuard;
+import io.execvori.domain.Workflow;
+import io.execvori.domain.WorkflowNode;
 import io.execvori.runtime.spi.EventPayload;
 import io.execvori.runtime.spi.EventType;
 import io.execvori.runtime.spi.RuntimeEvent;
+import io.execvori.runtime.spi.RuntimeCheckpoint;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -31,15 +56,36 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.Set;
 import java.util.Collections;
+import java.util.HexFormat;
 
 /**
  * Single-owner local SQLite store. One synchronized JDBC connection serializes transactions;
  * every state transition and its canonical event commit together before a method returns.
  */
-public final class SqliteExecutionStore implements ExecutionStore {
+public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerStore, RemoteAccessStore, EngineeringStore, TeamStore {
     private static final String CONTROL_SOURCE = "control";
+    private static final java.time.format.DateTimeFormatter EVIDENCE_TIME = new java.time.format.DateTimeFormatterBuilder().appendInstant(9).toFormatter();
+    private static final String WORKFLOW_RUN_ELIGIBLE = """
+            AND (NOT EXISTS (SELECT 1 FROM workflow_nodes own WHERE own.run_id=r.id)
+              OR EXISTS (SELECT 1 FROM workflow_nodes n JOIN workflows w ON w.id=n.workflow_id WHERE n.run_id=r.id
+                AND w.cancellation_requested_at IS NULL
+                AND NOT EXISTS (SELECT 1 FROM workflow_nodes peer JOIN runs pr ON pr.id=peer.run_id
+                    WHERE peer.workflow_id=w.id AND pr.state IN ('FAILED','CANCELED','PAUSED'))
+                AND NOT EXISTS (SELECT 1 FROM workflow_dependencies d
+                    JOIN workflow_nodes prerequisite ON prerequisite.workflow_id=d.workflow_id AND prerequisite.node_key=d.dependency_key
+                    JOIN runs dependency_run ON dependency_run.id=prerequisite.run_id
+                    WHERE d.workflow_id=n.workflow_id AND d.node_key=n.node_key AND dependency_run.state<>'SUCCEEDED')
+                AND (SELECT COUNT(*) FROM workflow_nodes active_node JOIN runs ar ON ar.id=active_node.run_id
+                    WHERE active_node.workflow_id=w.id AND ar.state IN ('RUNNING','WAITING_APPROVAL','RECOVERING')) < w.max_concurrency))
+            """;
     private final DatabaseLease lease;
     private final Connection connection;
+    private final RemoteSqliteRepository remote;
+    private final RemoteAccessSqliteRepository access;
+    private final EngineeringSqliteRepository engineering;
+    private final TeamSqliteRepository teams;
+    private final StorageMaintenance.SnapshotReceipt upgradeBackup;
+    private final Object accessGate = new Object();
     private final EventCodec codec = new EventCodec();
     private boolean closed;
 
@@ -48,17 +94,24 @@ public final class SqliteExecutionStore implements ExecutionStore {
         Connection opened = null;
         try {
             Class.forName("org.sqlite.JDBC");
-            opened = DriverManager.getConnection("jdbc:sqlite:" + acquired.database());
+            StorageMaintenance.SnapshotReceipt beforeUpgrade = StorageMaintenance.prepareUpgrade(acquired.database());
+            DatabaseLease.restrictPermissions(acquired.database());
+            opened = DriverManager.getConnection("jdbc:sqlite:" + acquired.database().toUri());
             try (var statement = opened.createStatement()) {
                 statement.execute("PRAGMA busy_timeout=5000");
                 statement.execute("PRAGMA foreign_keys=ON");
-                statement.execute("PRAGMA journal_mode=WAL");
                 statement.execute("PRAGMA synchronous=FULL");
             }
             SchemaMigrator.migrate(opened);
+            try (var statement = opened.createStatement()) { statement.execute("PRAGMA journal_mode=WAL"); }
             lease = acquired;
             connection = opened;
-        } catch (SQLException | ClassNotFoundException | RuntimeException e) {
+            upgradeBackup = beforeUpgrade;
+            teams = new TeamSqliteRepository(opened);
+            remote = new RemoteSqliteRepository(opened, teams);
+            access = new RemoteAccessSqliteRepository(opened, teams);
+            engineering = new EngineeringSqliteRepository(opened);
+        } catch (SQLException | ClassNotFoundException | java.io.IOException | RuntimeException e) {
             if (opened != null) {
                 try { opened.close(); } catch (SQLException suppressed) { e.addSuppressed(suppressed); }
             }
@@ -67,6 +120,109 @@ public final class SqliteExecutionStore implements ExecutionStore {
             throw new StoreException("Cannot open the local execution database", e);
         }
     }
+
+    /** Metadata only; does not inspect or export execution data. */
+    public int schemaVersion() { return SchemaMigrator.currentVersion(); }
+
+    public Optional<StorageMaintenance.SnapshotReceipt> upgradeBackup() { return Optional.ofNullable(upgradeBackup); }
+
+    @Override public Object remoteAccessGate() { return accessGate; }
+
+    @Override public synchronized List<TeamProtocol.Team> listTeams(int limit, long offset) { return read(() -> teams.teams(limit, offset)); }
+    @Override public synchronized Optional<TeamProtocol.Team> findTeam(UUID id) { return read(() -> teams.findTeam(id)); }
+    @Override public synchronized TeamProtocol.Team createTeam(UUID id, String name, TeamProtocol.Policy policy, Instant now) { return transaction(() -> teams.create(id, name, policy, now)); }
+    @Override public synchronized TeamProtocol.Change updateTeam(UUID id, long expected, String name, TeamProtocol.Status status, TeamProtocol.Policy policy, Instant now) { return transaction(() -> teams.updateTeam(id, expected, name, status, policy, now)); }
+    @Override public synchronized List<TeamProtocol.ProjectAssignment> teamProjects(UUID teamId) { return read(() -> teams.projects(teamId)); }
+    @Override public synchronized List<TeamProtocol.WorkerAssignment> teamWorkers(UUID teamId) { return read(() -> teams.workers(teamId)); }
+    @Override public synchronized TeamProtocol.Change assignTeamProject(UUID teamId, UUID projectId, long expected, Instant now) { return transaction(() -> teams.assignProject(teamId, projectId, expected, now)); }
+    @Override public synchronized TeamProtocol.Change assignTeamWorker(UUID teamId, UUID workerId, long expected, Instant now) { return transaction(() -> teams.assignWorker(teamId, workerId, expected, now)); }
+    @Override public synchronized List<TeamProtocol.Member> listTeamMembers(UUID teamId, int limit, long offset) { return read(() -> teams.members(teamId, limit, offset)); }
+    @Override public synchronized Optional<TeamProtocol.Member> findTeamMember(UUID memberId) { return read(() -> teams.findMember(memberId)); }
+    @Override public synchronized TeamProtocol.Member createTeamMember(UUID id, UUID teamId, long expected, String name, io.execvori.control.access.RemoteAccessProtocol.Role role, List<UUID> projectIds, Instant now) { return transaction(() -> teams.createMember(id, teamId, expected, name, role, projectIds, now)); }
+    @Override public synchronized TeamProtocol.Change revokeTeamMember(UUID teamId, UUID memberId, long expected, Instant now) { return transaction(() -> teams.revokeMember(teamId, memberId, expected, now)); }
+    @Override public synchronized void createTeamAccessInvitation(UUID memberId, InvitationView invitation, String tokenHash, Instant now) { ensureOpen(); access.createTeamInvitation(memberId, invitation, tokenHash, now); }
+    @Override public synchronized TeamProtocol.UsageReport teamUsage(UUID teamId, Instant from, Instant to, Instant asOf, int limit, long offset) { return read(() -> teams.usage(teamId, from, to, asOf, limit, offset)); }
+    @Override public synchronized List<TeamProtocol.AuditEntry> teamAudit(UUID teamId, int limit, long offset) { return read(() -> teams.audits(teamId, limit, offset)); }
+    @Override public synchronized void createAccessInvitation(InvitationView invitation, String tokenHash) { ensureOpen(); access.createInvitation(invitation, tokenHash); }
+    @Override public synchronized List<InvitationView> listAccessInvitations(int limit, long offset) { ensureOpen(); return access.invitations(limit, offset); }
+    @Override public synchronized InvitationView revokeAccessInvitation(UUID id, Instant now) { ensureOpen(); return access.revokeInvitation(id, now); }
+    @Override public synchronized Device pairAccessInvitation(String tokenHash, UUID deviceId, String credentialHash, Instant now) { ensureOpen(); return access.pair(tokenHash, deviceId, credentialHash, now); }
+    @Override public synchronized Optional<Device> authenticateAccess(String credentialHash, Instant now) { ensureOpen(); return access.authenticate(credentialHash, now); }
+    @Override public synchronized List<Device> listAccessDevices(int limit, long offset) { ensureOpen(); return access.devices(limit, offset); }
+    @Override public synchronized Device revokeAccessDevice(UUID id, UUID actor, AuditAction action, Instant now) { ensureOpen(); return access.revokeDevice(id, actor, action, now); }
+    @Override public synchronized AuditEntry beginAccessAudit(UUID id, UUID deviceId, AuditAction action, UUID resourceId, Instant now) { ensureOpen(); return access.beginAudit(id, deviceId, action, resourceId, now); }
+    @Override public synchronized void finishAccessAudit(UUID id, AuditOutcome outcome, Instant now) { ensureOpen(); access.finishAudit(id, outcome, now); }
+    @Override public synchronized List<AuditEntry> listAccessAudit(int limit, long offset) { ensureOpen(); return access.audits(limit, offset); }
+
+    @Override public synchronized Optional<Execution> findIdempotentEngineeringExecution(UUID projectId, String key, String fingerprint) { return read(() -> engineering.idempotentExecution(projectId, key, fingerprint)); }
+    @Override public synchronized Optional<Execution> findExecution(UUID id) { return read(() -> engineering.execution(id)); }
+    @Override public synchronized Optional<Execution> findExecutionForRun(UUID id) { return read(() -> engineering.executionForRun(id)); }
+    @Override public synchronized List<Execution> listEngineeringExecutions(UUID projectId, int limit, long offset) { return read(() -> engineering.executions(projectId, limit, offset)); }
+    @Override public synchronized Evidence saveEngineeringEvidence(Evidence evidence) { return transaction(() -> engineering.saveEvidence(evidence)); }
+    @Override public synchronized Optional<Evidence> findEngineeringEvidence(UUID id) { return read(() -> engineering.evidence(id)); }
+    @Override public synchronized Review reviewEngineeringExecution(UUID id, ReviewDecision decision, long expectedRevision, String evidenceSha256, String notes, Instant now) { return transaction(() -> engineering.review(id, decision, expectedRevision, evidenceSha256, notes, now)); }
+    @Override public synchronized List<Review> listEngineeringReviews(UUID id, int limit, long offset) { return read(() -> engineering.reviews(id, limit, offset)); }
+    @Override public synchronized Optional<Milestone> findIdempotentEngineeringMilestone(UUID projectId, String key, String fingerprint) { return read(() -> engineering.idempotentMilestone(projectId, key, fingerprint)); }
+    @Override public synchronized Milestone createEngineeringMilestone(Milestone milestone, String key, String fingerprint) { return transaction(() -> engineering.createMilestone(milestone, key, fingerprint)); }
+    @Override public synchronized Optional<Milestone> findEngineeringMilestone(UUID id) { return read(() -> engineering.milestone(id)); }
+    @Override public synchronized List<Milestone> listEngineeringMilestones(UUID projectId, int limit, long offset) { return read(() -> engineering.milestones(projectId, limit, offset)); }
+    @Override public synchronized MilestoneAcceptance acceptEngineeringMilestone(UUID id, UUID executionId, long expectedRevision, String notes, Instant now) { return transaction(() -> engineering.acceptMilestone(id, executionId, expectedRevision, notes, now)); }
+    @Override public synchronized List<MilestoneAcceptance> listEngineeringMilestoneHistory(UUID id, int limit, long offset) { return read(() -> engineering.history(id, limit, offset)); }
+    @Override public synchronized Reconciliation reconcileEngineeringExecution(UUID id, String notes, Instant now) { return transaction(() -> engineering.reconcile(id, notes, now)); }
+    @Override public synchronized List<Reconciliation> listEngineeringReconciliations(UUID id, int limit, long offset) { return read(() -> engineering.reconciliations(id, limit, offset)); }
+
+    /** The dedicated session, run and immutable plan become dispatchable in the same commit. */
+    @Override public synchronized Execution createEngineeringExecution(Execution input, Session session, ManagedRun run, String key, String fingerprint) {
+        Objects.requireNonNull(input); Objects.requireNonNull(session); Objects.requireNonNull(run);
+        return transaction(() -> {
+            Optional<Execution> previous = engineering.idempotentExecution(input.projectId(), key, fingerprint);
+            if (previous.isPresent()) return previous.get();
+            if (!input.projectId().equals(session.projectId()) || !input.sessionId().equals(session.id())
+                    || !input.runId().equals(run.run().id()) || !session.id().equals(run.run().sessionId())
+                    || !EngineeringProtocol.RUNTIME_ID.equals(session.runtimeId()) || run.previousRunId() != null
+                    || !run.prompt().equals("engineering:" + input.id()) || !run.scenario().equals("normal")) {
+                throw new IllegalArgumentException("The engineering session, attempt and immutable plan must match");
+            }
+            requireManagedWorktreeReady(input.projectId());
+            WorkspaceAuthorization grant = one("SELECT * FROM workspace_authorizations WHERE project_id=?", this::authorizationRow, input.projectId())
+                    .orElseThrow(() -> new StoreConflictException("Engineering execution requires an authorized workspace"));
+            if (!grant.authorized() || !grant.workspace().equals(input.snapshot().workspace())) throw new StoreConflictException("Engineering workspace authorization changed before submission");
+            Path requested = Path.of(grant.workspace());
+            for (WorkspaceExecutionGuard guard : rows("SELECT * FROM workspace_execution_guards", this::guardRow)) {
+                Path owned = Path.of(guard.workspace());
+                if (requested.startsWith(owned) || owned.startsWith(requested)) throw new StoreConflictException("Engineering workspace has another owner or an unresolved guard");
+            }
+            update("INSERT INTO sessions(id,project_id,runtime_id,created_at) VALUES(?,?,?,?)", session.id(), session.projectId(), session.runtimeId(), session.createdAt());
+            insertRun(run, false, true);
+            return engineering.insertExecution(input, key, fingerprint);
+        });
+    }
+
+    @Override public synchronized void createRemoteEnrollment(UUID id,String name,String hash,Instant expires,Instant now) { ensureOpen(); remote.createEnrollment(id,name,hash,expires,now); }
+    @Override public synchronized Worker enrollRemote(String tokenHash,String credentialHash,Instant now) { ensureOpen(); return remote.enroll(tokenHash,credentialHash,now); }
+    @Override public synchronized Optional<Worker> authenticateRemote(String hash) { ensureOpen(); return remote.authenticate(hash); }
+    @Override public synchronized List<Worker> listRemoteWorkers(int limit,long offset) { ensureOpen(); return remote.workers(limit,offset); }
+    @Override public synchronized Optional<Worker> findRemoteWorker(UUID id) { ensureOpen(); return remote.worker(id); }
+    @Override public synchronized Worker helloRemote(UUID id,UUID boot,List<Workspace> workspaces,Instant now) { ensureOpen(); return remote.hello(id,boot,workspaces,now); }
+    @Override public synchronized Worker revokeRemote(UUID id,Instant now) { ensureOpen(); return remote.revoke(id,now); }
+    @Override public synchronized Optional<Binding> findRemoteBinding(UUID project) { ensureOpen(); return remote.binding(project); }
+    @Override public synchronized Binding bindRemote(UUID project,UUID worker,String workspace,String runtime,Instant now) { ensureOpen(); return remote.bind(project,worker,workspace,runtime,now); }
+    @Override public synchronized Optional<Lease> createRemoteLease(UUID run,UUID project,String prompt,Instant now,Duration duration) { ensureOpen(); return remote.offer(run,project,prompt,now,duration); }
+    @Override public synchronized Optional<Lease> pollRemote(UUID worker,UUID boot,Instant now,Duration duration) { ensureOpen(); return remote.poll(worker,boot,now,duration); }
+    @Override public synchronized Lease heartbeatRemote(UUID worker,UUID boot,UUID lease,long generation,Instant now,Duration duration) { ensureOpen(); return remote.heartbeat(worker,boot,lease,generation,now,duration); }
+    @Override public synchronized FrameAck appendRemoteFrame(UUID worker,UUID boot,UUID lease,long generation,Frame frame,Instant now) { ensureOpen(); return remote.append(worker,boot,lease,generation,frame,now); }
+    @Override public synchronized List<Lease> listRemoteLeases(UUID worker,int limit,long offset) { ensureOpen(); return remote.leases(worker,limit,offset); }
+    @Override public synchronized Optional<Lease> findRemoteLease(UUID id) { ensureOpen(); return remote.lease(id); }
+    @Override public synchronized Optional<Lease> findRemoteLeaseForRun(UUID run) { ensureOpen(); return remote.leaseForRun(run); }
+    @Override public synchronized List<StoredFrame> remoteFrames(UUID id,long after,int limit) { ensureOpen(); return remote.frames(id,after,limit); }
+    @Override public synchronized void processedRemoteFrame(UUID id,long sequence) { ensureOpen(); remote.processed(id,sequence); }
+    @Override public synchronized void saveRemoteDecision(UUID id,Decision decision) { ensureOpen(); remote.decision(id,decision); }
+    @Override public synchronized List<Decision> remoteDecisions(UUID id) { ensureOpen(); return remote.decisions(id); }
+    @Override public synchronized Lease cancelRemoteLease(UUID id,Instant now,Duration duration) { ensureOpen(); return remote.cancel(id,now,duration); }
+    @Override public synchronized Lease uncertainRemoteLease(UUID id,String reason,Instant now) { ensureOpen(); return remote.uncertainty(id,reason); }
+    @Override public synchronized Lease reconcileRemoteLease(UUID id,Instant now) { ensureOpen(); return remote.reconcile(id); }
+    @Override public synchronized void recoverRemoteLeases(Instant now) { ensureOpen(); remote.recover(); }
+    @Override public synchronized void expireRemoteLeases(Instant now) { ensureOpen(); remote.expireAll(now); }
 
     @Override
     public synchronized Project createProject(Project project) {
@@ -91,6 +247,328 @@ public final class SqliteExecutionStore implements ExecutionStore {
     }
 
     @Override
+    public synchronized Workflow createWorkflow(Workflow workflow, List<ManagedRun> runs,
+                                                 String idempotencyKey, String fingerprint) {
+        Objects.requireNonNull(workflow, "workflow");
+        List<ManagedRun> attempts = List.copyOf(runs);
+        validateWorkflowKey(idempotencyKey, fingerprint);
+        if (workflow.state() != Workflow.State.RUNNING || attempts.size() != workflow.nodes().size()) {
+            throw new IllegalArgumentException("New workflow requires one queued attempt per node");
+        }
+        return transaction(() -> {
+            Optional<Workflow> previous = idempotentWorkflow(workflow.projectId(), idempotencyKey, fingerprint);
+            if (previous.isPresent()) return previous.get();
+            if (one("SELECT * FROM projects WHERE id=?", this::projectRow, workflow.projectId()).isEmpty()) {
+                throw new StoreNotFoundException("Parent project does not exist");
+            }
+            String common = null, base = null;
+            var paths = new ArrayList<Path>();
+            for (int index = 0; index < workflow.nodes().size(); index++) {
+                WorkflowNode node = workflow.nodes().get(index);
+                ManagedRun attempt = attempts.get(index);
+                if (!node.runId().equals(attempt.run().id()) || !node.sessionId().equals(attempt.run().sessionId())
+                        || node.runState() != RunState.QUEUED || attempt.previousRunId() != null) {
+                    throw new IllegalArgumentException("Workflow node attempt metadata does not match");
+                }
+                Session session = one("SELECT * FROM sessions WHERE id=?", this::sessionRow, node.sessionId())
+                        .orElseThrow(() -> new StoreNotFoundException("Node session does not exist"));
+                ManagedWorktree worktree = one("SELECT * FROM managed_worktrees WHERE project_id=?", this::worktreeRow, node.projectId())
+                        .orElseThrow(() -> new StoreConflictException("Every node requires a managed worktree"));
+                WorkspaceAuthorization grant = one("SELECT * FROM workspace_authorizations WHERE project_id=?", this::authorizationRow, node.projectId())
+                        .orElseThrow(() -> new StoreConflictException("Every node requires independent workspace authorization"));
+                if (!session.projectId().equals(node.projectId()) || !session.runtimeId().equals(node.runtimeId())
+                        || !worktree.parentProjectId().equals(workflow.projectId()) || worktree.state() != ManagedWorktree.State.READY
+                        || !worktree.workspace().equals(node.workspace()) || !worktree.branch().equals(node.branch())
+                        || !worktree.baseCommit().equals(node.baseCommit()) || !grant.authorized() || !grant.workspace().equals(node.workspace())) {
+                    throw new StoreConflictException("Node workspace identity or authorization changed before graph creation");
+                }
+                if (common == null) { common = worktree.commonDirectory(); base = worktree.baseCommit(); }
+                if (!common.equals(worktree.commonDirectory()) || !base.equals(worktree.baseCommit())) {
+                    throw new StoreConflictException("Workflow nodes require one repository and exact common base commit");
+                }
+                if (unfinishedRuns(node.projectId()) || activeWorkflow(node.projectId())
+                        || one("SELECT * FROM workspace_execution_guards WHERE project_id=?", this::guardRow, node.projectId()).isPresent()) {
+                    throw new StoreConflictException("Node workspace is reserved by unfinished work or an execution guard");
+                }
+                Path path = Path.of(node.workspace());
+                if (paths.stream().anyMatch(old -> path.startsWith(old) || old.startsWith(path))) {
+                    throw new StoreConflictException("Workflow node workspaces must not overlap");
+                }
+                paths.add(path);
+                for (Path owned : activeWorkflowWorkspaces()) {
+                    if (path.startsWith(owned) || owned.startsWith(path)) throw new StoreConflictException("Node workspace overlaps an active workflow");
+                }
+            }
+            update("INSERT INTO workflows(id,project_id,name,max_concurrency,created_at,updated_at) VALUES(?,?,?,?,?,?)",
+                    workflow.id(), workflow.projectId(), workflow.name(), workflow.maxConcurrency(), workflow.createdAt(), workflow.updatedAt());
+            for (int index = 0; index < workflow.nodes().size(); index++) {
+                WorkflowNode node = workflow.nodes().get(index);
+                insertRun(attempts.get(index), true);
+                update("INSERT INTO workflow_nodes(workflow_id,node_key,position,session_id,project_id,run_id,workspace,branch,base_commit,runtime_id) "
+                                + "VALUES(?,?,?,?,?,?,?,?,?,?)", workflow.id(), node.key(), index, node.sessionId(), node.projectId(), node.runId(),
+                        node.workspace(), node.branch(), node.baseCommit(), node.runtimeId());
+            }
+            for (WorkflowNode node : workflow.nodes()) {
+                for (int index = 0; index < node.dependsOn().size(); index++) {
+                    update("INSERT INTO workflow_dependencies(workflow_id,node_key,dependency_key,position) VALUES(?,?,?,?)",
+                            workflow.id(), node.key(), node.dependsOn().get(index), index);
+                }
+            }
+            if (idempotencyKey != null) update("INSERT INTO workflow_idempotency(project_id,request_key,fingerprint,workflow_id) VALUES(?,?,?,?)",
+                    workflow.projectId(), idempotencyKey, fingerprint, workflow.id());
+            return requireWorkflow(workflow.id());
+        });
+    }
+
+    @Override
+    public synchronized Optional<Workflow> findIdempotentWorkflow(UUID projectId, String key, String fingerprint) {
+        validateWorkflowKey(key, fingerprint);
+        return read(() -> idempotentWorkflow(projectId, key, fingerprint));
+    }
+
+    private static void validateWorkflowKey(String key, String fingerprint) {
+        if (key != null && !key.matches("[A-Za-z0-9._:-]{1,128}")) throw new IllegalArgumentException("Invalid workflow Idempotency-Key");
+        if (fingerprint == null || !fingerprint.matches("[a-f0-9]{64}")) throw new IllegalArgumentException("Workflow fingerprint must be SHA-256");
+    }
+
+    private Optional<Workflow> idempotentWorkflow(UUID projectId, String key, String fingerprint) throws SQLException {
+        if (key == null) return Optional.empty();
+        return one("SELECT workflow_id,fingerprint FROM workflow_idempotency WHERE project_id=? AND request_key=?", row -> {
+            if (!fingerprint.equals(row.getString("fingerprint"))) throw new StoreConflictException("Idempotency-Key is already bound to a different workflow input");
+            return requireWorkflow(UUID.fromString(row.getString("workflow_id")));
+        }, projectId, key);
+    }
+
+    @Override
+    public synchronized Optional<Workflow> findWorkflow(UUID id) {
+        return read(() -> one("SELECT * FROM workflows WHERE id=?", this::workflowRow, id));
+    }
+
+    @Override
+    public synchronized List<Workflow> listWorkflows(UUID projectId, int limit, long offset) {
+        validatePage(limit, offset);
+        return read(() -> projectId == null
+                ? rows("SELECT * FROM workflows ORDER BY rowid DESC LIMIT ? OFFSET ?", this::workflowRow, limit, offset)
+                : rows("SELECT * FROM workflows WHERE project_id=? ORDER BY rowid DESC LIMIT ? OFFSET ?", this::workflowRow, projectId, limit, offset));
+    }
+
+    @Override
+    public synchronized Optional<UUID> workflowForRun(UUID runId) {
+        return read(() -> one("SELECT workflow_id FROM workflow_nodes WHERE run_id=?", row -> UUID.fromString(row.getString(1)), runId));
+    }
+
+    @Override
+    public synchronized boolean workflowOwnsSession(UUID sessionId) {
+        return read(() -> scalarLong("SELECT COUNT(*) FROM workflow_nodes WHERE session_id=?", sessionId) != 0);
+    }
+
+    @Override
+    public synchronized boolean hasActiveWorkflow(UUID projectId) {
+        return read(() -> activeWorkflow(projectId));
+    }
+
+    private boolean activeWorkflow(UUID projectId) throws SQLException {
+        return scalarLong("SELECT COUNT(*) FROM workflow_nodes n WHERE n.project_id=? AND EXISTS "
+                + "(SELECT 1 FROM workflow_nodes all_nodes JOIN runs r ON r.id=all_nodes.run_id "
+                + "WHERE all_nodes.workflow_id=n.workflow_id AND r.state NOT IN ('SUCCEEDED','FAILED','CANCELED'))", projectId) != 0;
+    }
+
+    private List<Path> activeWorkflowWorkspaces() throws SQLException {
+        return rows("SELECT DISTINCT n.workspace FROM workflow_nodes n WHERE EXISTS "
+                + "(SELECT 1 FROM workflow_nodes all_nodes JOIN runs r ON r.id=all_nodes.run_id "
+                + "WHERE all_nodes.workflow_id=n.workflow_id AND r.state NOT IN ('SUCCEEDED','FAILED','CANCELED'))",
+                row -> Path.of(row.getString(1)));
+    }
+
+    private boolean reservedByWorkflow(Path requested, UUID allowedProject) throws SQLException {
+        List<Path> reserved = rows("SELECT DISTINCT n.workspace FROM workflow_nodes n WHERE "
+                + (allowedProject == null ? "" : "n.project_id<>? AND ")
+                + "EXISTS (SELECT 1 FROM workflow_nodes all_nodes JOIN runs r ON r.id=all_nodes.run_id "
+                + "WHERE all_nodes.workflow_id=n.workflow_id AND r.state NOT IN ('SUCCEEDED','FAILED','CANCELED'))",
+                row -> Path.of(row.getString(1)), allowedProject == null ? new Object[0] : new Object[] { allowedProject });
+        return reserved.stream().anyMatch(owned -> requested.startsWith(owned) || owned.startsWith(requested));
+    }
+
+    @Override
+    public synchronized Workflow requestWorkflowCancellation(UUID workflowId, Instant now) {
+        return transaction(() -> {
+            Workflow current = requireWorkflow(workflowId);
+            if (current.state() == Workflow.State.CANCELED) return current;
+            Instant time = now.isBefore(current.updatedAt()) ? current.updatedAt() : now;
+            update("UPDATE workflows SET cancellation_requested_at=COALESCE(cancellation_requested_at,?),updated_at=? WHERE id=?", time, time, workflowId);
+            // Freeze and remove every not-yet-started node atomically. A crash after this commit
+            // cannot leave queued successors runnable or accidentally restart canceled work.
+            for (WorkflowNode node : current.nodes()) {
+                ManagedRun run = requireRun(node.runId());
+                if (run.run().state().isTerminal()) continue;
+                if (run.cancellationRequestedAt() == null) {
+                    update("UPDATE runs SET cancellation_requested_at=? WHERE id=?", time, node.runId());
+                    appendInternal(node.runId(), UUID.randomUUID(), CONTROL_SOURCE, EventType.CANCELLATION_REQUESTED,
+                            new EventPayload.CancellationRequested("Workflow cancellation requested; dependent dispatch is frozen."),
+                            run.run().state(), run.run().state(), time);
+                }
+                if (run.run().state() == RunState.QUEUED) {
+                    appendInternal(node.runId(), UUID.randomUUID(), CONTROL_SOURCE, EventType.RUN_FINISHED,
+                            new EventPayload.RunFinished(RunState.CANCELED, "Workflow canceled before this node started."),
+                            RunState.QUEUED, RunState.CANCELED, time);
+                }
+            }
+            return requireWorkflow(workflowId);
+        });
+    }
+
+    @Override
+    public synchronized WorkflowEvidence saveWorkflowEvidence(UUID workflowId, String content, String sha256, Instant now) {
+        if (content == null || content.getBytes(StandardCharsets.UTF_8).length > 4 * 1024 * 1024 || !checksum(content).equals(sha256)) {
+            throw new IllegalArgumentException("Evidence must be bounded UTF-8 content with its exact SHA-256");
+        }
+        return transaction(() -> {
+            Workflow workflow = requireWorkflow(workflowId);
+            for (WorkflowNode node : workflow.nodes()) {
+                if (!node.runState().isTerminal() || unfinishedRuns(node.projectId())
+                        || one("SELECT * FROM workspace_execution_guards WHERE project_id=?", this::guardRow, node.projectId()).isPresent()) {
+                    throw new StoreConflictException("Verification evidence requires ended attempts and idle reconciled workspaces");
+                }
+            }
+            update("INSERT INTO workflow_evidence(workflow_id,content,sha256,created_at) VALUES(?,?,?,?) "
+                    + "ON CONFLICT(workflow_id,sha256) DO NOTHING",
+                    workflowId, content, sha256, EVIDENCE_TIME.format(now));
+            return one("SELECT * FROM workflow_evidence WHERE workflow_id=? AND sha256=?", this::workflowEvidenceRow, workflowId, sha256).orElseThrow();
+        });
+    }
+
+    @Override
+    public synchronized Optional<WorkflowEvidence> findWorkflowEvidence(UUID workflowId) {
+        return read(() -> {
+            requireWorkflow(workflowId);
+            return one("SELECT * FROM workflow_evidence WHERE workflow_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1", this::workflowEvidenceRow, workflowId);
+        });
+    }
+
+    @Override
+    public synchronized List<WorkflowEvidence> listWorkflowEvidence(UUID workflowId, int limit, long offset) {
+        validatePage(limit, offset);
+        return read(() -> {
+            requireWorkflow(workflowId);
+            return rows("SELECT * FROM workflow_evidence WHERE workflow_id=? ORDER BY created_at DESC,rowid DESC LIMIT ? OFFSET ?",
+                    this::workflowEvidenceRow, workflowId, limit, offset);
+        });
+    }
+
+    @Override
+    public synchronized ManagedWorktree createManagedWorktree(ManagedWorktree worktree, Project project, Session session) {
+        Objects.requireNonNull(worktree, "worktree");
+        if (worktree.state() != ManagedWorktree.State.CREATING || !worktree.projectId().equals(project.id())
+                || !worktree.sessionId().equals(session.id()) || !session.projectId().equals(project.id())
+                || !worktree.workspace().equals(project.workspace().toString())) {
+            throw new IllegalArgumentException("Managed worktree creation requires matching project/session metadata");
+        }
+        return transaction(() -> {
+            Path requested = Path.of(worktree.workspace());
+            for (WorkspaceAuthorization grant : rows("SELECT * FROM workspace_authorizations WHERE authorized=1",
+                    this::authorizationRow)) {
+                Path owned = Path.of(grant.workspace());
+                if (requested.startsWith(owned) || owned.startsWith(requested)) {
+                    throw new StoreConflictException("The destination overlaps an authorized workspace");
+                }
+            }
+            for (WorkspaceExecutionGuard guard : rows("SELECT * FROM workspace_execution_guards", this::guardRow)) {
+                Path owned = Path.of(guard.workspace());
+                if (requested.startsWith(owned) || owned.startsWith(requested)) {
+                    throw new StoreConflictException("The destination overlaps an execution guard");
+                }
+            }
+            for (ManagedWorktree existing : rows("SELECT * FROM managed_worktrees WHERE state<>'REMOVED'", this::worktreeRow)) {
+                Path owned = Path.of(existing.workspace());
+                if (requested.startsWith(owned) || owned.startsWith(requested)) {
+                    throw new StoreConflictException("The destination overlaps another managed worktree");
+                }
+            }
+            update("INSERT INTO projects(id,name,workspace,created_at) VALUES(?,?,?,?)",
+                    project.id(), project.name(), project.workspace(), project.createdAt());
+            update("INSERT INTO sessions(id,project_id,runtime_id,created_at) VALUES(?,?,?,?)",
+                    session.id(), session.projectId(), session.runtimeId(), session.createdAt());
+            update("INSERT INTO managed_worktrees(id,parent_project_id,project_id,session_id,workspace,branch,base_commit,"
+                    + "common_directory,state,problem,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                    worktree.id(), worktree.parentProjectId(), worktree.projectId(), worktree.sessionId(), worktree.workspace(),
+                    worktree.branch(), worktree.baseCommit(), worktree.commonDirectory(), worktree.state(), worktree.problem(),
+                    worktree.createdAt(), worktree.updatedAt());
+            teams.inheritProject(worktree.parentProjectId(), project.id(), worktree.createdAt());
+            return worktree;
+        });
+    }
+
+    @Override
+    public synchronized Optional<ManagedWorktree> findManagedWorktree(UUID id) {
+        return read(() -> one("SELECT * FROM managed_worktrees WHERE id=?", this::worktreeRow, id));
+    }
+
+    @Override
+    public synchronized Optional<ManagedWorktree> findManagedWorktreeForProject(UUID projectId) {
+        return read(() -> one("SELECT * FROM managed_worktrees WHERE project_id=?", this::worktreeRow, projectId));
+    }
+
+    @Override
+    public synchronized List<ManagedWorktree> listManagedWorktrees(UUID parentProjectId, int limit, long offset) {
+        validatePage(limit, offset);
+        return read(() -> rows("SELECT * FROM managed_worktrees WHERE parent_project_id=? ORDER BY rowid LIMIT ? OFFSET ?",
+                this::worktreeRow, parentProjectId, limit, offset));
+    }
+
+    @Override
+    public synchronized ManagedWorktree transitionManagedWorktree(UUID id, ManagedWorktree.State expected,
+            ManagedWorktree.State next, String problem, Instant now) {
+        return transaction(() -> {
+            ManagedWorktree current = one("SELECT * FROM managed_worktrees WHERE id=?", this::worktreeRow, id)
+                    .orElseThrow(() -> new StoreNotFoundException("Managed worktree not found"));
+            if (current.state() != expected || !expected.canTransitionTo(next)) {
+                throw new StoreConflictException("Managed worktree state changed");
+            }
+            if (next == ManagedWorktree.State.REMOVING) {
+                if (unfinishedRuns(current.projectId()) || one("SELECT * FROM workspace_execution_guards WHERE project_id=?",
+                        this::guardRow, current.projectId()).isPresent()) {
+                    throw new StoreConflictException("Finish queued/active work and reconcile execution guards before removal");
+                }
+            }
+            if (next != ManagedWorktree.State.READY) {
+                update("UPDATE workspace_authorizations SET authorized=0,updated_at=? WHERE project_id=?", now, current.projectId());
+            }
+            update("UPDATE managed_worktrees SET state=?,problem=?,updated_at=? WHERE id=?", next, problem, now, id);
+            return current.transition(next, problem, now);
+        });
+    }
+
+    @Override
+    public synchronized void recoverInterruptedWorktrees(Instant now) {
+        transaction(() -> {
+            update("UPDATE workspace_authorizations SET authorized=0,updated_at=? WHERE project_id IN "
+                    + "(SELECT project_id FROM managed_worktrees WHERE state IN ('CREATING','REMOVING'))", now);
+            update("UPDATE managed_worktrees SET state='RECOVERY_REQUIRED',problem=?,updated_at=? "
+                    + "WHERE state IN ('CREATING','REMOVING')", "Process stopped during a worktree operation; inspect and reconcile before use", now);
+            return null;
+        });
+    }
+
+    @Override
+    public synchronized boolean hasUnfinishedRuns(UUID projectId) {
+        return read(() -> unfinishedRuns(projectId));
+    }
+
+    private boolean unfinishedRuns(UUID projectId) throws SQLException {
+        return scalarLong("SELECT COUNT(*) FROM runs r JOIN sessions s ON s.id=r.session_id "
+                + "WHERE s.project_id=? AND r.state NOT IN ('SUCCEEDED','FAILED','CANCELED') "
+                + "AND NOT (r.state='PAUSED' AND EXISTS (SELECT 1 FROM run_continuations c WHERE c.source_run_id=r.id))",
+                projectId) != 0;
+    }
+
+    private void requireManagedWorktreeReady(UUID projectId) throws SQLException {
+        Optional<ManagedWorktree> managed = one("SELECT * FROM managed_worktrees WHERE project_id=?", this::worktreeRow, projectId);
+        if (managed.isPresent() && managed.get().state() != ManagedWorktree.State.READY) {
+            throw new StoreConflictException("Managed worktree is not ready; reconcile it or retain its history without running work");
+        }
+    }
+
+    @Override
     public synchronized Optional<WorkspaceAuthorization> findWorkspaceAuthorization(UUID projectId) {
         return read(() -> one("SELECT * FROM workspace_authorizations WHERE project_id=?",
                 this::authorizationRow, projectId));
@@ -105,8 +583,12 @@ public final class SqliteExecutionStore implements ExecutionStore {
                 throw new StoreNotFoundException("Project does not exist");
             }
             if (authorization.authorized()) {
+                requireManagedWorktreeReady(authorization.projectId());
                 Path requested = Path.of(authorization.workspace());
                 if (!requested.isAbsolute()) throw new StoreConflictException("Workspace grant must be absolute");
+                if (reservedByWorkflow(requested, authorization.projectId())) {
+                    throw new StoreConflictException("An active workflow reserves this canonical workspace, including its completed nodes; another project cannot authorize it");
+                }
                 for (WorkspaceExecutionGuard guard : rows("SELECT * FROM workspace_execution_guards", this::guardRow)) {
                     Path guarded = Path.of(guard.workspace());
                     if ((requested.startsWith(guarded) || guarded.startsWith(requested))
@@ -138,6 +620,7 @@ public final class SqliteExecutionStore implements ExecutionStore {
     @Override
     public synchronized WorkspaceExecutionGuard reconcileWorkspaceGuard(UUID projectId, UUID runId) {
         return transaction(() -> {
+            if (engineering.executionForRun(runId).isPresent()) throw new StoreConflictException("Engineering effects require the dedicated stopped-process and target reconciliation");
             WorkspaceExecutionGuard guard = one("SELECT * FROM workspace_execution_guards WHERE project_id=?",
                     this::guardRow, projectId).orElseThrow(() -> new StoreNotFoundException("Workspace guard not found"));
             if (!guard.runId().equals(runId) || requireRun(runId).run().state() != RunState.PAUSED) {
@@ -157,7 +640,9 @@ public final class SqliteExecutionStore implements ExecutionStore {
     @Override
     public synchronized Session createSession(Session session) {
         Objects.requireNonNull(session, "session");
+        if (EngineeringProtocol.RUNTIME_ID.equals(session.runtimeId())) throw new StoreConflictException("Engineering sessions are created only with an immutable engineering plan");
         return transaction(() -> {
+            requireManagedWorktreeReady(session.projectId());
             if (one("SELECT * FROM projects WHERE id=?", this::projectRow, session.projectId()).isEmpty()) {
                 throw new StoreNotFoundException("Project does not exist");
             }
@@ -183,26 +668,310 @@ public final class SqliteExecutionStore implements ExecutionStore {
 
     @Override
     public synchronized ManagedRun createRun(ManagedRun managed) {
+        return createRun(managed, null);
+    }
+
+    @Override
+    public synchronized ManagedRun createRun(ManagedRun managed, IdempotencyRequest idempotency) {
         Objects.requireNonNull(managed, "run");
-        if (managed.run().state() != RunState.QUEUED || managed.cancellationRequestedAt() != null) {
-            throw new StoreConflictException("A new attempt must be queued");
-        }
         return transaction(() -> {
-            Run run = managed.run();
-            if (one("SELECT * FROM sessions WHERE id=?", this::sessionRow, run.sessionId()).isEmpty()) {
-                throw new StoreNotFoundException("Session does not exist");
-            }
-            if (managed.previousRunId() != null) {
-                ManagedRun previous = requireRun(managed.previousRunId());
-                if (!previous.run().sessionId().equals(run.sessionId())) {
-                    throw new StoreConflictException("A retry must belong to the previous attempt's session");
-                }
-            }
-            update("INSERT INTO runs(id,session_id,prompt,scenario,previous_run_id,state,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
-                    run.id(), run.sessionId(), managed.prompt(), managed.scenario(), managed.previousRunId(),
-                    run.state(), run.createdAt(), run.updatedAt());
+            validateIdempotencyTarget(managed, idempotency, false);
+            Optional<ManagedRun> existing = idempotentRun(idempotency);
+            if (existing.isPresent()) return replayCompatible(existing.get(), managed);
+            insertRun(managed);
+            rememberIdempotency(managed, idempotency);
             return managed;
         });
+    }
+
+    @Override
+    public synchronized Optional<ManagedRun> findIdempotentRun(IdempotencyRequest idempotency) {
+        return read(() -> idempotentRun(idempotency));
+    }
+
+    private Optional<ManagedRun> idempotentRun(IdempotencyRequest request) throws SQLException {
+        if (request == null) return Optional.empty();
+        return one("SELECT fingerprint,run_id FROM run_idempotency WHERE operation=? AND target_id=? AND request_key=?", row -> {
+            if (!request.fingerprint().equals(row.getString("fingerprint"))) {
+                throw new StoreConflictException("Idempotency-Key is already bound to different request contents");
+            }
+            return requireRun(UUID.fromString(row.getString("run_id")));
+        }, request.operation(), request.targetId(), request.key());
+    }
+
+    private void rememberIdempotency(ManagedRun managed, IdempotencyRequest request) throws SQLException {
+        if (request != null) update("INSERT INTO run_idempotency(operation,target_id,request_key,fingerprint,run_id,created_at) "
+                        + "VALUES(?,?,?,?,?,?)", request.operation(), request.targetId(), request.key(), request.fingerprint(),
+                managed.run().id(), managed.run().createdAt());
+    }
+
+    private static void validateIdempotencyTarget(ManagedRun managed, IdempotencyRequest request, boolean resume) {
+        if (request == null) return;
+        String operation = resume ? "resume" : managed.previousRunId() == null ? "start" : "retry";
+        UUID target = managed.previousRunId() == null ? managed.run().sessionId() : managed.previousRunId();
+        if (!request.operation().equals(operation) || !request.targetId().equals(target)) {
+            throw new IllegalArgumentException("Idempotency action/target does not match the new attempt");
+        }
+    }
+
+    private static ManagedRun replayCompatible(ManagedRun existing, ManagedRun candidate) {
+        if (!existing.run().sessionId().equals(candidate.run().sessionId())
+                || !existing.prompt().equals(candidate.prompt()) || !existing.scenario().equals(candidate.scenario())
+                || !Objects.equals(existing.previousRunId(), candidate.previousRunId())) {
+            throw new StoreConflictException("Idempotency-Key is already bound to a different attempt input");
+        }
+        return existing;
+    }
+
+    private void insertRun(ManagedRun managed) throws SQLException {
+        insertRun(managed, false);
+    }
+
+    private void insertRun(ManagedRun managed, boolean graphCreation) throws SQLException {
+        insertRun(managed, graphCreation, false);
+    }
+
+    private void insertRun(ManagedRun managed, boolean graphCreation, boolean engineeringCreation) throws SQLException {
+        Run run = managed.run();
+        if (run.state() != RunState.QUEUED || managed.cancellationRequestedAt() != null) {
+            throw new StoreConflictException("A new attempt must be queued");
+        }
+        Session owner = one("SELECT * FROM sessions WHERE id=?", this::sessionRow, run.sessionId())
+                .orElseThrow(() -> new StoreNotFoundException("Session does not exist"));
+        if (EngineeringProtocol.RUNTIME_ID.equals(owner.runtimeId()) != engineeringCreation) {
+            throw new StoreConflictException("Engineering attempts require their immutable plan and cannot use generic start, retry, resume or graph submission");
+        }
+        if (!graphCreation && (scalarLong("SELECT COUNT(*) FROM workflow_nodes WHERE session_id=?", owner.id()) != 0
+                || activeWorkflow(owner.projectId()))) {
+            throw new StoreConflictException("Workflow sessions and active workflow workspaces cannot start independent attempts");
+        }
+        if (!graphCreation) {
+            Project project = one("SELECT * FROM projects WHERE id=?", this::projectRow, owner.projectId()).orElseThrow();
+            Path requested = one("SELECT workspace FROM workspace_authorizations WHERE project_id=? AND authorized=1",
+                    row -> Path.of(row.getString(1)), owner.projectId()).orElse(project.workspace());
+            if (reservedByWorkflow(requested, null)) throw new StoreConflictException("An active workflow reserves this workspace, even through another project alias");
+        }
+        requireManagedWorktreeReady(owner.projectId());
+        teams.admit(managed, owner);
+        if (managed.previousRunId() != null) {
+            ManagedRun previous = requireRun(managed.previousRunId());
+            if (scalarLong("SELECT COUNT(*) FROM workflow_nodes WHERE run_id=?", managed.previousRunId()) != 0) {
+                throw new StoreConflictException("Workflow attempts cannot be retried or resumed outside their graph; inspect and cancel the graph before creating a new one");
+            }
+            if (!previous.run().sessionId().equals(run.sessionId())) {
+                throw new StoreConflictException("A linked attempt must belong to the previous attempt's session");
+            }
+        }
+        update("INSERT INTO runs(id,session_id,prompt,scenario,previous_run_id,state,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
+                run.id(), run.sessionId(), managed.prompt(), managed.scenario(), managed.previousRunId(),
+                run.state(), run.createdAt(), run.updatedAt());
+        teams.recordAdmission(managed, owner);
+    }
+
+    @Override
+    public synchronized ManagedRun createResumedRun(ManagedRun child, UUID sourceRunId, long expectedRevision,
+                                                    String expectedSha256, IdempotencyRequest idempotency) {
+        Objects.requireNonNull(child, "child"); Objects.requireNonNull(sourceRunId, "sourceRunId");
+        return transaction(() -> {
+            validateIdempotencyTarget(child, idempotency, true);
+            Optional<ManagedRun> existing = idempotentRun(idempotency);
+            if (existing.isPresent()) return replayCompatible(existing.get(), child);
+            ManagedRun source = requireRun(sourceRunId);
+            if (source.run().state() != RunState.PAUSED || source.cancellationRequestedAt() != null
+                    || !sourceRunId.equals(child.previousRunId()) || !source.run().sessionId().equals(child.run().sessionId())
+                    || !source.prompt().equals(child.prompt()) || !source.scenario().equals(child.scenario())) {
+                throw new StoreConflictException("A continuation requires the matching paused, uncanceled attempt and unchanged inputs");
+            }
+            if (pendingOperationInternal(sourceRunId).isPresent()) {
+                throw new StoreConflictException("Interrupted operation outcome is uncertain; this checkpoint cannot be replayed");
+            }
+            if (one("SELECT child_run_id FROM run_continuations WHERE source_run_id=?", row -> row.getString(1), sourceRunId).isPresent()) {
+                throw new StoreConflictException("This paused attempt already has a continuation");
+            }
+            RunCheckpoint checkpoint = checkpointInternal(sourceRunId)
+                    .orElseThrow(() -> new StoreConflictException("The paused attempt has no durable checkpoint"));
+            if (checkpoint.revision() != expectedRevision || !checkpoint.sha256().equals(expectedSha256)) {
+                throw new StoreConflictException("The selected checkpoint revision or checksum changed");
+            }
+            Session owner = one("SELECT * FROM sessions WHERE id=?", this::sessionRow, source.run().sessionId()).orElseThrow();
+            Project project = one("SELECT * FROM projects WHERE id=?", this::projectRow, owner.projectId()).orElseThrow();
+            if (!owner.runtimeId().equals(checkpoint.runtimeId())) {
+                throw new StoreConflictException("Checkpoint runtime does not match its session");
+            }
+            for (WorkspaceExecutionGuard guard : rows("SELECT * FROM workspace_execution_guards", this::guardRow)) {
+                Path requested = project.workspace();
+                Path owned = Path.of(guard.workspace());
+                if (owner.projectId().equals(guard.projectId()) || requested.startsWith(owned) || owned.startsWith(requested)) {
+                    throw new StoreConflictException("Reconcile the interrupted workspace guard before continuing");
+                }
+            }
+            insertRun(child);
+            update("INSERT INTO run_continuations(child_run_id,source_run_id,source_revision,source_sha256,created_at) VALUES(?,?,?,?,?)",
+                    child.run().id(), sourceRunId, expectedRevision, expectedSha256, child.run().createdAt());
+            saveCheckpointInternal(child.run().id(), checkpoint.checkpoint(), child.run().createdAt());
+            appendInternal(child.run().id(), UUID.randomUUID(), CONTROL_SOURCE, EventType.RUN_RESUMED,
+                    new EventPayload.RunResumed(sourceRunId, expectedRevision, expectedSha256), RunState.QUEUED, RunState.QUEUED,
+                    child.run().createdAt());
+            rememberIdempotency(child, idempotency);
+            return child;
+        });
+    }
+
+    @Override
+    public synchronized Optional<RunCheckpoint> findCheckpoint(UUID runId) {
+        return read(() -> { requireRun(runId); return checkpointInternal(runId); });
+    }
+
+    @Override
+    public synchronized Optional<RunCheckpoint> findResumeCheckpoint(UUID childRunId) {
+        return read(() -> {
+            requireRun(childRunId);
+            return one("SELECT source_run_id,source_revision,source_sha256 FROM run_continuations WHERE child_run_id=?", row -> {
+                RunCheckpoint seed = checkpointInternal(UUID.fromString(row.getString("source_run_id")))
+                        .orElseThrow(() -> new StoreException("Continuation checkpoint is missing"));
+                if (seed.revision() != row.getLong("source_revision") || !seed.sha256().equals(row.getString("source_sha256"))) {
+                    throw new StoreException("Continuation checkpoint changed after it was consumed");
+                }
+                return seed;
+            }, childRunId);
+        });
+    }
+
+    @Override
+    public synchronized Optional<UUID> resumedRunId(UUID sourceRunId) {
+        return read(() -> {
+            requireRun(sourceRunId);
+            return one("SELECT child_run_id FROM run_continuations WHERE source_run_id=?",
+                    row -> UUID.fromString(row.getString(1)), sourceRunId);
+        });
+    }
+
+    @Override
+    public synchronized Optional<RunOperation> pendingOperation(UUID runId) {
+        return read(() -> { requireRun(runId); return pendingOperationInternal(runId); });
+    }
+
+    private Optional<RunOperation> pendingOperationInternal(UUID runId) throws SQLException {
+        return one("SELECT * FROM runtime_operations WHERE run_id=? AND status='STARTED'", this::operationRow, runId);
+    }
+
+    @Override
+    public synchronized List<RunOperation> operations(UUID runId) {
+        return read(() -> {
+            requireRun(runId);
+            return rows("SELECT * FROM runtime_operations WHERE run_id=? ORDER BY rowid", this::operationRow, runId);
+        });
+    }
+
+    @Override
+    public synchronized void saveCheckpoint(UUID runId, RuntimeCheckpoint checkpoint, Instant now) {
+        transaction(() -> {
+            requireJournalRun(runId, now);
+            if (pendingOperationInternal(runId).isPresent()) {
+                throw new StoreConflictException("Cannot save a safe checkpoint over an unfinished operation");
+            }
+            saveCheckpointInternal(runId, checkpoint, now);
+            return null;
+        });
+    }
+
+    @Override
+    public synchronized void beginOperation(UUID runId, String operationId, String kind, String description, Instant now) {
+        RunOperation operation = new RunOperation(runId, operationId, kind, description, RunOperation.Status.STARTED, now, null);
+        transaction(() -> {
+            requireJournalRun(runId, now);
+            if (checkpointInternal(runId).isEmpty()) throw new StoreConflictException("An operation requires its initial durable checkpoint");
+            if (checkpointPauseRequestedInternal(runId)) {
+                throw new StoreConflictException("Pause was requested; retain the completed checkpoint before another operation");
+            }
+            if (pendingOperationInternal(runId).isPresent()) throw new StoreConflictException("Another operation is already in flight");
+            if (one("WITH RECURSIVE lineage(id) AS (SELECT ? UNION ALL SELECT c.source_run_id FROM run_continuations c "
+                    + "JOIN lineage l ON c.child_run_id=l.id) SELECT 1 FROM runtime_operations "
+                    + "WHERE operation_id=? AND run_id IN (SELECT id FROM lineage)", row -> true, runId, operationId).isPresent()) {
+                throw new StoreConflictException("An operation identity cannot be executed again within a continuation chain");
+            }
+            update("INSERT INTO runtime_operations(run_id,operation_id,kind,description,status,started_at) VALUES(?,?,?,?,?,?)",
+                    runId, operationId, kind, description, operation.status(), now);
+            appendInternal(runId, UUID.randomUUID(), CONTROL_SOURCE, EventType.OPERATION_STARTED,
+                    new EventPayload.OperationStarted(operationId, kind, description), RunState.RUNNING, RunState.RUNNING, now);
+            return null;
+        });
+    }
+
+    @Override
+    public synchronized void completeOperation(UUID runId, String operationId, RuntimeCheckpoint checkpoint, Instant now) {
+        transaction(() -> {
+            requireJournalRun(runId, now);
+            RunOperation pending = pendingOperationInternal(runId)
+                    .orElseThrow(() -> new StoreConflictException("No operation is awaiting a committed outcome"));
+            if (!pending.operationId().equals(operationId) || now.isBefore(pending.startedAt())) {
+                throw new StoreConflictException("Operation completion does not match the current intent");
+            }
+            update("UPDATE runtime_operations SET status='COMPLETED',completed_at=? WHERE run_id=? AND operation_id=?",
+                    now, runId, operationId);
+            saveCheckpointInternal(runId, checkpoint, now);
+            return null;
+        });
+    }
+
+    @Override
+    public synchronized ManagedRun requestCheckpointPause(UUID runId, Instant now) {
+        return transaction(() -> {
+            ManagedRun current = requireRun(runId);
+            if (checkpointPauseRequestedInternal(runId)) return current;
+            if ((current.run().state() != RunState.RUNNING && current.run().state() != RunState.WAITING_APPROVAL)
+                    || current.cancellationRequestedAt() != null) {
+                throw new StoreConflictException("Checkpoint pause requires an active, uncanceled attempt");
+            }
+            update("UPDATE runs SET checkpoint_pause_requested_at=? WHERE id=?", now, runId);
+            appendInternal(runId, UUID.randomUUID(), CONTROL_SOURCE, EventType.CHECKPOINT_PAUSE_REQUESTED,
+                    new EventPayload.CheckpointPauseRequested("Pause requested; finish the current operation and stop at a durable checkpoint."),
+                    current.run().state(), current.run().state(), now);
+            return requireRun(runId);
+        });
+    }
+
+    @Override
+    public synchronized boolean isCheckpointPauseRequested(UUID runId) {
+        return read(() -> { requireRun(runId); return checkpointPauseRequestedInternal(runId); });
+    }
+
+    private boolean checkpointPauseRequestedInternal(UUID runId) throws SQLException {
+        return scalarLong("SELECT COUNT(*) FROM runs WHERE id=? AND checkpoint_pause_requested_at IS NOT NULL", runId) != 0;
+    }
+
+    private void requireJournalRun(UUID runId, Instant now) throws SQLException {
+        ManagedRun current = requireRun(runId);
+        if (current.run().state() != RunState.RUNNING || current.cancellationRequestedAt() != null
+                || now == null || now.isBefore(current.run().updatedAt())) {
+            throw new StoreConflictException("Journal writes require a running, uncanceled attempt and monotonic time");
+        }
+    }
+
+    private Optional<RunCheckpoint> checkpointInternal(UUID runId) throws SQLException {
+        return one("SELECT * FROM runtime_checkpoints WHERE run_id=?", this::checkpointRow, runId);
+    }
+
+    private void saveCheckpointInternal(UUID runId, RuntimeCheckpoint checkpoint, Instant now) throws SQLException {
+        Objects.requireNonNull(checkpoint, "checkpoint");
+        ManagedRun current = requireRun(runId);
+        Session owner = one("SELECT * FROM sessions WHERE id=?", this::sessionRow, current.run().sessionId()).orElseThrow();
+        Optional<RunCheckpoint> previous = checkpointInternal(runId);
+        long revision = previous.map(value -> Math.addExact(value.revision(), 1)).orElse(1L);
+        String checksum = checksum(checkpoint.content());
+        update("INSERT INTO runtime_checkpoints(run_id,revision,runtime_id,format,content,summary,sha256,created_at) VALUES(?,?,?,?,?,?,?,?) "
+                        + "ON CONFLICT(run_id) DO UPDATE SET revision=excluded.revision,runtime_id=excluded.runtime_id,format=excluded.format,"
+                        + "content=excluded.content,summary=excluded.summary,sha256=excluded.sha256,created_at=excluded.created_at",
+                runId, revision, owner.runtimeId(), checkpoint.format(), checkpoint.content(), checkpoint.summary(), checksum, now);
+        appendInternal(runId, UUID.randomUUID(), CONTROL_SOURCE, EventType.CHECKPOINT_SAVED,
+                new EventPayload.CheckpointSaved(revision, checkpoint.format(), checksum, checkpoint.summary()),
+                current.run().state(), current.run().state(), now);
+    }
+
+    private static String checksum(String content) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException("SHA-256 is unavailable", impossible); }
     }
 
     @Override
@@ -239,13 +1008,33 @@ public final class SqliteExecutionStore implements ExecutionStore {
                   AND r.rowid=(SELECT MIN(q.rowid) FROM runs q WHERE q.session_id=r.session_id AND q.state='QUEUED')
                   AND NOT EXISTS (SELECT 1 FROM runs active WHERE active.session_id=r.session_id
                     AND active.state IN ('RUNNING','WAITING_APPROVAL','RECOVERING'))
-                """ + excluded + " ORDER BY r.rowid LIMIT ?", this::runRow, parameters.toArray()));
+                """ + WORKFLOW_RUN_ELIGIBLE + TeamSqliteRepository.RUN_ELIGIBLE + excluded + " ORDER BY r.rowid LIMIT ?", this::runRow, parameters.toArray()));
     }
 
     @Override
     public synchronized void claimRun(UUID runId, String canonicalWorkspace, Instant now) {
         transaction(() -> {
+            teams.requireClaim(runId);
             ManagedRun current = requireRun(runId);
+            Session owner = one("SELECT * FROM sessions WHERE id=?", this::sessionRow, current.run().sessionId()).orElseThrow();
+            if (EngineeringProtocol.RUNTIME_ID.equals(owner.runtimeId())) engineering.verifyClaim(runId, canonicalWorkspace);
+            Optional<WorkflowNode> workflowNode = one("SELECT n.*,r.state AS run_state FROM workflow_nodes n JOIN runs r ON r.id=n.run_id WHERE n.run_id=?",
+                    this::workflowNodeRow, runId);
+            if (workflowNode.isPresent()) {
+                if (scalarLong("SELECT COUNT(*) FROM runs r WHERE r.id=? " + WORKFLOW_RUN_ELIGIBLE, runId) == 0) {
+                    throw new StoreConflictException("Workflow dependencies, cancellation, or concurrency changed before dispatch");
+                }
+                WorkflowNode node = workflowNode.get();
+                WorkspaceAuthorization grant = one("SELECT * FROM workspace_authorizations WHERE project_id=?", this::authorizationRow, node.projectId())
+                        .orElseThrow(() -> new StoreConflictException("Workflow workspace authorization is missing"));
+                if (!grant.authorized() || !grant.workspace().equals(node.workspace())
+                        || canonicalWorkspace == null || !canonicalWorkspace.equals(node.workspace())) {
+                    throw new StoreConflictException("Workflow workspace authorization or canonical identity changed");
+                }
+            } else if (activeWorkflow(owner.projectId()) || (canonicalWorkspace != null && reservedByWorkflow(Path.of(canonicalWorkspace), null))) {
+                throw new StoreConflictException("An active workflow owns this workspace");
+            }
+            requireManagedWorktreeReady(owner.projectId());
             if (canonicalWorkspace != null) {
                 Session session = one("SELECT * FROM sessions WHERE id=?", this::sessionRow,
                         current.run().sessionId()).orElseThrow();
@@ -274,8 +1063,10 @@ public final class SqliteExecutionStore implements ExecutionStore {
     @Override
     public synchronized RuntimeEvent append(UUID runId, UUID eventId, String source, EventType type,
                                              EventPayload payload, RunState expected, RunState next, Instant now) {
-        if (type == EventType.APPROVAL_REQUESTED || type == EventType.APPROVAL_RESOLVED || type == EventType.CANCELLATION_REQUESTED) {
-            throw new StoreConflictException("Approval events require an atomic approval operation");
+        if (type == EventType.APPROVAL_REQUESTED || type == EventType.APPROVAL_RESOLVED || type == EventType.CANCELLATION_REQUESTED
+                || type == EventType.CHECKPOINT_SAVED || type == EventType.OPERATION_STARTED || type == EventType.RUN_RESUMED
+                || type == EventType.CHECKPOINT_PAUSE_REQUESTED) {
+            throw new StoreConflictException("Control events require their atomic approval, journal or continuation operation");
         }
         if (next == RunState.WAITING_APPROVAL && expected != next) {
             throw new StoreConflictException("Entering approval wait requires an atomic approval request");
@@ -490,6 +1281,7 @@ public final class SqliteExecutionStore implements ExecutionStore {
         if (expected != next && !expected.canTransitionTo(next)) {
             throw new StoreConflictException("Attempt state transition is invalid");
         }
+        if (expected == RunState.QUEUED && next == RunState.RUNNING) teams.requireClaim(runId);
         if (next == RunState.RUNNING && expected != RunState.RUNNING
                 && scalarLong("SELECT COUNT(*) FROM runs WHERE session_id=? AND id<>? AND state IN ('RUNNING','WAITING_APPROVAL','RECOVERING')",
                 run.sessionId(), runId) != 0) {
@@ -504,6 +1296,8 @@ public final class SqliteExecutionStore implements ExecutionStore {
             }
         }
         if (next.isTerminal()) {
+            if (engineering.executionForRun(runId).isPresent()) engineering.verifyTerminal(runId, next);
+            if (source.equals("remote")) remote.verifyTerminal(runId, next);
             expirePending(current, now);
             update("DELETE FROM workspace_execution_guards WHERE run_id=?", runId);
         }
@@ -512,6 +1306,8 @@ public final class SqliteExecutionStore implements ExecutionStore {
         update("UPDATE runs SET state=?,updated_at=? WHERE id=?", next, now, runId);
         update("INSERT INTO events(event_id,run_id,sequence,timestamp,source,schema_version,type,payload,expected_state,next_state) VALUES(?,?,?,?,?,?,?,?,?,?)",
                 eventId, runId, sequence, now, source, 1, type, codec.encode(payload), expected, next);
+        teams.recordUsage(runId, eventId, payload, now);
+        if (next.isTerminal() && source.equals("remote")) remote.publishedTerminal(runId);
         return event;
     }
 
@@ -526,6 +1322,12 @@ public final class SqliteExecutionStore implements ExecutionStore {
             case EventPayload.ToolUpdated ignored -> expected == next && !expected.isTerminal();
             case EventPayload.Artifact ignored -> expected == next && !expected.isTerminal();
             case EventPayload.CancellationRequested ignored -> expected == next && !expected.isTerminal();
+            case EventPayload.ModelUsage ignored -> expected == RunState.RUNNING && next == expected;
+            case EventPayload.CheckpointSaved ignored -> expected == next && (expected == RunState.RUNNING || expected == RunState.QUEUED);
+            case EventPayload.OperationStarted ignored -> expected == RunState.RUNNING && next == expected;
+            case EventPayload.RunResumed ignored -> expected == RunState.QUEUED && next == expected;
+            case EventPayload.CheckpointPauseRequested ignored -> expected == next
+                    && (expected == RunState.RUNNING || expected == RunState.WAITING_APPROVAL);
         };
         if (!valid) throw new StoreConflictException("Event payload does not describe the requested state transition");
     }
@@ -553,6 +1355,58 @@ public final class SqliteExecutionStore implements ExecutionStore {
                 .orElseThrow(() -> new StoreNotFoundException("Attempt does not exist"));
     }
 
+    private Workflow requireWorkflow(UUID id) throws SQLException {
+        return one("SELECT * FROM workflows WHERE id=?", this::workflowRow, id)
+                .orElseThrow(() -> new StoreNotFoundException("Workflow not found"));
+    }
+
+    private Workflow workflowRow(ResultSet row) throws SQLException {
+        UUID id = UUID.fromString(row.getString("id"));
+        List<WorkflowNode> nodes = rows("SELECT n.*,r.state AS run_state FROM workflow_nodes n JOIN runs r ON r.id=n.run_id "
+                + "WHERE n.workflow_id=? ORDER BY n.position", this::workflowNodeRow, id);
+        boolean allEnded = nodes.stream().allMatch(node -> node.runState().isTerminal());
+        Workflow.State state;
+        String problem = null;
+        if (row.getString("cancellation_requested_at") != null) {
+            state = allEnded ? Workflow.State.CANCELED : Workflow.State.CANCELING;
+            if (!allEnded) problem = "Cancellation is durable. Waiting for owned cleanup or explicit reconciliation of paused nodes.";
+        } else if (nodes.stream().anyMatch(node -> node.runState() == RunState.PAUSED)) {
+            state = Workflow.State.PAUSED;
+            problem = "A node is paused with an interrupted or checkpointed outcome. No new nodes will start; inspect and reconcile before canceling this graph.";
+        } else if (nodes.stream().anyMatch(node -> node.runState() == RunState.FAILED || node.runState() == RunState.CANCELED)) {
+            state = Workflow.State.FAILED;
+            problem = "A node failed or was canceled. New dispatch is stopped; inspect the node evidence and cancel outstanding nodes.";
+        } else if (allEnded) {
+            state = Workflow.State.REVIEW_REQUIRED;
+            problem = "All node attempts ended successfully. Changes remain in separate workspaces and require conflict and verification review.";
+        } else {
+            state = Workflow.State.RUNNING;
+        }
+        Instant updated = Instant.parse(row.getString("updated_at"));
+        for (WorkflowNode node : nodes) {
+            Instant time = requireRun(node.runId()).run().updatedAt();
+            if (time.isAfter(updated)) updated = time;
+        }
+        return new Workflow(id, UUID.fromString(row.getString("project_id")), row.getString("name"), row.getInt("max_concurrency"),
+                state, nodes, Instant.parse(row.getString("created_at")), updated, problem);
+    }
+
+    private WorkflowNode workflowNodeRow(ResultSet row) throws SQLException {
+        UUID workflowId = UUID.fromString(row.getString("workflow_id"));
+        String key = row.getString("node_key");
+        List<String> dependencies = rows("SELECT dependency_key FROM workflow_dependencies WHERE workflow_id=? AND node_key=? ORDER BY position",
+                dependency -> dependency.getString(1), workflowId, key);
+        return new WorkflowNode(key, UUID.fromString(row.getString("session_id")), UUID.fromString(row.getString("project_id")),
+                UUID.fromString(row.getString("run_id")), dependencies, row.getString("workspace"), row.getString("branch"),
+                row.getString("base_commit"), RunState.valueOf(row.getString("run_state")), row.getString("runtime_id"));
+    }
+
+    private WorkflowEvidence workflowEvidenceRow(ResultSet row) throws SQLException {
+        String content = row.getString("content"), sha256 = row.getString("sha256");
+        if (!checksum(content).equals(sha256)) throw new StoreException("Stored workflow evidence checksum does not match its content");
+        return new WorkflowEvidence(UUID.fromString(row.getString("workflow_id")), content, sha256, Instant.parse(row.getString("created_at")));
+    }
+
     private Approval requireApproval(UUID id) throws SQLException {
         return one("SELECT * FROM approvals WHERE id=?", this::approvalRow, id)
                 .orElseThrow(() -> new StoreNotFoundException("Approval does not exist"));
@@ -561,6 +1415,14 @@ public final class SqliteExecutionStore implements ExecutionStore {
     private Project projectRow(ResultSet row) throws SQLException {
         return new Project(UUID.fromString(row.getString("id")), row.getString("name"),
                 Path.of(row.getString("workspace")), Instant.parse(row.getString("created_at")));
+    }
+
+    private ManagedWorktree worktreeRow(ResultSet row) throws SQLException {
+        return new ManagedWorktree(UUID.fromString(row.getString("id")), UUID.fromString(row.getString("parent_project_id")),
+                UUID.fromString(row.getString("project_id")), UUID.fromString(row.getString("session_id")),
+                row.getString("workspace"), row.getString("branch"), row.getString("base_commit"), row.getString("common_directory"),
+                ManagedWorktree.State.valueOf(row.getString("state")), row.getString("problem"),
+                Instant.parse(row.getString("created_at")), Instant.parse(row.getString("updated_at")));
     }
 
     private Session sessionRow(ResultSet row) throws SQLException {
@@ -602,6 +1464,27 @@ public final class SqliteExecutionStore implements ExecutionStore {
         return new RuntimeEvent(UUID.fromString(row.getString("event_id")), UUID.fromString(row.getString("run_id")),
                 row.getLong("sequence"), Instant.parse(row.getString("timestamp")), row.getString("source"),
                 row.getInt("schema_version"), type, codec.decode(type, row.getString("payload")));
+    }
+
+    private RunCheckpoint checkpointRow(ResultSet row) throws SQLException {
+        RuntimeCheckpoint checkpoint;
+        try {
+            checkpoint = new RuntimeCheckpoint(row.getString("format"), row.getString("content"), row.getString("summary"));
+        } catch (IllegalArgumentException corrupt) {
+            throw new StoreException("Stored checkpoint envelope is invalid", corrupt);
+        }
+        if (!checksum(checkpoint.content()).equals(row.getString("sha256"))) {
+            throw new StoreException("Stored checkpoint checksum does not match its content");
+        }
+        return new RunCheckpoint(UUID.fromString(row.getString("run_id")), row.getLong("revision"), row.getString("runtime_id"),
+                checkpoint, row.getString("sha256"), Instant.parse(row.getString("created_at")));
+    }
+
+    private RunOperation operationRow(ResultSet row) throws SQLException {
+        String completed = row.getString("completed_at");
+        return new RunOperation(UUID.fromString(row.getString("run_id")), row.getString("operation_id"), row.getString("kind"),
+                row.getString("description"), RunOperation.Status.valueOf(row.getString("status")),
+                Instant.parse(row.getString("started_at")), completed == null ? null : Instant.parse(completed));
     }
 
     private int update(String sql, Object... values) throws SQLException {

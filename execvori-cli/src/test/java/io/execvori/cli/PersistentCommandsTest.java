@@ -16,6 +16,113 @@ import org.junit.jupiter.api.Test;
 
 class PersistentCommandsTest {
     @Test
+    void runtimeContextUsesReadOnlyScopedEndpointAndRejectsQueryInjection() throws Exception {
+        String project = UUID.randomUUID().toString();
+        List<String> requests = new CopyOnWriteArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/projects/" + project + "/runtime-context", exchange -> {
+            requests.add(exchange.getRequestMethod() + " " + exchange.getRequestURI());
+            byte[] response = "{\"supported\":true,\"mcpServers\":[]}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody().write(response);
+            exchange.close();
+        });
+        server.start();
+        try {
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            assertEquals(2, execute("--server", base, "projects", "context").status());
+            assertEquals(2, execute("--server", base, "projects", "context", project, "--runtime", "native-api&other=true").status());
+            assertTrue(requests.isEmpty());
+            Result result = execute("--server", base, "projects", "context", project);
+            assertEquals(0, result.status());
+            assertTrue(result.stdout().contains("mcpServers"));
+            assertEquals(0, execute("--server", base, "projects", "context", project, "--runtime", "stub").status());
+            assertEquals(List.of("GET /api/v1/projects/" + project + "/runtime-context?runtimeId=native-api",
+                    "GET /api/v1/projects/" + project + "/runtime-context?runtimeId=stub"), requests);
+        } finally { server.stop(0); }
+    }
+
+    @Test
+    void checkpointResumeRequiresReviewAndPreservesExplicitIdempotencyKey() throws Exception {
+        String run = UUID.randomUUID().toString();
+        String session = UUID.randomUUID().toString();
+        List<String> requests = new CopyOnWriteArrayList<>();
+        List<String> keys = new CopyOnWriteArrayList<>();
+        List<String> bodies = new CopyOnWriteArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/runs", exchange -> {
+            requests.add(exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath());
+            keys.add(String.valueOf(exchange.getRequestHeaders().getFirst("Idempotency-Key")));
+            bodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] response = "{\"recoverable\":true}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody().write(response);
+            exchange.close();
+        });
+        server.start();
+        try {
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            assertEquals(2, execute("--server", base, "runs", "resume", run).status());
+            assertEquals(2, execute("--server", base, "runs", "resume", run,
+                    "--confirm-workspace-reviewed", "false").status());
+            assertEquals(2, execute("--server", base, "runs", "resume", run,
+                    "--confirm-workspace-reviewed", "--confirm-workspace-reviewed").status());
+            assertEquals(2, execute("--server", base, "runs", "retry", run,
+                    "--idempotency-key", "invalid key").status());
+            assertEquals(2, execute("--server", base, "runs", "retry", run,
+                    "--idempotency-key", "x\r\nheader:value").status());
+            assertTrue(requests.isEmpty(), "Invalid resume or key syntax must not create an attempt");
+            assertEquals(0, execute("--server", base, "runs", "checkpoint", run).status());
+            assertEquals(0, execute("--server", base, "runs", "pause", run).status());
+            for (int index = 0; index < 2; index++) {
+                assertEquals(0, execute("--server", base, "runs", "resume", run,
+                        "--confirm-workspace-reviewed", "--idempotency-key", "resume:browser-1").status());
+            }
+            assertEquals(0, execute("--server", base, "runs", "retry", run,
+                    "--idempotency-key", "fresh-retry-1").status());
+            assertEquals(0, execute("--server", base, "runs", "start", "--session", session,
+                    "--prompt", "one task", "--idempotency-key", "submit-1").status());
+            assertEquals(List.of("GET /api/v1/runs/" + run + "/checkpoint", "POST /api/v1/runs/" + run + "/pause",
+                    "POST /api/v1/runs/" + run + "/resume", "POST /api/v1/runs/" + run + "/resume",
+                    "POST /api/v1/runs/" + run + "/retry", "POST /api/v1/runs"), requests);
+            assertEquals(List.of("null", "null", "resume:browser-1", "resume:browser-1", "fresh-retry-1", "submit-1"), keys);
+            assertEquals("{\"confirmWorkspaceReviewed\":true}", bodies.get(2));
+            assertEquals(bodies.get(2), bodies.get(3));
+            assertTrue(bodies.get(5).contains("\"sessionId\":\"" + session + "\""));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void resumeConflictIsReturnedWithoutAutomaticReplay() throws Exception {
+        String run = UUID.randomUUID().toString();
+        List<String> requests = new CopyOnWriteArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/runs/" + run + "/resume", exchange -> {
+            requests.add(exchange.getRequestMethod());
+            byte[] response = "{\"message\":\"Operation outcome is uncertain; recovery is blocked\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(409, response.length);
+            exchange.getResponseBody().write(response);
+            exchange.close();
+        });
+        server.start();
+        try {
+            Result result = execute("--server", "http://127.0.0.1:" + server.getAddress().getPort(), "runs", "resume", run,
+                    "--confirm-workspace-reviewed", "--idempotency-key", "resume-conflict");
+            assertEquals(1, result.status());
+            assertTrue(result.stderr().contains("HTTP 409"));
+            assertTrue(result.stderr().contains("uncertain"));
+            assertTrue(result.stdout().isEmpty());
+            assertEquals(List.of("POST"), requests);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void workspaceGuardReconciliationRequiresExplicitFlagBeforeSendingRequest() throws Exception {
         String project = UUID.randomUUID().toString();
         String run = UUID.randomUUID().toString();

@@ -1,22 +1,27 @@
 # Development roadmap
 
-Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2 implemented with real-provider acceptance still pending (2026-11-30)**. See the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
+The EX Pilot naming follow-up repairs the post-M12 branding regression and normalizes public
+desktop downloads while retaining installation/data compatibility. Its current-source acceptance
+is tracked separately in [branding verification](verification/branding.md); the historical M12
+results below are not substituted for the renamed source's gates. No M13 scope has been assigned.
+
+Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages; M7 local multi-agent implementation and all account-independent gates passed, including final-source three-platform core CI and native packages; M8 secure remote Worker implementation and all account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles. M9 authenticated remote human supervision implementation and all scoped account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles; M10 engineering automation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all twelve Linux browser cases and actual native package lifecycles; M11 quality/productization implementation and all scoped account-independent acceptance gates passed, including final-source three-platform core CI, all sixteen Linux browser cases and actual native package lifecycles; M12 team governance and commercial-service foundation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all eighteen Linux browser cases and actual native package lifecycles**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M12 verification](verification/m12.md), [M11 verification](verification/m11.md), [M10 verification](verification/m10.md), [M9 verification](verification/m9.md), [M8 verification](verification/m8.md), [M7 verification](verification/m7.md), [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
 
 | Stage | Scope | Acceptance gate |
 | --- | --- | --- |
 | M0 — complete | Repository baseline, architecture, ADRs, build scaffolding | Six modules, documented runtime contract, clean build, packaged smoke, reproducible JARs and Apache-2.0 |
 | M1 — complete | Domain, local persistence, control API, fake runtime, CLI | Create project/session/run; stream typed events; approve, cancel, restart and retain/replay committed history |
 | M2 — real gate pending | Optional Codex adapter, local execution, durable evidence and workspace ownership | Execute a real coding task in an authorized test repo, show diff and actual test output, handle cancellation and provider failure |
-| M3 — Web console candidate; remaining gates open | Claude Code / OpenCode adapters, desktop/Web UI | Multiple projects and sessions, runtime capability discovery, Git worktree workflow, approvals, reconnect and consistent UI |
-| M4 | Native harness foundation | Direct model API, typed tool loop, scoped file and shell tools, streaming, budget and cancellation |
-| M5 | Native context and durable recovery | Context compaction, interrupted-run recovery, idempotency policy and regression scenarios |
-| M6 | MCP, Skills and repository instructions | Explicit trust boundaries, dynamic tool discovery, versioned skills and instruction precedence |
-| M7 | Multi-agent scheduling | Dependency graph, bounded concurrency, separate workspaces, conflict handling and verification evidence |
-| M8 | Secure remote worker | Authenticated enrollment, leases, heartbeat, reconnect, revocation and isolation checks |
-| M9 | Remote/Web/mobile control | Authenticated multi-device run supervision, approvals, logs, artifacts and cancellation |
-| M10 | Engineering automation | Build/test/review pipeline, milestone tracking, scoped Git/CI/deployment integrations |
-| M11 | Quality and productization | Cross-platform packaging, localization, themes, upgrades, adapter contract tests, task-level evaluations |
-| M12 | Optional commercial services | Evaluate hosted workers, team access, billing and enterprise policies only after local product viability |
+| M3 — implementation candidate; acceptance gates open | Claude Code / OpenCode adapters, desktop/Web UI | Multiple projects and sessions, runtime capability discovery, Git worktree workflow, approvals, reconnect and consistent UI |
+| M4 — implementation/local gates passed; live gate deferred | Native harness foundation | Direct model API, typed tool loop, scoped file and named host-command tools, streaming, budget and cancellation |
+| M5 — implementation/account-independent gates passed | Native context and durable recovery | Context compaction, interrupted-run recovery, idempotency policy and regression scenarios |
+| M6 — implementation/account-independent gates passed | MCP, Skills and repository instructions | Explicit trust boundaries, dynamic tool discovery, versioned skills and instruction precedence |
+| M7 — implementation/account-independent gates passed | Local multi-agent scheduling | Atomic dependency graph, bounded concurrency, separate workspaces, conflict evidence and verification history |
+| M8 — implementation/account-independent gates passed | Secure remote worker | Authenticated enrollment, pinned TLS, durable leases/evidence, heartbeat, revocation and retained workspace claims |
+| M9 — implementation/account-independent gates passed | Remote/Web/mobile control | Authenticated multi-device run supervision, approvals, logs, artifacts and cancellation |
+| M10 — implementation/account-independent gates passed | Engineering automation | Build/test/review pipeline, milestone tracking, scoped Git/CI/deployment integrations |
+| M11 — implementation/account-independent gates passed | Quality and productization | Verified cross-platform packages, localization/themes, manual upgrades and isolated recovery, adapter contracts and independently verified fixture tasks |
+| M12 — implementation/account-independent gates passed | Team governance and commercial-service foundations | Enforced resource/member policies, fixed observed usage, and an explicit hosted-service/billing integration evaluation |
 
 Security, observability, accessibility and validation are continuous requirements, not deferred until late milestones. Do not claim a stage complete if critical real-world acceptance is missing.
 
@@ -70,3 +75,216 @@ Prefer vertical slices to placeholder modules. Each milestone should deliver a c
 ## Product model
 
 Proposed: free local-first client, bring-your-own authorized provider credentials, optional paid cloud execution and team services. Project source is Apache-2.0. Pricing and trademark availability remain undecided; no paid service is currently offered by this repository.
+
+## M3 implementation and acceptance checklist
+
+- [x] Implement Claude Code stdio and OpenCode ACP adapters, disabled by default, with explicit capability/status discovery.
+- [x] Bridge supported scoped file-change approvals, streaming/tool events, cancellation and process failure to the durable control API.
+- [x] Add managed worktree creation, separate project/session association and independent workspace grants.
+- [x] Reject dirty/occupied/unmanaged cleanup, preserve branches/history and reconcile interrupted worktree operations explicitly.
+- [x] Provide paginated Web worktree controls, runtime capabilities, themes/locales, approvals and durable reconnect.
+- [x] Provide native Tauri packaging with a bundled Java runtime, owned local service and normal-shutdown behavior.
+- [ ] Finish independently verified real Claude Code and OpenCode coding, cancellation and process-failure gates.
+- [x] Complete final installed-package startup/restart on Linux, Windows and macOS, plus the actual Linux WebView workflow; exact platform/UI coverage is in the verification record.
+
+The [M3 verification record](verification/m3.md) separates JVM/fixture tests, real-browser and native
+package checks, actual CLI handshakes and live model tasks. A blocked provider account is not a passed
+model task. The current OpenCode live gate additionally requires the explicit external-destination
+authorization described in [its reviewable input scope](verification/m3-live-scope.md); an automatic
+approval rejection must not be bypassed through another execution route. Signed/notarized
+distribution remains a separate gate; M11 below records the implemented packaging, manual upgrade
+and data protection scope.
+
+## M4 implementation and acceptance checklist
+
+- [x] Add an independent `native-api` runtime using direct streaming Chat Completions HTTP and typed model/tool messages.
+- [x] Require complete normal finish, valid usage and DONE before returning tools; reject malformed/ambiguous/truncated responses without retries or endpoint fallback.
+- [x] Add bounded directory/file tools and complete single-use write approvals with snapshot/identity checks and change artifacts.
+- [x] Add individually approved operator-configured named commands with exact fixed argv, bounded output/time and observed owned-process cleanup.
+- [x] Enforce model-turn/tool/request/response/output/time budgets and persist typed per-turn/cumulative provider usage.
+- [x] Integrate runtime discovery, destination disclosure, server configuration, CLI and English/Chinese Web views.
+- [x] Pass Java tests, actual loopback-model file/command/approval/cancel/restart checks and a real browser native workflow.
+- [ ] Pass a separately scoped real-model coding/verification/cancellation gate when accounts and destination authorization are available.
+
+The [native guide](native-harness.md) states the exact boundaries: POSIX scoped file profile,
+trusted foreground commands with host permissions, no OS sandbox, no exact pre-request spending
+guarantee and no remote billing-stop acknowledgment. The Java 21 macOS/Windows profiles explicitly refuse unsupported file execution.
+The existing desktop packaging goal remains separate. No previously blocked provider destination
+was contacted. Context compaction and native checkpoint/idempotency work are delivered in M5; multi-agent
+scheduling remains M7.
+
+## M5 implementation and acceptance checklist
+
+- [x] Compact older complete exchanges locally under an encoded request-byte budget; preserve original instructions, recent tool/result pairing, identities and cumulative budgets.
+- [x] Persist versioned, checksummed context images and model/tool intents; atomically commit a completed operation and its next checkpoint.
+- [x] Support cooperative checkpoint pause and explicit continuation as a new linked attempt after stopped-process reconciliation and current-workspace review.
+- [x] Refuse continuation after uncertain in-flight operations, cancellation, changed configuration/scope, malformed images or consumed source checkpoints.
+- [x] Deduplicate start/retry/resume requests durably, including concurrent requests, lost responses and restarts.
+- [x] Expose checkpoint status, pause, recovery and retained-request checks in Web and CLI with English/Chinese UI.
+- [x] Pass 184 Java tests, 34 packaged groups and all 3 browser flows locally; record the actual corrections and limits.
+- [x] Complete three-platform core CI and installed native-package regressions at the accepted implementation source; exact coverage and one Linux dependency-download retry are recorded in M5 evidence.
+
+See [context and recovery](context-recovery.md) and [M5 verification](verification/m5.md). Local
+compaction is lossy and introduces no summarizing model call. Unknown external effects cannot be
+made transactional with SQLite; they require inspection and are never silently replayed. Earlier
+account/destination-dependent gates remain deferred. M6 extends this foundation with MCP, Skills and repository instruction precedence below.
+
+
+## M6 implementation and acceptance checklist
+
+- [x] Add explicitly configured MCP 2025-11-25 stdio tools with bounded pagination, strict protocol/schema validation, allowlists and catalog identities.
+- [x] Require independent approval for host-program startup and each exact MCP call; preserve owned cleanup and uncertain-operation refusal.
+- [x] Load bounded scoped AGENTS.md sources and exact-version/SHA-256-pinned selected Skills with explicit precedence and no automatic scripts or permission grants.
+- [x] Preserve activated Skill bodies through compaction/continuation, bind source/configuration changes, and verify live catalog compatibility before further model/tool work.
+- [x] Expose authorized metadata-only HTTP/CLI/Web inspection with English/Chinese UI and no process/model side effects.
+- [x] Pass 216 Java tests, 43 packaged groups, 5 Node guard checks and all 4 browser flows locally; focused MCP verification also passes after final validation changes.
+- [x] Complete exact-source Linux/Windows/macOS core CI: Linux 216 Java/43 packaged/4 browser, Windows/macOS 176 Java plus 40 explicit skips and 22 packaged groups; all platforms pass 5 Node checks and actual standalone MCP protocol tests.
+- [x] Pass actual Windows NSIS installation and macOS ARM64 application lifetime regressions at the same implementation source.
+- [x] Pass the single unchanged-source Linux package retry after independently verifying the pinned GStreamer dependency, including actual installed lifetime and native WebView checks.
+
+See [extensions](extensions.md) and [M6 verification](verification/m6.md). The implementation is a
+pinned local stdio subset and a bounded local source profile; it does not claim full MCP/Skills
+interoperability or change earlier live-provider acceptance. Source guidance and tool metadata
+never authorize execution. Native v2 images deliberately refuse M5 v1 continuation. M7 multi-agent
+scheduling is delivered below.
+
+
+## M7 implementation and acceptance checklist
+
+- [x] Persist the complete DAG, nodes, runs and idempotency identity atomically with cycle, identity and workspace validation.
+- [x] Enforce prerequisites, per-graph/global concurrency and independent canonical workspaces; keep approval and actual cleanup inside ownership.
+- [x] Freeze failed/paused graphs, cancel queued nodes before active cleanup, and preserve uncertain work/guards and completed history on restart.
+- [x] Prevent detached node retry/resume and project aliases from bypassing graph scheduling or reserved workspaces.
+- [x] Capture real Git file changes and conservative overlaps with checksummed append-only tool/artifact evidence; retain explicit integration review.
+- [x] Provide HTTP/CLI and English/Chinese Web graph creation, supervision, node navigation, cancellation, lost-response retrieval and report history.
+- [x] Repair exited-PID process ownership and fast-exit races across Git/runtime cleanup; preserve refusal of unknown ownership and match capture client deadlines to the server budget.
+- [x] Complete final-source Linux/Windows/macOS core CI: Linux 257 Java/49 packaged/6 browser; Windows/macOS 217 Java plus 40 explicit skips and 27 packaged groups; all platforms pass Vue build and 5 Node checks.
+- [x] Pass final-source Windows NSIS installation, macOS ARM64 application lifetime, and Linux extracted Debian-package lifetime plus native WebView acceptance; exact source, artifacts and prior corrections are recorded in M7 evidence.
+
+See [multi-agent workflows](multi-agent.md) and [M7 verification](verification/m7.md). All-successful
+graphs remain REVIEW_REQUIRED. Dependencies order execution; code integration and integration tests
+remain explicit. Earlier live-provider gates are unchanged. M8 extends the execution boundary below.
+
+## M8 implementation and acceptance checklist
+
+- [x] Add a separate opt-in TLS Worker listener, private server identity, short-lived one-use enrollment and hashed Worker credentials; keep the management API loopback-only.
+- [x] Provide an outbound standalone Worker with pinned server identity, explicit canonical workspace aliases and fixed runtime profiles; keep credentials and state outside execution roots.
+- [x] Bind local projects explicitly to a Worker workspace/profile and retain existing controller run/session/workspace ownership with one unresolved lease per Worker.
+- [x] Persist generation/boot identity, ordered evidence ACKs, approval decisions and final cleanup proofs; deduplicate retained frames without replaying execution.
+- [x] Bound complete HTTP responses, heartbeat deadlines and cancellation; preserve uncertainty after disconnect, revoke, expiry or restart, including final-proof publication races.
+- [x] Retain Worker-local guards and host workspace claims across process loss, and refuse a second state directory that overlaps unresolved work; require host inspection before controller reconciliation.
+- [x] Provide HTTP/CLI and English/Chinese Web enrollment, binding, Worker/lease inspection, existing run navigation, revocation and explicit recovery.
+- [x] Complete local Linux gates: 294 Java tests, 57 packaged groups, five Node checks, Vue build and seven browser flows, including real TLS/separate-process native fixture actions and two-sided crash recovery.
+- [x] Complete final-source Linux/Windows/macOS core CI at `a70acdbc1cec26154ff43a2e5e8bc7cbd649b319`: Linux 294 Java/0 skips/57 packaged/7 browser; Windows 253 Java/41 explicit skips/33 packaged; macOS 254 Java/40 explicit skips/33 packaged; all platforms pass Vue build and 5 Node checks.
+- [x] Pass final-source Linux extracted Debian lifecycle and four native WebView flows, Windows NSIS installation and actual installed lifecycle, and macOS ARM64 application lifecycle including stable-origin restart; source-tree equality, successful jobs and unchanged-source infrastructure retries are recorded in M8 evidence.
+
+See [remote Workers](remote-workers.md) and [M8 verification](verification/m8.md). The profile trusts
+the Worker and its host user and does not attest software or create an OS sandbox. Workspaces are
+bound explicitly without automatic copying or reassignment. M7 DAGs remain local; remote MCP and
+checkpoint continuation are not enabled. Linux exercises actual native file/command work against
+the loopback model fixture; Windows/macOS exercise portable TLS/stub behavior and explicitly refuse
+unsupported native file execution. The same-host gates do not establish WAN availability or
+real-provider quality. Packages remain unsigned development candidates, and earlier live-provider
+gates remain deferred. M9 adds authenticated remote/Web/mobile supervision below.
+
+## M9 implementation and acceptance checklist
+
+- [x] Add a separate default-off HTTPS human console with an exact configured origin, private TLS identity and an explicit supervision route allowlist; retain loopback management and independent Worker credentials.
+- [x] Pair individually named devices through expiring one-use local invitations; bind immutable VIEWER/OPERATOR roles and explicit project IDs, store only credential hashes and enforce absolute expiry.
+- [x] Recheck role, scope and revocation on every operation and event page; scope indirect session/run/approval/artifact IDs and serialize remote actions against device revocation without reversing store/dispatch lock order.
+- [x] Use protected host-only cookies, same-origin metadata and session-bound CSRF; bound request bodies, complete encoded JSON/text/SSE output, exchanges and concurrent streams.
+- [x] Reuse existing approval/cancellation and durable event/artifact history; retain uncertain cleanup and local whole-graph cancellation for M7 nodes.
+- [x] Provide local CLI/Web invitation, device and audit management plus an English/Chinese responsive remote console with explicit read-only roles, reconnect, logout and protected-state clearing.
+- [x] Repair stale-response authentication races, serialize logout against same-page re-pairing, and record mutation request/observed outcome without claiming atomic external effects.
+- [x] Pass the full local Java gate (317 tests) and all ten new packaged real-HTTPS groups, including actual controlled file approval, process cleanup, durable restart and simultaneous supervision of a separate M8 Worker.
+- [x] Complete all 67 local packaged groups, the seven existing browser flows, three client-state checks and the corrected M9 mobile/device flow; record the combined-run/focused-rerun distinction and inspect English/Chinese mobile layouts.
+- [x] Complete exact-source core CI at `3bbf2cfa2559f54f82c3e7286dd717941e93ea4e`: Linux 317 Java/0 skips/67 packaged/8 browser flows plus 3 client checks; Windows 276 Java/41 skips/43 packaged; macOS 277 Java/40 skips/43 packaged; all platforms pass Vue and 5 Node checks plus all ten M9 groups.
+- [x] Pass actual Linux extracted Debian lifecycle and four WebView checks, Windows NSIS installed lifecycle and macOS ARM64 application lifecycle on the same source/tree; retain original successful jobs, candidate artifact ZIP hashes and one same-source retry of each initially unassigned macOS job.
+
+See [remote human access](remote-access.md), [ADR 0008](adr/0008-authenticated-remote-supervision.md)
+and [M9 verification](verification/m9.md). The mobile target is responsive Web; a native mobile app,
+hosted relay, offline cache, public deployment and WAN availability are outside this gate. Existing
+real-provider and trusted-Worker limits remain unchanged. M10 engineering automation is tracked below.
+
+
+## M10 implementation and acceptance checklist
+
+- [x] Add an opt-in host catalog with fixed BUILD/TEST/REVIEW argv and separate Git/CI/deployment profiles.
+- [x] Atomically create immutable source/configuration-bound execution, dedicated session and run; reject generic start, retry, resume and DAG bypasses.
+- [x] Approve each exact action locally, persist intent before effects, and preserve paused uncertainty/guards without automatic replay.
+- [x] Retain source/output/receipt evidence; require explicit append-only review and revision-checked milestone acceptance.
+- [x] Implement exact-index commit, non-force exact-SHA push and a bounded single-request HTTPS POST adapter with dedicated environment credentials.
+- [x] Add local HTTP/CLI and English/Chinese UI, durable submission recovery and explicit process/target reconciliation.
+- [x] Refuse engineering approval/cancellation through existing M9 remote operator routes.
+- [x] Pass the final local 334-test Java clean gate with zero failures/errors/skips, then all 77 packaged groups again, including ten M10 groups using actual commands, Git, HTTP and HTTPS authority checks, lost response and forced JVM loss; pass the Vue build and five Node checks.
+- [x] Complete exact-source core CI at `39a6876f2a491bc913d2d6d1c3cb559946376fb4`: Linux 334 Java/0 skips/77 packaged; Windows 293 Java/41 skips/53 packaged; macOS 294 Java/40 skips/53 packaged; all platforms pass Vue, five Node checks and all ten M10 groups.
+- [x] Pass all twelve Linux browser cases (nine rendered flows and three client-state checks) in one complete run and visually inspect the actual English desktop/Chinese mobile engineering success screenshots.
+- [x] Pass actual Linux extracted Debian lifecycle and four WebView checks, Windows NSIS installation/installed lifecycle and macOS ARM64 application lifecycle on the same source/tree; record actual jobs and candidate/evidence artifact digests. Both final workflows pass on attempt 1.
+
+See [engineering automation](engineering-automation.md), [ADR 0009](adr/0009-engineering-automation.md)
+and [M10 verification](verification/m10.md). A receipt does not establish a remote CI pass or a
+completed deployment. Live account/provider gates remain separately deferred. M11 quality and
+productization is recorded below.
+
+
+## M11 implementation and acceptance checklist
+
+- [x] Unify product/package version 0.11.0, build-owned source metadata and a local redacted About/CLI summary; keep runtime protocol versions independent.
+- [x] Verify the complete native package resource inventory, checksums, required runtime/service/CLI files, platform/architecture/version and recorded build revision before Java starts.
+- [x] Bundle offline CLI data tools with the platform Java runtime; preserve exact Java/Rust/runtime dependency notices.
+- [x] Preflight schema/history read-only and create a consistent verified snapshot before an older nonempty schema migrates; preserve migration rollback and prior history.
+- [x] Add stopped-database inspection, new-destination backups and checksum-selected isolated recovery copies, with private permissions and no old-queue/device reactivation.
+- [x] Enforce verifiable single-link database identity, including native Windows metadata, so aliases cannot select the wrong WAL.
+- [x] Share EN/ZH/system-language and four-theme preferences across panels/tabs without sharing authentication; localize dates/accessibility names and provide keyboard/mobile About behavior.
+- [x] Add a versioned three-adapter contract/task evaluator using actual Git edits, separate approvals and an independent verifier; distinguish false success, expected negative cases, platform refusal and live-account prerequisites.
+- [x] Complete local regressions and final-source three-platform core CI: Linux 342 Java/0 skips/83 packaged groups; Windows 301 Java/41 skips/59 packaged groups; macOS 302 Java/40 skips/59 packaged groups. Pass all sixteen Linux browser cases and visually inspect the four-theme/Chinese-mobile success screenshots.
+- [x] Complete final-source actual native package lifecycles on Linux, Windows and macOS, including bundled-Java/CLI data-upgrade gates and four Linux native WebView checks; record actual execution jobs and artifact identities.
+
+Accepted source [8ff15d30](https://github.com/xzcode/ex-pilot/commit/8ff15d30fd1f16384d87c3c3ecc53973d245aa3a)
+passes [core CI](https://github.com/xzcode/ex-pilot/actions/runs/46805409032) and
+[native package CI](https://github.com/xzcode/ex-pilot/actions/runs/46805408890). The M11 fixture
+evaluator passes eighteen contract cases on each of Linux and macOS. Windows passes six executed
+contract cases, records twelve as `NOT_RUN_UNSUPPORTED`, and passes two actual session-creation
+refusal checks for unsupported adapters. Contract results remain separate from independent task
+verification; fixture checks do not establish real-provider quality.
+
+[Draft PR #10](https://github.com/xzcode/ex-pilot/pull/10) remains on
+`milestone/m11-quality-productization`, with base `milestone/m10-engineering-automation`.
+This documentation-only closeout leaves the accepted implementation unchanged; its CI evidence
+remains bound to the implementation commit above.
+
+See [product quality and data protection](product-quality.md), [ADR 0010](adr/0010-product-quality-and-data-protection.md)
+and [M11 verification](verification/m11.md). Manual package replacement, schema migration, isolated
+snapshot recovery and deterministic task-contract checks are the implemented scope. Signed public
+distribution, automatic updates, automatic recovery activation and real-provider task quality are
+not inferred from those gates. Real-provider/account acceptance remains separately deferred, and
+packages remain unsigned development candidates. M12 implementation is recorded below; no hosted
+service, billing or public deployment was started by M11.
+
+
+## M12 implementation and acceptance checklist
+
+- [x] Add explicit single-deployment teams, immutable project/Worker ownership, scoped member identities and revision-checked governance audit.
+- [x] Enforce policy in common run admission and atomic claim, preserve managed-worktree inheritance and filter scheduling quotas before pagination.
+- [x] Preserve unknown guards/leases under quota changes; require same-team Worker binding/admission while retaining existing cleanup/evidence authority.
+- [x] Apply member/team restrictions to M9 invitation creation, pairing, authentication, actions and SSE; permanently revoke affected credentials on restrictive changes.
+- [x] Freeze run attribution and report incremental persisted token evidence, unknown/partial coverage and creation-time cohorts without monetary billing claims.
+- [x] Provide local HTTP, CLI and English/Chinese four-theme/mobile team controls without exposing management through M8/M9.
+- [x] Validate schema-8 upgrade protection, retained prior regressions, targeted governance risks and real packaged HTTPS/Worker flows.
+- [x] Complete final-source three-platform core CI: Linux 355 Java/0 skips/92 packaged groups; Windows 314 Java/41 explicit skips/68 packaged groups; macOS 315 Java/40 explicit skips/68 packaged groups. All platforms pass five Node checks, the original ten M9 groups and all nine M12 groups.
+- [x] Pass all eighteen Linux browser cases (fifteen rendered and three client-state checks), including actual team/device workflows, late-response isolation and 401 clearing; inspect English desktop, Chinese mobile and four-theme screenshots.
+- [x] Pass final-source Debian extracted lifecycle and four Linux native WebView checks, actual Windows NSIS installation/installed lifecycle and macOS ARM64 application lifecycle, with bundled M3/M11/M12 groups 3/5/4 on every platform.
+
+Accepted source [5e45bd57](https://github.com/xzcode/ex-pilot/commit/5e45bd57451522d1a28ec7db22d9168f50e172fd)
+passes [core CI](https://github.com/xzcode/ex-pilot/actions/runs/46826134793) and
+[native package CI](https://github.com/xzcode/ex-pilot/actions/runs/46826134795), both on attempt 1.
+Actual checkout/build revision `6c5982fa1d03ed855ea67b0d0e0f0317165cca88` has the identical source
+tree. [Draft PR #11](https://github.com/xzcode/ex-pilot/pull/11) remains stacked on M11 and
+unmerged. Documentation-only closure leaves implementation and packaged guides unchanged.
+
+The user authorized M12 development after M11 closure. The implemented scope evaluates optional
+commercial services through concrete local governance and usage foundations. Hosted provisioning,
+external user identity, hostile-tenant isolation, pricing/payment settlement and public deployment
+remain independently specified integrations. Existing provider/account-dependent gates remain deferred.
+See [team services](team-services.md), [ADR 0011](adr/0011-team-governance-and-usage.md) and
+[M12 verification](verification/m12.md). Do not infer paid-service availability from fixture acceptance.

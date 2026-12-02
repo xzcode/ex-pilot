@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import io.execvori.control.DemoResult;
 import io.execvori.control.DemoService;
 import io.execvori.control.ExecutionService;
+import io.execvori.control.ProductInformation;
 import io.execvori.runtime.spi.RuntimeAvailability;
 import io.execvori.runtime.spi.RuntimeDescriptor;
 import java.util.List;
@@ -31,11 +32,11 @@ class ControlController {
     @GetMapping("/system")
     Mono<SystemInfo> system() {
         return Mono.fromCallable(() -> {
-            String version = ExecvoriServer.class.getPackage().getImplementationVersion();
+            ProductInformation product = ProductInformation.current();
             boolean externalAvailable = executions.runtimeStatuses().stream()
                     .anyMatch(status -> !"stub".equals(status.id()) && status.available());
-            return new SystemInfo("EX Pilot", version == null ? "0.3.0-SNAPSHOT" : version,
-                    "M2", "SQLITE", externalAvailable);
+            return new SystemInfo(product.product(), product.version(),
+                    product.milestone() + " implementation candidate", "SQLITE", externalAvailable);
         }).subscribeOn(Schedulers.boundedElastic());
     }
 

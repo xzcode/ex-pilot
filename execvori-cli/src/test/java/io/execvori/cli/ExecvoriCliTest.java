@@ -8,10 +8,12 @@ import java.io.StringWriter;
 import java.nio.ByteBuffer;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class ExecvoriCliTest {
     @Test
@@ -21,7 +23,7 @@ class ExecvoriCliTest {
         assertTrue(help.stdout().contains("demo [--prompt <text>]"));
         Result version = execute("--version");
         assertEquals(0, version.status());
-        assertTrue(version.stdout().contains("EX Pilot 0.3.0-SNAPSHOT (M2)"));
+        assertTrue(version.stdout().contains("EX Pilot 0.12.0-SNAPSHOT (M12 candidate)"));
     }
 
     @Test
@@ -74,24 +76,27 @@ class ExecvoriCliTest {
     }
 
     @Test
-    void mainWritesUtf8EvenWhenNativeConsoleEncodingIsWindows1252() throws Exception {
+    void mainWritesUtf8EvenWhenNativeConsoleEncodingIsWindows1252(@TempDir Path temporary) throws Exception {
         String executable = System.getProperty("os.name").toLowerCase(Locale.ROOT).startsWith("windows")
                 ? "java.exe" : "java";
         String java = Path.of(System.getProperty("java.home"), "bin", executable).toString();
         String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
+        Path stdout = temporary.resolve("help.stdout"), stderr = temporary.resolve("help.stderr");
+        // Capture without a bounded pipe so a longer help message cannot block process exit.
         Process process = new ProcessBuilder(java, "-Dstdout.encoding=windows-1252",
                 "-Dstderr.encoding=windows-1252", "-cp", classpath,
-                ExecvoriCli.class.getName(), "--help").start();
+                ExecvoriCli.class.getName(), "--help")
+                .redirectOutput(stdout.toFile()).redirectError(stderr.toFile()).start();
         try {
             assertTrue(process.waitFor(30, TimeUnit.SECONDS), "CLI help subprocess timed out");
-            byte[] output = process.getInputStream().readAllBytes();
-            byte[] errors = process.getErrorStream().readAllBytes();
+            byte[] output = Files.readAllBytes(stdout);
+            byte[] errors = Files.readAllBytes(stderr);
             String help = StandardCharsets.UTF_8.newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(output)).toString();
             assertEquals(0, process.exitValue(), new String(errors, StandardCharsets.UTF_8));
-            assertTrue(help.contains(" — local M2 command line"));
+            assertTrue(help.contains(" — local M12 candidate command line"));
             assertTrue(help.contains("demo [--prompt <text>]"));
         } finally {
             if (process.isAlive()) {

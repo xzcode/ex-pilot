@@ -65,6 +65,14 @@ class MigrationV2Test {
         }
 
         try (var upgraded = new SqliteExecutionStore(database)) {
+            var backup = upgraded.upgradeBackup().orElseThrow();
+            assertEquals(1, backup.schemaVersion());
+            assertEquals(StorageMaintenance.SnapshotKind.BACKUP, backup.kind());
+            assertTrue(backup.consistent());
+            assertTrue(backup.recoveryQuarantined());
+            assertEquals(1, StorageMaintenance.inspect(Path.of(backup.file())).schemaVersion());
+            assertThrows(io.execvori.control.store.StoreException.class,
+                    () -> new SqliteExecutionStore(Path.of(backup.file())));
             assertEquals(project, upgraded.findProject(project).orElseThrow().id());
             assertEquals(project, upgraded.findSession(session).orElseThrow().projectId());
             var retained = upgraded.findRun(run).orElseThrow();
@@ -90,7 +98,7 @@ class MigrationV2Test {
              var statement = connection.createStatement()) {
             try (var rows = statement.executeQuery("PRAGMA user_version")) {
                 assertTrue(rows.next());
-                assertEquals(2, rows.getInt(1));
+                assertEquals(9, rows.getInt(1));
             }
             try (var rows = statement.executeQuery("SELECT version, checksum FROM schema_migrations ORDER BY version")) {
                 assertTrue(rows.next());
@@ -98,10 +106,25 @@ class MigrationV2Test {
                 assertEquals(V1_CHECKSUM, rows.getString(2));
                 assertTrue(rows.next());
                 assertEquals(2, rows.getInt(1));
+                assertTrue(rows.next());
+                assertEquals(3, rows.getInt(1));
+                assertTrue(rows.next());
+                assertEquals(4, rows.getInt(1));
+                assertTrue(rows.next());
+                assertEquals(5, rows.getInt(1));
+                assertTrue(rows.next());
+                assertEquals(6, rows.getInt(1));
+                assertTrue(rows.next());
+                assertEquals(7, rows.getInt(1));
+                assertTrue(rows.next());
+                assertEquals(8, rows.getInt(1));
+                assertTrue(rows.next());
+                assertEquals(9, rows.getInt(1));
                 assertFalse(rows.next());
             }
         }
         try (var reopened = new SqliteExecutionStore(database)) {
+            assertTrue(reopened.upgradeBackup().isEmpty());
             assertEquals(prompt, reopened.findRun(run).orElseThrow().prompt());
             assertNotNull(reopened.findRun(run).orElseThrow().cancellationRequestedAt());
             assertTrue(reopened.findWorkspaceAuthorization(project).orElseThrow().authorized());

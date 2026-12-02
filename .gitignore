@@ -22,7 +22,7 @@ Thumbs.db
 *.sqlite-wal
 *.sqlite.lock
 .execvori/
-node_modules/
+node_modules
 dist/
 __pycache__/
 

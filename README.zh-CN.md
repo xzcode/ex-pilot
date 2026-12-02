@@ -12,29 +12,161 @@
 
 EX Pilot 是本地优先的 AI Agent 管理与执行平台，长期采用第三方运行时适配与自研 Harness 并行发展的路线。
 
-## 当前范围：M2 可选 Codex 接入
+[名称迁移说明](docs/branding.md)记录当前 EX Pilot 显示文案、仓库链接和统一的桌面下载文件名。
+[更名验收记录](docs/verification/branding.md)单独跟踪后续源码的结果，不沿用下方原始 M12 的验收结论。
+现有安装标识与数据路径保持兼容；安装器内部名称仍可能显示 Execvori EX。
 
-EX Pilot 已具备 SQLite 项目、会话、任务、事件与审批存储，以及本地 WebFlux API 和 CLI。M2 加入可选的 Codex app-server 适配、明确的工作区授权、受管理的子进程执行、工具事件及文本产物留存。**Codex 默认关闭。** 无需供应商账号即可继续使用确定性的 stub 演示运行时。
+## 当前范围：M12 团队治理与商业服务基础
 
-| 已提供 | 后续计划 |
+M12 新增团队对项目和已有 Worker 的明确归属、成员范围内的设备配对、带版本检查的策略、
+真实任务准入与调度限制，以及不产生费用的用量报告。本机管理员仍管理整个部署；资源经过明确纳管后
+才受团队策略约束，团队不会扩大 M9 人类访问权限，也不会替代 M8 Worker 或工程操作的授权。
+
+Java 工件版本为 **0.12.0-SNAPSHOT**，Web／桌面版本为 **0.12.0**。数据库新增 schema 9，
+升级继续使用 M11 的迁移前验证快照。**M12 实现与本阶段无需外部账号的全部验收项已完成。**
+已验收源码 [5e45bd57](https://github.com/xzcode/ex-pilot/commit/5e45bd57451522d1a28ec7db22d9168f50e172fd)
+通过[核心 CI](https://github.com/xzcode/ex-pilot/actions/runs/46826134793)和
+[原生包 CI](https://github.com/xzcode/ex-pilot/actions/runs/46826134795)，两项工作流均在 attempt 1 成功：
+
+| 平台 | Java 通过 | Java 显式跳过 | 打包检查通过组数 |
+| --- | ---: | ---: | ---: |
+| Linux | 355 | 0 | 92 |
+| Windows | 314 | 41 | 68 |
+| macOS | 315 | 40 | 68 |
+
+三平台均实际执行原有 10 组 M9 HTTPS 检查和 9 组 M12 团队治理检查。Linux 通过全部 18 项浏览器用例，
+其中 15 项为实际页面流程、3 项为客户端状态检查；英文桌面、中文手机及四主题成功截图均已查看。
+Linux Debian 包解包后的程序、Windows NSIS 安装后的程序和 macOS ARM64 应用均通过实际生命周期验收，
+Linux 另外通过 4 项真实原生 WebView 检查。桌面包中的 M12 执行 4 组子集，
+人类 HTTPS 入口与独立 Worker 场景由核心 CI 单独验证。
+
+[草稿 PR #11](https://github.com/xzcode/ex-pilot/pull/11)位于 `milestone/m12-team-governance`，
+叠加于 M11 已验收的文档版本，目前未合并。本次文档收尾不改变已测试实现或随包指南。
+[团队服务指南](docs/team-services.md)说明归属、配对、策略、用量与商业边界；
+[M12 验收记录](docs/verification/m12.md)保存准确源码与实际构建身份、平台覆盖、此前修正及产物摘要。
+软件包仍是未签名的开发候选版本。托管资源采购、外部身份、定价结算、真实供应商验收和公网部署
+保留为独立接入项；本阶段不创建云资源、订阅、发票或扣款。
+
+## 已验收 M11 基线：质量与产品化
+
+M11 新增完整安装包校验、统一产品与构建标识、自带的离线数据检查／备份／隔离恢复工具，以及迁移前快照。
+恢复副本保持隔离，不会因还原旧文件而重启旧任务或恢复已撤销的设备权限。各面板和标签页共享语言与主题偏好，
+完整支持英文／中文和四种主题；本机“关于”界面提供明确限制字段的诊断摘要。三种适配器使用统一任务评测入口，
+协议契约通过与独立验证后的任务成功分别记录。
+
+M11 基线使用 **0.11.0-SNAPSHOT／0.11.0**。**M11 实现与本阶段无需外部账号的全部验收项已完成。**
+已验收源码 [8ff15d30](https://github.com/xzcode/ex-pilot/commit/8ff15d30fd1f16384d87c3c3ecc53973d245aa3a)
+通过[核心 CI](https://github.com/xzcode/ex-pilot/actions/runs/46805409032)和
+[原生包 CI](https://github.com/xzcode/ex-pilot/actions/runs/46805408890)：
+
+| 平台 | Java 通过 | Java 显式跳过 | 打包检查通过组数 |
+| --- | ---: | ---: | ---: |
+| Linux | 342 | 0 | 83 |
+| Windows | 301 | 41 | 59 |
+| macOS | 302 | 40 | 59 |
+
+Linux 还通过全部 16 项浏览器用例和 4 项原生 WebView 检查。三平台的实际包生命周期均通过，
+涵盖 Linux Debian 包解包后的程序、Windows NSIS 安装后的程序以及 macOS ARM64 应用。
+M11 夹具评测在 Linux 和 macOS 各通过 18 项契约；Windows 实际执行并通过 6 项契约，
+另有 12 项明确记录为 `NOT_RUN_UNSUPPORTED`，并通过针对不受支持适配器的 2 项实际创建会话拒绝检查。
+独立任务验证器的结果与协议契约结果分别记录。
+
+[草稿 PR #10](https://github.com/xzcode/ex-pilot/pull/10)仍位于
+`milestone/m11-quality-productization` 分支，基线为 `milestone/m10-engineering-automation`。
+本次仅文档收尾，不改变已验收实现；CI 证据仍绑定上述实现提交。
+完整范围、任务与产物标识见[产品质量与数据保护指南](docs/product-quality.md)和
+[M11 验收记录](docs/verification/m11.md)。真实供应商及账号验收继续延期并单独跟踪；
+软件包仍是未签名的开发候选版本，升级采用手动更换完整包。M12 当前进展见上文。
+
+M10 新增默认关闭的宿主固定命令目录：按顺序执行 **构建 → 测试 → 审查**，逐步审批，
+持久化不可变计划与证据，再由用户明确审阅结果、接纳具体里程碑。Git 精确 index 提交、
+指定 SHA 推送、CI 请求和部署请求分别创建独立操作，并引用已经审阅的源码与证据。
+结果不明时保留操作意图和工作区占用，不自动重发；M9 远程角色不会获得工程操作权限。
+
+**M10 实现与本阶段无需账号的验收项已全部完成。** 已验收源码
+[39a6876f](https://github.com/xzcode/ex-pilot/commit/39a6876f2a491bc913d2d6d1c3cb559946376fb4)
+通过最终源码的三平台核心 CI 与实际原生包生命周期验收。Linux 通过 334 项 Java、77 组打包检查，
+以及 9 条浏览器流程和 3 项客户端状态检查；Windows 为 293 项 Java 通过、41 项显式跳过，
+macOS 为 294 项通过、40 项显式跳过，两者均通过 53 组打包检查。三平台都执行并通过全部 10 组 M10 场景。
+英文桌面与中文手机成功截图已完成视觉检查。[草稿 PR #9](https://github.com/xzcode/ex-pilot/pull/9)
+叠加于 M9 最终版本。完整配置、源码绑定与恢复流程见[工程自动化指南](docs/engineering-automation.md)；
+[M10 验收记录](docs/verification/m10.md)保留准确源码树、实际任务、产物及此前修正。
+产品 CI/部署适配器的受控验收证明适配器行为，真实账号流程和实际部署完成状态继续单独验证。
+M11 质量与产品化的当前范围见上文。
+
+M9 新增独立的人类用户 HTTPS 入口、本机一次性设备配对、明确的项目与角色权限、可撤销会话，
+以及适配手机的任务审批、取消、事件与文本产物界面。完整配置见[远程访问指南](docs/remote-access.md)，
+完整验收见[M9 记录](docs/verification/m9.md)。本机管理与 Worker 执行凭证继续保持独立。
+
+**M9 实现与本阶段无需账号的验收项已全部完成。** 已验收源码
+[3bbf2cfa](https://github.com/xzcode/ex-pilot/commit/3bbf2cfa2559f54f82c3e7286dd717941e93ea4e)
+通过三平台核心 CI 与实际原生包生命周期验证：Linux 为 317 项 Java、67 组打包检查，以及
+8 条浏览器流程和 3 项客户端状态检查；Windows 为 276 项 Java 通过、41 项显式跳过，macOS 为
+277 项通过、40 项显式跳过，两者均通过 43 组打包检查。三个平台都执行并通过全部 10 组 M9 HTTPS 场景。
+[M9 记录](docs/verification/m9.md)保留准确源码树、实际任务、产物、测试夹具修正与 macOS 执行器重试说明。
+[草稿 PR #8](https://github.com/xzcode/ex-pilot/pull/8)叠加在 M8 分支上；手机支持为响应式 Web，
+公网部署和真实供应商验收继续单独跟踪。
+
+M8 新增独立的认证 TLS Worker 通道、短期注册、明确的远端工作区绑定、持久化租约、审批/事件/产物回传，
+以及保留不确定状态的重连、撤销和崩溃恢复。Worker 使用独立进程及自己的本地数据库。
+完整配置见[远程 Worker 指南](docs/remote-workers.md)，实际验证见[M8 验收记录](docs/verification/m8.md)。
+
+**M8 实现及所有无需账号的验收项已完成。** 已验收源码
+[a70acdbc](https://github.com/xzcode/ex-pilot/commit/a70acdbc1cec26154ff43a2e5e8bc7cbd649b319)
+通过 Linux、Windows、macOS 核心 CI 及实际原生桌面包生命周期验收，包括 Linux 浏览器与原生 WebView
+流程、Windows NSIS 安装后的程序，以及 macOS ARM64 应用。
+[M8 记录](docs/verification/m8.md)列出准确源码、成功任务及覆盖范围。
+这些检查使用受信 Worker、同一主机上的 TLS 和回环模型模拟，并不证明 WAN 可用性或真实供应商质量。
+软件包仍是未签名的开发候选版本；M10 工程自动化的当前进展见上文。
+
+M7 新增持久化依赖图、独立 Git worktree 内的有限并发、整组取消和带 SHA-256 的真实文件重叠与工具执行证据。
+任务组全部运行成功后进入“等待验收”，保留人工整合与独立验收步骤。详见[多 Agent 指南](docs/multi-agent.md)和[M7 验收记录](docs/verification/m7.md)。
+
+EX Pilot 已具备 SQLite 项目、会话、任务、有序事件、审批与产物存储，以及本地 WebFlux API、
+CLI、Vue 控制台和 Tauri 桌面端。可选 Codex、Claude Code、OpenCode 适配器与新增 `native-api`
+共用工作区授权、持久化事件、取消和恢复流程。原生 Harness 提供直连流式模型 HTTP、类型化文件工具、
+逐次审批的固定命令、上下文压缩及显式检查点续跑。M6 新增可选本地 MCP 工具、版本与 SHA-256
+固定的 Skills，以及按目录生效的仓库指令优先级，继续保留持久化操作日志和 HTTP/CLI 提交去重。
+**所有模型运行时、本地扩展、远程执行和用户 HTTPS 入口默认关闭。** 确定性 stub 和 M4/M5/M6/M7/M8/M9/M10/M11/M12 模拟验收无需供应商账号。
+
+| 已实现 | 后续阶段 |
 | --- | --- |
-| 项目、会话、任务的持久化创建与查询 | Claude Code、OpenCode 接入 |
-| 可选 Codex 进程适配与工作区授权 | 自研 Harness 及其工具 |
-| 有序持久化事件、JSON 分页与 SSE 重连 | 上下文压缩、供应商检查点续跑 |
-| 限定范围的文件审批、取消和关联重试 | 自动化 worktree 管理及更广的审批策略 |
-| 工具事件、带来源和哈希的产物元数据 | 通用的独立成果验证服务 |
-| 本地 API、CLI、分开的模拟与真实供应商验收脚本 | 远程 Worker、Tauri 桌面端及多 Agent 调度 |
+| 明确的团队／项目／Worker 归属、成员范围、强制策略和实际用量 | 托管资源采购、外部身份与付费结算 |
+| 完整包校验、本机诊断、离线快照与隔离恢复副本 | 签名发布、自动更新及明确审阅后的恢复激活 |
+| 持久化项目、会话、任务、审批、产物和幂等提交 | 真实供应商任务级效果评测 |
+| 原生模型 API、类型化工具循环、文件/命令审批和预算 | 更多受支持的工具模式 |
+| 逐次审批的本地 MCP 发现与调用、固定 Skills 和分层仓库指令 | 远程 MCP 传输和更广的扩展兼容性 |
+| 本地上下文压缩、检查点暂停和原生续跑 | 供应商内部会话与检查点恢复 |
+| 可选 Codex app-server、Claude Code stdio、OpenCode ACP 接入 | 更多供应商适配 |
+| 限定范围的文件变更审批、取消和关联重试 | 更广的工具执行与审批策略 |
+| Git 工作树、持久化多 Agent 依赖图、并发和真实冲突证据 | 自动分支整合和节点替换尝试 |
+| 本地 Web、自带 Java 的桌面包及有认证的移动 Web 监督控制 | 原生移动应用与托管访问服务 |
+| 远程 Worker 认证、固定 TLS 身份、明确绑定、租约及不确定状态保留 | 远端任务组和更多 Worker 运行时模式 |
+| 固定工程流水线、绑定源码的 Git/CI/部署操作及明确的里程碑验收 | 更多集成适配器及真实账号验收 |
+| 中英文、系统语言与四种主题 | 签名发布、升级和更多语言 |
 
-适配器实现与实际验收证据分别记录。`scripts/m2-smoke.py` 使用明确标注的模拟协议进程，不能证明真实模型调用或供应商沙箱有效。`scripts/m2-codex-smoke.py` 是需要明确启用的真实验收：真实 Codex 修改必须修复一个原本失败的独立验证程序，并观察真实进程的取消与故障处理。当前结果及环境阻塞见 [M2 验收记录](docs/verification/m2.md)。版本和登录预检成功，不代表 app-server 能启动、模型可用或额度充足。
+[原生运行时指南](docs/native-harness.md)说明配置、工具范围和预算；
+[M6 扩展指南](docs/extensions.md)说明 MCP 启动与调用审批、固定 Skills 和来源优先级，
+[M6 验收记录](docs/verification/m6.md)记录该范围的验收证据；
+[M5 上下文与恢复指南](docs/context-recovery.md)说明安全续跑、压缩和提交去重，
+[M5 验收记录](docs/verification/m5.md)记录已验收的 M5 基线。[M4 验收记录](docs/verification/m4.md)保留更早的无需账号测试基线。已按用户要求暂缓依赖账号的验收并继续开发。
+实现与真实验收分开记录。[M3 验收记录](docs/verification/m3.md)列出实际结果与剩余账号、外发授权条件。
+此前 Linux、Windows、macOS 的原生包安装后验收已经通过，各里程碑记录注明了实际测试的源码版本。
+版本预检、协议模拟或 CLI 握手成功均不等于真实模型任务成功。
+此前的 [M2 Codex 真实验收](docs/verification/m2.md)继续独立跟踪，不会因 M3 推进而自动完成。
 
-提示词、工作区路径、工具输出和运行历史以明文保存在 SQLite 中。启用后的 Codex 任务可以向配置的供应商发送项目上下文，并修改授权的 Git 工作区。EX Pilot 不读取或复制 Codex 认证文件，不提供订阅，也不存储供应商凭据。启用前请阅读[本地执行边界](docs/security/threat-model.md)。
+提示词、工作区路径和保留的输出以明文存入 SQLite。启用后的供应商可以接收项目上下文并修改明确
+授权的 Git 工作区。EX Pilot 不复制供应商认证文件，不提供订阅，也不存储供应商凭据。
+详见[本地执行边界](docs/security/threat-model.md)。
 
-## 本地 Web 控制台（M3 开发中）
+## Web 与桌面工作流程
 
-首版 Vue 3 / TypeScript 控制台在构建前端后随服务端 JAR 打包。可创建项目、会话与任务、
-查看运行时可用性、订阅持久化 SSE 事件、查看审批及产物、取消和创建关联重试。支持英文、
-简体中文和跟随系统语言，提供纯黑、灰色、柔和白、白色及跟随系统主题，并保存本地外观偏好。
-尚未开放远程监听、供应商线程续跑或新增供应商适配器。
+Vue 3 / TypeScript 控制台可管理项目、会话和任务，显示实际运行时可用性与能力，订阅持久化 SSE
+事件，查看审批与产物，取消任务、请求检查点暂停与续跑或创建关联全新重试。支持英文、简体中文、跟随系统语言，以及纯黑、灰色、
+柔和白、白色和跟随系统主题，并保留外观偏好。界面使用已核准的 EX Brand V1.0 图标。
+
+在已授权项目中，“查看上下文”展示指令作用域、Skill 版本与摘要及配置的 MCP 工具白名单。
+该元数据预览不会启动 MCP 程序或联系模型。
 
 先构建前端，再构建 Maven 工程（CI 使用 Node.js 24）：
 
@@ -44,36 +176,152 @@ EX Pilot 已具备 SQLite 项目、会话、任务、事件与审批存储，以
     cd ../..
     ./mvnw -B -ntp clean verify
 
-启动下文的服务端 JAR 后，在本机浏览器直接访问 http://127.0.0.1:7820/。
-不构建前端也可继续使用 Java API 和 CLI。浏览器修改请求要求回环同源校验及进程级随机凭证。
-不要通过代理或隧道暴露本地服务。详见[控制台指南](docs/web-console.md)。
+启动服务端 JAR 后，在本机访问 [http://127.0.0.1:7820/](http://127.0.0.1:7820/)。
+不构建前端也可使用 Java API 与 CLI。浏览器修改请求要求准确的本机同源校验和进程级凭证。
+详见[控制台指南](docs/web-console.md)。
 
-M2 真实供应商验收以及 M3 的 Claude Code/OpenCode、Git Worktree、桌面端打包仍待完成；
-系统 API 暂时继续报告 M2。
+[Tauri 桌面包](docs/desktop.md)包含同一控制台、服务端和针对目标平台生成的 Java 21 运行时。
+原生窗口管理自己的动态回环端口服务，跨启动保留数据库，并通过正常生命周期关闭服务，无需另装
+Java。当前包为未签名的开发候选版本；Linux 使用 WebKitGTK，Windows 要求 Windows 10 1903 或
+更高版本及 WebView2。Windows Java 启动器的程序清单经过调整以支持中文等 Unicode 路径；
+原有设置、修改记录和哈希说明见[桌面指南](docs/desktop.md)。桌面不会向 Web 内容授予原生
+shell 或文件系统 IPC。
+
+在已授权的 Git 项目中，点击“新建工作树”可创建新分支、独立检出目录、项目和初始会话。
+新目录必须单独授权执行。“移除工作树”会拒绝存在修改、未跟踪、被忽略内容或运行占用的目录，
+并保留分支和执行历史。中断操作需要先核实原操作进程已停止，再显式恢复检查。
+详见[工作树指南](docs/managed-worktrees.md)。
+
+## 多 Agent 任务组
+
+在父项目中选择各自已经授权的独立 worktree 会话，填写任务、依赖与并发数。每个节点继续使用原有运行详情、
+工具审批、事件回放和产物查看。前置任务失败或暂停会阻止新节点调度；整组取消先冻结所有排队节点，再处理运行中的任务。
+
+全部任务停止后，可采集真实 Git 改动、同路径或文件/目录重叠、文件及产物摘要、命令退出结果的验收报告，并查看历史版本。
+依赖仅控制先后顺序，代码整合和整合后验证需要明确操作。任务组节点禁止使用脱离依赖图的普通重试或检查点续跑。
+详见[多 Agent 工作流指南](docs/multi-agent.md)。
+
+## 远程 Web 与移动端监督控制
+
+使用明确的 HTTPS origin 和私有 PKCS12 身份启用独立的 `execvori.access` 监听器。
+在本机界面或 CLI 创建短期配对码，指定设备名称、项目 ID 和只读 VIEWER 或可审批／取消的 OPERATOR 角色。
+目标浏览器在该 HTTPS 地址配对，会话凭证只进入 Secure／HttpOnly／SameSite Cookie。
+远程设备不能授权工作区、启动或重试任务、协调不确定的执行状态，也不能管理其他设备。
+
+手机布局提供项目、会话和任务导航，显示完整审批描述、保留的日志、断线重连的事件流及文本产物。
+本机撤销设备和远程退出都会使服务端会话失效。M7 任务组取消仍通过本机整图控制进行。
+公网部署、可信证书、原生移动应用及离线模式不包含在这一远程访问模式内。
+详见[远程访问指南](docs/remote-access.md)与[ADR 0008](docs/adr/0008-authenticated-remote-supervision.md)。
+
+## 安全远程 Worker
+
+控制端的浏览器及管理 API 继续只监听本机。独立、显式启用的 TLS 监听器只接受 Worker 协议；
+Worker 主动向控制端连接，核对操作者固定的证书摘要，并在注册前持久保存自己的私有凭证。
+控制端仅保留凭证摘要。Worker 进程不提供管理 HTTP 监听器。
+
+操作者先在 Worker 主机配置明确授权、互不重叠的规范目录及 `stub`/`native-api` 运行时白名单。
+在“远程 Worker”中签发短期注册令牌，审查连接后的工作区目录，再将已授权的本机项目绑定到某个远端工作区别名及运行时。
+创建独立的 `remote` 会话后，继续使用现有审批、事件历史、产物与取消流程。本机项目目录仅作为授权范围，
+文件不会自动复制或同步；M7 本地任务组会拒绝远程会话。
+
+同一个服务端 JAR 提供独立 Worker 入口：
+
+```bash
+java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar worker --config /absolute/private/worker.json
+```
+
+每个 Worker 同时处理一个尚未解决的租约。心跳续租，重连只重传已保留的同一份证据；租约过期、撤销或任一进程重启后，
+不确定的执行保留待检查。本机跨进程占用记录还会阻止另一个 Worker 状态目录接管尚未核实停止的重叠工作区。
+恢复时先在 Worker 主机核实并解除本机占用，再在控制端确认解除；已接受的任务不会被自动重放。
+完整配置及恢复命令见[远程 Worker 指南](docs/remote-workers.md)。
+
+远端 `native-api` 保留现有 Linux 安全文件工具范围与逐次审批；Windows/macOS 使用可移植的 `stub` 模式。
+固定命令使用宿主权限，没有操作系统沙箱。远端供应商适配器、MCP/Skills 配置、检查点续跑及远端 Git 任务组不在本次 M8 模式内。
+供应商凭证始终留在 Worker 主机。
+
+## 原生模型 API 与工具
+
+选择 `native-api` 可使用 EX Pilot 自身的模型/工具循环。操作者配置 HTTPS Chat Completions
+接口、模型和保存 API 密钥的环境变量名称。可用性信息展示目标地址；只有启用运行时并授权工作区后，
+才向该地址发送提示词及选定工具结果。文件写入展示完整修改前后内容。固定命令由操作者预先配置 argv，
+每次执行单独审批，使用宿主账号权限，没有操作系统沙箱；默认不配置任何命令。
+
+M4 文件工具要求 POSIX 身份检查及安全相对目录访问。采用 Java 21 基线时，Linux 提供所需能力，
+macOS 和 Windows 明确显示此模式不可用；实际能力检查会在发现和打开工作区时进行。模型响应完整结束、
+用量记录校验通过后才执行工具；轮数、工具次数、字节数和时间均有边界，用量事件支持重连和重启读取。
+供应商报告的 token 阈值在响应后检查，不是精确的调用前费用上限。
+完整配置及支持范围见[原生 Harness 指南](docs/native-harness.md)。
+
+构建后运行 `python3 scripts/m4-smoke.py`，可通过本地模型模拟服务检验实际文件修改、命令验证、
+审批、取消及重启。该验收无需供应商凭据，与真实模型验收分别记录。
+
+## MCP、Skills 与仓库指令
+
+原生运行时可显式启用 MCP **2025-11-25 stdio 工具**，使用操作者固定的程序参数和明确的工具
+白名单。每次启动可信宿主程序需要审批，每次工具调用还需单独展示完整参数和固定定义摘要并获得
+审批，包括声明为只读的工具。stdio 程序使用宿主文件系统和网络权限；当前没有操作系统沙箱、
+远程 MCP 传输、OAuth 流程或自动操作重试。
+
+仓库指令来自有数量和大小边界的根目录及嵌套 `AGENTS.md`，保留各自作用域，优先级低于运行时
+策略和原始用户任务。选定的本地 Skill 必须声明版本并固定完整 SHA-256；起初仅提供元数据，模型
+显式调用 `load_skill` 后才加载正文，且在压缩及续跑后继续保留。说明文字不能授予工具权限或执行
+Skill 脚本。来源或配置变化会拒绝旧检查点续跑；实时 MCP 目录在重新审批程序启动后核对，未通过
+时不会继续模型请求或工具调用。
+
+[M6 扩展指南](docs/extensions.md)列出准确配置、支持格式、限制、元数据 API/CLI 与恢复边界。
+`python3 scripts/m6-smoke.py` 使用合成协议端检验真实本地 MCP 进程、审批、实际效果及恢复，
+无需供应商账号。
+
+## 启用 Claude Code 或 OpenCode
+
+Claude Code 先通过自己的受支持 CLI 安装和登录，再显式启用适配器：
+
+```bash
+java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar \
+  --execvori.providers.claude.enabled=true \
+  --execvori.providers.claude.executable=/absolute/path/to/claude
+```
+
+创建会话时选择 `claude-code` 或 `opencode`，并准确确认工作区路径以授权执行。
+每个任务使用新的供应商会话，不恢复旧供应商线程。当前支持限定范围的文件读取和编辑，文件变更逐项
+审批；这些适配器不开放 shell、网络工具、委派或第三方工具，保留原有强制策略和供应商认证。
+OpenCode 当前仅支持已审阅的官方 `@opencode/cli` 2.4.3，并需显式选择一次性状态模式。
+共享数据库及 OAuth 模式暂不支持：服务启动可能执行已保存计划任务，换数据库又可能遗漏组织策略。
+检测到已保存身份或无法验证账号状态时，适配器会拒绝一次性模式；它不会移动或复制凭证。
+旧 `opencode-ai` 1.x 不视为兼容安装。
+设置、协议版本、限制和独立真实供应商验收命令见[外部运行时指南](docs/external-runtimes.md)。
+
+当前 Claude/OpenCode 文件工具模式支持 Linux/macOS，在 Windows 上明确显示不可用。
+Claude 还要求直接 Git 检出目录，拒绝 linked worktree，以及此模式无法保留其策略的本地设置和指令来源。
+桌面平台打包与供应商支持分别验收。
 
 ## 构建
 
-需要 **JDK 21**，首次构建需联网下载依赖。Maven Wrapper 固定使用 **Maven 3.9.11**；冒烟脚本另需 Python 3，M2 脚本与 Codex 适配器还需要 Git。
+需要 **JDK 21**，首次构建需联网下载依赖。Maven Wrapper 固定使用 **Maven 3.9.11**；冒烟脚本另需 Python 3，外部供应商和工作树流程还需要 Git。
 
 ```bash
 ./mvnw -B -ntp clean verify
 python3 scripts/smoke.py
 python3 scripts/m1-smoke.py
 python3 scripts/m2-smoke.py
+python3 scripts/m4-smoke.py
+python3 scripts/m5-smoke.py
+python3 scripts/m6-smoke.py
+python3 scripts/m7-smoke.py
 ```
 
-Windows 将 `./mvnw` 换为 `mvnw.cmd`，Python 使用 `python` 或 `py -3`。打包后的冒烟测试使用临时数据库和工作区。普通 CI 使用模拟协议进程，无需供应商登录；真实供应商结果必须独立记录，并注明平台和 Codex 版本。
+Windows 将 `./mvnw` 换为 `mvnw.cmd`，Python 使用 `python` 或 `py -3`。打包后的冒烟测试使用临时数据库和工作区。普通 CI 使用模拟协议进程，无需供应商登录；真实供应商结果必须独立记录，并注明平台和供应商版本。Node 工具边界测试与浏览器验收见[开发指南](docs/development.md)。
 
 ## 启动与使用
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar
+java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar
 ```
 
 默认地址为 `http://127.0.0.1:7820`，数据默认保存在 `~/.execvori/execvori.db`。可指定其他本地路径和端口：
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar \
   --execvori.database.path=/absolute/local/path/execvori.db \
   --server.port=7830
 ```
@@ -81,16 +329,16 @@ java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar \
 在另一终端使用 CLI。`--server` 需要放在命令前；省略时使用默认地址：
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar --help
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar projects list
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar projects create \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar --help
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar projects list
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar projects create \
   --name "示例项目" --workspace /absolute/path/to/project
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar sessions create --project PROJECT_ID
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar runs start \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar sessions create --project PROJECT_ID
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar runs start \
   --session SESSION_ID --prompt "检查执行流程" --scenario approval
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar approvals list --run RUN_ID
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar approvals approve APPROVAL_ID
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar runs watch RUN_ID
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar approvals list --run RUN_ID
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar approvals approve APPROVAL_ID
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar runs watch RUN_ID
 ```
 
 将大写 ID 替换为前面命令返回的实际值。持久化 CLI 命令返回 JSON，`runs watch` 接收 SSE。此示例使用默认的 `stub` 运行时；其 `normal`、`approval`、`wait` 场景验证编排，不调用模型或工作区工具。独立 `demo` 命令仍可不启动服务端直接使用，但不会持久化任务。
@@ -100,7 +348,7 @@ java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar runs watch RUN_ID
 另行安装 Codex，并通过其受支持的 CLI 完成登录。启动服务端时显式启用适配器并指定可执行文件：
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar \
   --execvori.codex.enabled=true \
   --execvori.codex.executable=/absolute/path/to/codex
 ```
@@ -108,14 +356,14 @@ java -jar execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar \
 项目工作区必须是已有 Git 仓库的根目录。注册项目本身不授予执行权限。创建项目后，确认其完整路径并建立 Codex 会话：
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar runtimes status
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar projects authorize PROJECT_ID \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar runtimes status
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar projects authorize PROJECT_ID \
   --workspace /absolute/path/to/project
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar sessions create \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar sessions create \
   --project PROJECT_ID --runtime codex
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar runs start \
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar runs start \
   --session CODEX_SESSION_ID --prompt "说明失败测试的原因，并实施针对性修复"
-java -jar execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar runs artifacts RUN_ID
+java -jar execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar runs artifacts RUN_ID
 ```
 
 Codex 会话仅支持 `normal` 场景。每次尝试使用新的 app-server 进程和供应商线程。适配器请求 workspace-write 沙箱、禁止工具网络访问并采用 `on-request` 审批；开始任务前校验实际工作区和策略。此执行路径还会关闭可选的继承集成。
@@ -133,10 +381,14 @@ Codex 会话仅支持 `normal` 场景。每次尝试使用新的 app-server 进�
 - SSE 可从最后收到的事件序号重连，重启后仍能查询历史。
 - 中断的运行任务或等待审批任务转为暂停，未完成审批过期；尚在队列中的任务在所属项目没有遗留工作区占用记录阻塞时，可在重启后开始。
 - 已完成任务保持原有终态；重试创建关联的新尝试，不覆写原结果。
+- 原生续跑只使用没有未确认操作的已提交检查点，保留已完成工具结果及累计预算；每个来源任务最多产生一个续跑任务。
+- HTTP/CLI 提交、从头重试和检查点恢复支持幂等请求标识，在并发请求或服务重启后仍返回同一任务。
 
-中断中的任务恢复后保持 `PAUSED`，不会自动续跑供应商状态或重放已开始的任务。**正常关闭服务端，包括按 Ctrl+C，也会暂停仍在执行的外部任务并保留工作区占用记录，即使子进程清理已完成。** 崩溃恢复和无法确认清理时同样保留该记录。发生任何这类外部任务中断后，先用 `projects guard PROJECT_ID` 检查，确认原供应商进程**及其工具子进程**均已停止，再执行 `projects reconcile PROJECT_ID --run RUN_ID --confirm-stopped`，之后才能继续在该工作区执行、重试或取消原暂停任务。如果已知原供应商进程仍存活，解除操作会被拒绝；系统不会自动杀死未知进程。
+中断中的任务恢复后保持 `PAUSED`，不会自动续跑供应商状态或重放已开始的任务。**正常关闭服务端，包括按 Ctrl+C，也会暂停仍在执行的外部任务并保留工作区占用记录，即使子进程清理已完成。** 崩溃恢复和无法确认清理时同样保留该记录。本机供应商任务中断后，先用 `projects guard PROJECT_ID` 检查，确认原供应商进程**及其工具子进程**均已停止，再执行 `projects reconcile PROJECT_ID --run RUN_ID --confirm-stopped`，之后才能继续在该工作区执行、重试或取消原暂停任务。本机进程检查发现原供应商仍存活时会拒绝解除；系统不会自动杀死未知进程。
 
-数据库应放在本地文件系统。服务端限制为回环监听，校验 Host，浏览器修改请求需具备同源及随机凭证；当前没有多用户认证、数据库加密或容器隔离。Codex 沙箱由安装的运行时与操作系统提供，具体限制见[威胁模型](docs/security/threat-model.md)。
+`remote` 任务需遵循[双端恢复流程](docs/remote-workers.md#recovery-procedure-worker-first-then-controller)：先在 Worker 主机检查并解除遗留占用，再在控制端执行 `workers reconcile LEASE_ID --confirm-stopped`。控制端的核对不会检查远端进程标识，也不会解除 Worker 主机保留的工作区占用。
+
+数据库应放在本地文件系统。本机管理接口限制为回环监听，校验 Host，浏览器修改请求需具备同源及随机凭证；当前没有多用户认证、数据库加密或容器隔离。Codex 沙箱由安装的运行时与操作系统提供，具体限制见[威胁模型](docs/security/threat-model.md)。
 
 ## 工程模块与产品方向
 
@@ -146,12 +398,15 @@ Codex 会话仅支持 `normal` 场景。每次尝试使用新的 app-server 进�
 | `execvori-runtime-spi` | 能力声明、生命周期、取消和类型化事件 |
 | `execvori-runtime-stub` | 不调用模型、不操作工作区的演示运行时 |
 | `execvori-runtime-codex` | 可选 app-server 协议、限定范围审批和所属进程生命周期 |
+| `execvori-runtime-external` | Claude Code stdio、OpenCode ACP、受限文件工具和所属进程管理 |
+| `execvori-runtime-native` | 直连模型 API、本地/MCP 工具审批、分层指令、固定 Skills、压缩和检查点 |
 | `execvori-control` | 执行编排与存储接口 |
 | `execvori-storage` | SQLite 迁移、持久化记录/事件和进程所有权 |
 | `execvori-server` | Spring Boot 3.5.16 / WebFlux API 与 SSE |
 | `execvori-cli` | 本地诊断与 HTTP 控制命令 |
 
-首版本地 Web 控制台采用 Vue 3 / TypeScript，支持中英文、跟随系统语言，以及纯黑、灰色、柔和白和白色主题；Tauri 桌面外壳、其他语言及移动控制端仍为后续计划。其他供应商、自研 Harness、远程 Worker 和通用成果验证服务属于后续阶段。
+Web 控制台与 Tauri 桌面共享 Vue 3 / TypeScript 界面、语言和主题。M8 已实现远程 Worker，M9 新增有认证的
+多设备与移动 Web 监督控制。更多供应商、原生移动应用和通用成果验证服务仍属于后续阶段。
 
 产品不设置任意的项目、会话或任务总数上限；后台并发可配置，默认 `4`，请求、事件分页和供应商输出有明确大小边界。一个会话同时仅执行一个任务，工作区执行也会串行安排以避免重叠写入。
 

@@ -149,7 +149,7 @@ public final class StubRuntime implements AgentRuntime {
                     return finish(RunState.CANCELED, "Demo canceled. No model or tools were invoked.");
                 }
                 emit(EventType.TEXT_DELTA, new EventPayload.TextDelta(
-                        "Execvori EX M0 demo: request accepted. This is a deterministic stub; "
+                        "EX Pilot M0 demo: request accepted. This is a deterministic stub; "
                                 + "no model or tools were invoked."));
                 if (isCanceled()) {
                     return finish(RunState.CANCELED, "Demo canceled. No model or tools were invoked.");

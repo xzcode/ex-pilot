@@ -1,0 +1,2 @@
+# Empty Git configuration for disposable test repositories only.
+# Production and explicitly opted-in live-provider execution keep the operator's configuration.

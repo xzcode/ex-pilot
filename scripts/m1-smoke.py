@@ -25,7 +25,7 @@ def require(condition, message):
         raise AssertionError(message)
 
 
-def request(base_url, path, body=None, method=None, headers=None):
+def request(base_url, path, body=None, method=None, headers=None, timeout=5):
     request_headers = {"Accept": "application/json"}
     if body is not None:
         request_headers["Content-Type"] = "application/json"
@@ -33,7 +33,7 @@ def request(base_url, path, body=None, method=None, headers=None):
     data = None if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8")
     req = Request(base_url + path, data=data, headers=request_headers, method=method)
     try:
-        response = OPENER.open(req, timeout=5)
+        response = OPENER.open(req, timeout=timeout)
     except HTTPError as error:
         response = error
     with response:
@@ -41,8 +41,8 @@ def request(base_url, path, body=None, method=None, headers=None):
         return response.status, json.loads(raw) if raw else None
 
 
-def successful(base_url, path, body=None, method=None):
-    status, result = request(base_url, path, body, method)
+def successful(base_url, path, body=None, method=None, timeout=5):
+    status, result = request(base_url, path, body, method, timeout=timeout)
     require(200 <= status < 300, f"{method or ('POST' if body is not None else 'GET')} {path}: {status} {result}")
     return result
 
@@ -181,7 +181,7 @@ def exercise(args, jars, evidence, checks):
             servers.append(first)
             base = first.start()
             system = successful(base, "/api/v1/system")
-            require(system["milestone"] in {"M1", "M2"} and system["storageMode"] == "SQLITE", f"Wrong persistent system status: {system}")
+            require(system["milestone"] in {"M1", "M2", "M3 candidate", "M4 implementation candidate", "M5 implementation candidate", "M6 implementation candidate", "M7 implementation candidate", "M8 implementation candidate", "M9 implementation candidate", "M10 implementation candidate", "M11 implementation candidate", "M12 implementation candidate"} and system["storageMode"] == "SQLITE", f"Wrong persistent system status: {system}")
             require(system["externalRuntimesAvailable"] is False, "Fixture must not advertise real providers")
             project = successful(base, "/api/v1/projects", {"name": "M1 smoke 项目", "workspace": str(workspace)})
             session = successful(base, "/api/v1/sessions", {"projectId": project["id"], "runtimeId": "stub"})

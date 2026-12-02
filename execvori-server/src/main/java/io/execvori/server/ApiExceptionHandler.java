@@ -1,7 +1,9 @@
 package io.execvori.server;
 
 import io.execvori.control.RuntimeUnavailableException;
+import io.execvori.control.RecoveryConflictException;
 import io.execvori.control.WorkspaceAuthorizationException;
+import io.execvori.control.WorktreeConflictException;
 import io.execvori.control.store.StoreConflictException;
 import io.execvori.control.store.StoreException;
 import io.execvori.control.store.StoreNotFoundException;
@@ -16,6 +18,18 @@ import org.springframework.web.server.UnsupportedMediaTypeStatusException;
 
 @RestControllerAdvice
 class ApiExceptionHandler {
+    @ExceptionHandler(RecoveryConflictException.class)
+    ResponseEntity<ApiError> recoveryConflict(RecoveryConflictException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON)
+                .body(new ApiError("RECOVERY_CONFLICT", exception.getMessage()));
+    }
+
+    @ExceptionHandler(WorktreeConflictException.class)
+    ResponseEntity<ApiError> worktreeConflict(WorktreeConflictException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON)
+                .body(new ApiError("WORKTREE_CONFLICT", exception.getMessage()));
+    }
+
     @ExceptionHandler(WorkspaceAuthorizationException.class)
     ResponseEntity<ApiError> unauthorizedWorkspace() {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)

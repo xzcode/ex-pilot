@@ -2,11 +2,18 @@ package io.execvori.control;
 
 import io.execvori.control.store.EventPage;
 import io.execvori.control.store.ExecutionStore;
+import io.execvori.control.store.IdempotencyRequest;
+import io.execvori.control.store.RunCheckpoint;
+import io.execvori.control.store.RunOperation;
 import io.execvori.control.store.StoreConflictException;
 import io.execvori.control.store.StoreNotFoundException;
+import io.execvori.control.remote.RemoteRuntime;
+import io.execvori.control.engineering.EngineeringProtocol;
+import io.execvori.control.engineering.EngineeringStore;
 import io.execvori.domain.Approval;
 import io.execvori.domain.ApprovalStatus;
 import io.execvori.domain.ManagedRun;
+import io.execvori.domain.ManagedWorktree;
 import io.execvori.domain.Project;
 import io.execvori.domain.Run;
 import io.execvori.domain.RunState;
@@ -14,17 +21,24 @@ import io.execvori.domain.Session;
 import io.execvori.domain.WorkspaceAuthorization;
 import io.execvori.domain.WorkspaceExecutionGuard;
 import io.execvori.domain.RunArtifact;
+import io.execvori.domain.Workflow;
+import io.execvori.domain.WorkflowNode;
+import io.execvori.domain.WorkflowNodeInput;
 import io.execvori.runtime.spi.AgentRuntime;
 import io.execvori.runtime.spi.RuntimeAvailability;
 import io.execvori.runtime.spi.RuntimeApproval;
 import io.execvori.runtime.spi.RuntimeCapability;
 import io.execvori.runtime.spi.RuntimeCleanupException;
+import io.execvori.runtime.spi.RuntimeCheckpoint;
+import io.execvori.runtime.spi.RuntimeJournal;
+import io.execvori.runtime.spi.RuntimePauseException;
 import io.execvori.runtime.spi.CancellationToken;
 import io.execvori.runtime.spi.CancellationSource;
 import io.execvori.runtime.spi.EventPayload;
 import io.execvori.runtime.spi.EventType;
 import io.execvori.runtime.spi.RunRequest;
 import io.execvori.runtime.spi.RuntimeDescriptor;
+import io.execvori.runtime.spi.RuntimeContextView;
 import io.execvori.runtime.spi.RuntimeEvent;
 import io.execvori.runtime.spi.RuntimeSession;
 import io.execvori.runtime.spi.SessionRequest;
@@ -41,6 +55,8 @@ import java.util.LinkedHashMap;
 import java.util.Collections;
 import java.time.Instant;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -93,6 +109,7 @@ public final class ExecutionService implements AutoCloseable {
         }
         // Started work has an uncertain outcome after process loss; only queued work is auto-dispatched.
         store.recoverInterrupted(Instant.now());
+        store.recoverInterruptedWorktrees(Instant.now());
         slots = new Semaphore(maxConcurrency);
         workers = new ThreadPoolExecutor(maxConcurrency, maxConcurrency, 0, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(maxConcurrency), namedThreads("execvori-worker"));
@@ -109,10 +126,184 @@ public final class ExecutionService implements AutoCloseable {
         return registry.values().stream().map(AgentRuntime::availability).toList();
     }
 
+    public RuntimeContextView runtimeContext(UUID projectId, String runtimeId) {
+        ensureOpen();
+        AgentRuntime runtime = requiredRuntime(runtimeId);
+        Project project = project(projectId);
+        requireManagedWorktreeReady(projectId);
+        WorkspaceAuthorization grant = workspaceAuthorization(projectId);
+        if (!grant.authorized()) throw new WorkspaceAuthorizationException("Authorize the workspace before inspecting runtime context");
+        Path canonical = canonicalWorkspace(project);
+        if (!Path.of(grant.workspace()).equals(canonical)) {
+            throw new WorkspaceAuthorizationException("Workspace authorization no longer matches the canonical directory");
+        }
+        // Configuration can be inspected while a model account is unavailable. No execution is requested.
+        Project scoped = new Project(project.id(), project.name(), canonical, project.createdAt());
+        RuntimeContextView view = runtime.context(new SessionRequest(scoped));
+        if (!workspaceAuthorization(projectId).equals(grant) || !canonicalWorkspace(project).equals(canonical)) {
+            throw new WorkspaceAuthorizationException("Workspace authorization changed during inspection");
+        }
+        return view;
+    }
+
     public WorkspaceAuthorization workspaceAuthorization(UUID projectId) {
         Project project = project(projectId);
         return store.findWorkspaceAuthorization(projectId).orElseGet(() ->
                 new WorkspaceAuthorization(projectId, project.workspace().toString(), false, null));
+    }
+
+    public List<GitWorktrees.Entry> worktrees(UUID projectId) {
+        Project project = project(projectId);
+        // Metadata registration alone does not authorize reading the repository.
+        WorkspaceAuthorization grant = workspaceAuthorization(projectId);
+        if (!grant.authorized()) throw new WorkspaceAuthorizationException("Authorize the workspace before inspecting Git worktrees");
+        Path canonical = canonicalWorkspace(project);
+        if (!Path.of(grant.workspace()).equals(canonical)) {
+            throw new WorkspaceAuthorizationException("Workspace authorization no longer matches the canonical directory");
+        }
+        List<GitWorktrees.Entry> entries = GitWorktrees.inspect(canonical);
+        if (!workspaceAuthorization(projectId).equals(grant)) {
+            throw new WorkspaceAuthorizationException("Workspace authorization changed during inspection");
+        }
+        return entries;
+    }
+
+    public List<ManagedWorktree> managedWorktrees(UUID parentProjectId, int limit, long offset) {
+        project(parentProjectId);
+        return store.listManagedWorktrees(parentProjectId, limit, offset);
+    }
+
+    public ManagedWorktree createManagedWorktree(UUID parentProjectId, String name, String workspace,
+            String branch, String baseRef, String runtimeId) {
+        ensureOpen();
+        String selected = runtimeId == null ? "stub" : runtimeId;
+        // Availability probes may block; never hold the dispatcher gate while probing a provider.
+        requireAvailable(requiredRuntime(selected));
+        synchronized (dispatchGate) {
+            Path root = authorizedRepository(parentProjectId);
+            requireWorktreeIdle(parentProjectId);
+            ManagedGitWorktrees.Prepared prepared = ManagedGitWorktrees.prepare(root, workspace, branch, baseRef);
+            Instant now = Instant.now();
+            Project child = new Project(UUID.randomUUID(), name, prepared.destination(), now);
+            Session initial = new Session(UUID.randomUUID(), child.id(), selected, now);
+            ManagedWorktree intent = new ManagedWorktree(UUID.randomUUID(), parentProjectId, child.id(), initial.id(),
+                    prepared.destination().toString(), prepared.branch(), prepared.baseCommit(), prepared.commonDirectory().toString(),
+                    ManagedWorktree.State.CREATING, null, now, now);
+            store.createManagedWorktree(intent, child, initial);
+            try {
+                ManagedGitWorktrees.create(root, intent);
+                return store.transitionManagedWorktree(intent.id(), ManagedWorktree.State.CREATING,
+                        ManagedWorktree.State.READY, null, Instant.now());
+            } catch (RuntimeException failure) {
+                recordWorktreeFailure(intent, failure);
+                throw failure;
+            }
+        }
+    }
+
+    public ManagedWorktree removeManagedWorktree(UUID parentProjectId, UUID worktreeId, String confirmedWorkspace) {
+        synchronized (dispatchGate) {
+            Path root = authorizedRepository(parentProjectId);
+            ManagedWorktree current = managedWorktree(parentProjectId, worktreeId, confirmedWorkspace);
+            if (current.state() == ManagedWorktree.State.REMOVED) return current;
+            if (current.state() != ManagedWorktree.State.READY) {
+                throw new WorktreeConflictException("Reconcile the interrupted worktree operation before removing it");
+            }
+            requireWorktreeIdle(parentProjectId);
+            requireWorktreeIdle(current.projectId());
+            for (long offset = 0; ; offset += 1000) {
+                List<ManagedWorktree> children = store.listManagedWorktrees(current.projectId(), 1000, offset);
+                if (children.stream().anyMatch(child -> child.state() != ManagedWorktree.State.REMOVED)) {
+                    throw new WorktreeConflictException("Remove this checkout's managed child worktrees before removing their source");
+                }
+                if (children.size() < 1000) break;
+            }
+            ManagedGitWorktrees.verifyOwned(root, current);
+            ManagedGitWorktrees.requireClean(current);
+            ManagedWorktree removing = store.transitionManagedWorktree(current.id(), current.state(),
+                    ManagedWorktree.State.REMOVING, null, Instant.now());
+            try {
+                ManagedGitWorktrees.remove(root, removing);
+                return store.transitionManagedWorktree(current.id(), ManagedWorktree.State.REMOVING,
+                        ManagedWorktree.State.REMOVED, null, Instant.now());
+            } catch (RuntimeException failure) {
+                recordWorktreeFailure(removing, failure);
+                throw failure;
+            }
+        }
+    }
+
+    public ManagedWorktree reconcileManagedWorktree(UUID parentProjectId, UUID worktreeId, String confirmedWorkspace, boolean confirmedStopped) {
+        if (!confirmedStopped) throw new IllegalArgumentException("Confirm that the interrupted Git operation and its child processes have stopped");
+        synchronized (dispatchGate) {
+            Path root = authorizedRepository(parentProjectId);
+            ManagedWorktree current = managedWorktree(parentProjectId, worktreeId, confirmedWorkspace);
+            if (current.state() == ManagedWorktree.State.REMOVED || current.state() == ManagedWorktree.State.READY) return current;
+            if (current.state() != ManagedWorktree.State.RECOVERY_REQUIRED) {
+                throw new WorktreeConflictException("The worktree operation is still in progress");
+            }
+            requireWorktreeIdle(parentProjectId);
+            requireWorktreeIdle(current.projectId());
+            ManagedWorktree.State recovered;
+            if (ManagedGitWorktrees.missing(root, current)) {
+                recovered = ManagedWorktree.State.REMOVED;
+            } else {
+                ManagedGitWorktrees.verifyOwned(root, current);
+                ManagedGitWorktrees.requireClean(current);
+                recovered = ManagedWorktree.State.READY;
+            }
+            // Recovery never restores the execution grant or resets/deletes files.
+            return store.transitionManagedWorktree(current.id(), current.state(), recovered, null, Instant.now());
+        }
+    }
+
+    private ManagedWorktree managedWorktree(UUID parentProjectId, UUID worktreeId, String confirmedWorkspace) {
+        ManagedWorktree value = store.findManagedWorktree(worktreeId)
+                .filter(worktree -> worktree.parentProjectId().equals(parentProjectId))
+                .orElseThrow(() -> new StoreNotFoundException("Managed worktree not found for this project"));
+        if (confirmedWorkspace == null || !Path.of(confirmedWorkspace).isAbsolute()
+                || !Path.of(confirmedWorkspace).normalize().equals(Path.of(value.workspace()))) {
+            throw new IllegalArgumentException("confirmedWorkspace must match the managed worktree's recorded absolute directory");
+        }
+        return value;
+    }
+
+    private Path authorizedRepository(UUID projectId) {
+        Project source = project(projectId);
+        requireManagedWorktreeReady(projectId);
+        Path root = canonicalWorkspace(source);
+        WorkspaceAuthorization grant = workspaceAuthorization(projectId);
+        if (!grant.authorized() || !Path.of(grant.workspace()).equals(root)) {
+            throw new WorkspaceAuthorizationException("Authorize the source repository before managing its worktrees");
+        }
+        return root;
+    }
+
+    private void requireWorktreeIdle(UUID projectId) {
+        if (store.findWorkspaceGuard(projectId).isPresent() || store.hasUnfinishedRuns(projectId) || store.hasActiveWorkflow(projectId)
+                || activeWorkspaceProjects.containsKey(projectId)
+                || activeSessions.keySet().stream().map(store::findSession)
+                    .anyMatch(session -> session.isPresent() && session.get().projectId().equals(projectId))) {
+            throw new WorktreeConflictException("Finish or cancel queued/active attempts and reconcile retained guards before managing this worktree");
+        }
+    }
+
+    private void requireManagedWorktreeReady(UUID projectId) {
+        store.findManagedWorktreeForProject(projectId).ifPresent(worktree -> {
+            if (worktree.state() != ManagedWorktree.State.READY) {
+                throw new WorktreeConflictException("This managed worktree is not ready; reconcile it before granting access or starting work");
+            }
+        });
+    }
+
+    private void recordWorktreeFailure(ManagedWorktree current, RuntimeException failure) {
+        String problem = failure instanceof WorktreeConflictException ? failure.getMessage()
+                : "The operation did not complete; inspect and reconcile this worktree before use";
+        try {
+            store.transitionManagedWorktree(current.id(), current.state(), ManagedWorktree.State.RECOVERY_REQUIRED, problem, Instant.now());
+        } catch (RuntimeException persistence) {
+            failure.addSuppressed(persistence);
+        }
     }
 
     public WorkspaceExecutionGuard executionGuard(UUID projectId) {
@@ -124,13 +315,58 @@ public final class ExecutionService implements AutoCloseable {
         project(projectId);
         if (!confirmedStopped) throw new IllegalArgumentException("Confirm that the prior provider and its tools have stopped");
         synchronized (dispatchGate) {
+            if (isEngineeringRun(runId)) throw new StoreConflictException("Engineering operations require their dedicated stopped-process and target reconciliation");
+            requireStoppedWorkspace(projectId, runId);
+            return store.reconcileWorkspaceGuard(projectId, runId);
+        }
+    }
+
+    /** Shares dispatch/authorization exclusion while preparing and atomically submitting a fixed plan. */
+    public <T> T withEngineeringWorkspace(UUID projectId, java.util.function.Function<Project, T> action) {
+        ensureOpen();
+        requireAvailable(requiredRuntime(EngineeringProtocol.RUNTIME_ID));
+        synchronized (dispatchGate) {
+            ensureOpen();
+            Path canonical = authorizedRepository(projectId);
+            requireWorktreeIdle(projectId);
+            if (activeWorkspacePaths.values().stream().anyMatch(path -> canonical.startsWith(path) || path.startsWith(canonical))) {
+                throw new StoreConflictException("Another execution still owns an overlapping engineering workspace");
+            }
+            WorkspaceAuthorization grant = workspaceAuthorization(projectId);
+            T result = action.apply(project(projectId));
+            if (!grant.equals(workspaceAuthorization(projectId))) throw new WorkspaceAuthorizationException("Workspace authorization changed during engineering review");
+            return result;
+        }
+    }
+
+    /** The operator's two observations and release of the original guard commit together. */
+    public EngineeringProtocol.Reconciliation reconcileEngineering(UUID executionId, boolean confirmedStopped,
+            boolean confirmedTargetReviewed, String notes) {
+        ensureOpen();
+        if (!confirmedStopped || !confirmedTargetReviewed) throw new IllegalArgumentException("Confirm stopped owned processes and inspection of the operation's actual target effects");
+        EngineeringProtocol.text(notes, "reconciliation notes", 4096);
+        if (!(store instanceof EngineeringStore engineering)) throw new StoreConflictException("Engineering persistence is unavailable");
+        synchronized (dispatchGate) {
+            EngineeringProtocol.Execution execution = engineering.findExecution(executionId)
+                    .orElseThrow(() -> new StoreNotFoundException("Engineering execution not found"));
+            requireStoppedWorkspace(execution.projectId(), execution.runId());
+            return engineering.reconcileEngineeringExecution(executionId, notes, Instant.now());
+        }
+    }
+
+    private void requireStoppedWorkspace(UUID projectId, UUID runId) {
             WorkspaceExecutionGuard guard = store.findWorkspaceGuard(projectId)
                     .orElseThrow(() -> new StoreNotFoundException("Workspace guard not found"));
             ManagedRun attempt = requiredRun(runId);
             if (!guard.runId().equals(runId) || attempt.run().state() != RunState.PAUSED || active.containsKey(runId)) {
                 throw new StoreConflictException("Only the matching inactive paused execution can be reconciled");
             }
-            store.runtimeStartEvent(runId).ifPresent(event -> {
+            AgentRuntime runtime = requiredRuntime(session(attempt.run().sessionId()).runtimeId());
+            if (runtime instanceof RemoteRuntime remote) {
+                // Remote process identifiers belong to another host. Reconcile that lease's
+                // explicit stopped-process assertion before releasing the local scope anchor.
+                remote.reconcileRun(runId, true);
+            } else store.runtimeStartEvent(runId).ifPresent(event -> {
                 long pid = ((EventPayload.RuntimeStarted) event.payload()).processId();
                 ProcessHandle.of(pid).filter(ProcessHandle::isAlive).ifPresent(process -> {
                     var born = process.info().startInstant();
@@ -142,8 +378,6 @@ public final class ExecutionService implements AutoCloseable {
                     }
                 });
             });
-            return store.reconcileWorkspaceGuard(projectId, runId);
-        }
     }
 
     public WorkspaceAuthorization authorizeWorkspace(UUID projectId, String confirmedWorkspace, boolean authorized) {
@@ -151,6 +385,7 @@ public final class ExecutionService implements AutoCloseable {
         synchronized (dispatchGate) {
             String workspace = workspaceAuthorization(projectId).workspace();
             if (authorized) {
+                requireManagedWorktreeReady(projectId);
                 Path canonical = canonicalWorkspace(project);
                 if (confirmedWorkspace == null) throw new IllegalArgumentException("workspace confirmation is required");
                 try {
@@ -221,7 +456,9 @@ public final class ExecutionService implements AutoCloseable {
     public Session createSession(UUID projectId, String runtimeId) {
         ensureOpen();
         project(projectId);
+        requireManagedWorktreeReady(projectId);
         String selected = runtimeId == null ? "stub" : runtimeId;
+        if (EngineeringProtocol.RUNTIME_ID.equals(selected)) throw new StoreConflictException("Submit a configured engineering execution to create its dedicated session");
         requireAvailable(requiredRuntime(selected));
         return store.createSession(new Session(UUID.randomUUID(), projectId, selected, Instant.now()));
     }
@@ -237,16 +474,202 @@ public final class ExecutionService implements AutoCloseable {
     }
 
     public ManagedRun startRun(UUID sessionId, String prompt, String scenario) {
+        return startRun(sessionId, prompt, scenario, null);
+    }
+
+    public ManagedRun startRun(UUID sessionId, String prompt, String scenario, String idempotencyKey) {
         ensureOpen();
-        Session session = session(sessionId);
         String selected = scenario == null ? "normal" : scenario;
-        validateExecution(session, selected);
-        return newAttempt(sessionId, prompt, selected, null);
+        validateInput(prompt, selected);
+        IdempotencyRequest request = IdempotencyRequest.of("start", sessionId, idempotencyKey, prompt, selected);
+        var existing = store.findIdempotentRun(request);
+        if (existing.isPresent()) return existing.get();
+        Session session = session(sessionId);
+        if (EngineeringProtocol.RUNTIME_ID.equals(session.runtimeId())) throw new StoreConflictException("Engineering sessions cannot start generic attempts; submit a new immutable engineering plan");
+        AgentRuntime runtime = requiredRuntime(session.runtimeId());
+        requireAvailable(runtime);
+        synchronized (dispatchGate) {
+            ensureOpen();
+            if (store.workflowOwnsSession(sessionId) || store.hasActiveWorkflow(session.projectId())) {
+                throw new StoreConflictException("This session or workspace belongs to a workflow; use its graph controls and a new session for later independent work");
+            }
+            validateWorkspaceExecution(session, selected, runtime);
+            return newAttempt(sessionId, prompt, selected, null, request);
+        }
+    }
+
+    /** Creates all graph attempts and their dependency bindings in one storage transaction. */
+    public Workflow createWorkflow(UUID projectId, String name, int maxConcurrency,
+                                   List<WorkflowNodeInput> input, String idempotencyKey) {
+        ensureOpen();
+        List<WorkflowNodeInput> nodes = List.copyOf(input);
+        Workflow.validateInputs(name, maxConcurrency, nodes);
+        String fingerprint = workflowFingerprint(projectId, name, maxConcurrency, nodes);
+        var replay = store.findIdempotentWorkflow(projectId, idempotencyKey, fingerprint);
+        if (replay.isPresent()) return replay.get();
+        // Runtime installation probes can block and do not hold the dispatch/approval gate.
+        for (WorkflowNodeInput node : nodes) {
+            AgentRuntime runtime = requiredRuntime(session(node.sessionId()).runtimeId());
+            if (EngineeringProtocol.RUNTIME_ID.equals(runtime.descriptor().id())) throw new StoreConflictException("Engineering plans cannot be detached into local multi-agent graphs");
+            if (runtime.descriptor().capabilities().contains(RuntimeCapability.REMOTE_EXECUTION)) {
+                throw new IllegalArgumentException("Local workflow DAGs cannot verify remote worktrees; use an independent remote session");
+            }
+            requireAvailable(runtime);
+        }
+        synchronized (dispatchGate) {
+            ensureOpen();
+            replay = store.findIdempotentWorkflow(projectId, idempotencyKey, fingerprint);
+            if (replay.isPresent()) return replay.get();
+            Path root = authorizedRepository(projectId);
+            requireWorktreeIdle(projectId);
+            Instant now = Instant.now();
+            List<WorkflowNode> bound = new ArrayList<>();
+            List<ManagedRun> attempts = new ArrayList<>();
+            Set<UUID> projects = new HashSet<>();
+            List<Path> paths = new ArrayList<>();
+            String common = null, base = null;
+            Map<UUID, WorkspaceAuthorization> grants = new LinkedHashMap<>();
+            grants.put(projectId, workspaceAuthorization(projectId));
+            for (WorkflowNodeInput node : nodes) {
+                Session session = session(node.sessionId());
+                ManagedWorktree worktree = store.findManagedWorktreeForProject(session.projectId())
+                        .orElseThrow(() -> new WorktreeConflictException("Each workflow node requires an existing managed worktree"));
+                if (!worktree.parentProjectId().equals(projectId) || worktree.state() != ManagedWorktree.State.READY
+                        || !projects.add(session.projectId())) {
+                    throw new WorktreeConflictException("Nodes must use distinct READY managed worktrees of the selected parent project");
+                }
+                requireWorktreeIdle(session.projectId());
+                Path path = canonicalWorkspace(project(session.projectId()));
+                WorkspaceAuthorization grant = workspaceAuthorization(session.projectId());
+                if (!grant.authorized() || !grant.workspace().equals(path.toString()) || !worktree.workspace().equals(path.toString())) {
+                    throw new WorkspaceAuthorizationException("Each node needs independent authorization for its exact canonical managed worktree");
+                }
+                grants.put(session.projectId(), grant);
+                if (paths.stream().anyMatch(old -> path.startsWith(old) || old.startsWith(path))) {
+                    throw new WorktreeConflictException("Workflow workspaces must be distinct and must not overlap");
+                }
+                paths.add(path);
+                ManagedGitWorktrees.verifyOwned(root, worktree);
+                String observedCommon = WorkflowGitEvidence.requireCleanBase(path, worktree.baseCommit());
+                if (!observedCommon.equals(worktree.commonDirectory())) {
+                    throw new WorktreeConflictException("The recorded worktree repository identity changed");
+                }
+                if (common == null) { common = observedCommon; base = worktree.baseCommit(); }
+                if (!common.equals(observedCommon) || !base.equals(worktree.baseCommit())) {
+                    throw new WorktreeConflictException("All workflow nodes require the same repository and exact base commit");
+                }
+                validateWorkspaceExecution(session, node.scenario(), requiredRuntime(session.runtimeId()));
+                Run run = Run.queued(UUID.randomUUID(), session.id(), now);
+                attempts.add(new ManagedRun(run, node.prompt(), node.scenario(), null));
+                bound.add(new WorkflowNode(node.key(), session.id(), session.projectId(), run.id(), node.dependsOn(),
+                        path.toString(), worktree.branch(), worktree.baseCommit(), RunState.QUEUED, session.runtimeId()));
+            }
+            for (var grant : grants.entrySet()) {
+                if (!workspaceAuthorization(grant.getKey()).equals(grant.getValue())) {
+                    throw new WorkspaceAuthorizationException("Workspace authorization changed during graph review");
+                }
+            }
+            Workflow workflow = new Workflow(UUID.randomUUID(), projectId, name, maxConcurrency, Workflow.State.RUNNING,
+                    bound, now, now, null);
+            return store.createWorkflow(workflow, attempts, idempotencyKey, fingerprint);
+        }
+    }
+
+    public List<Workflow> workflows(UUID projectId, int limit, long offset) {
+        ensureOpen();
+        if (projectId != null) project(projectId);
+        return store.listWorkflows(projectId, limit, offset);
+    }
+
+    public Workflow workflow(UUID id) {
+        ensureOpen();
+        return store.findWorkflow(id).orElseThrow(() -> new StoreNotFoundException("Workflow not found"));
+    }
+
+    /** A durable graph freeze precedes cancellation of any owned node process. */
+    public Workflow cancelWorkflow(UUID id) {
+        ensureOpen();
+        synchronized (dispatchGate) {
+            Workflow frozen = store.requestWorkflowCancellation(id, Instant.now());
+            for (WorkflowNode node : frozen.nodes()) {
+                ManagedRun attempt = requiredRun(node.runId());
+                if (attempt.run().state().isTerminal()) continue;
+                if (attempt.run().state() == RunState.PAUSED && store.findWorkspaceGuard(node.projectId()).isPresent()) {
+                    // Uncertain process effects remain guarded until explicit stopped-process reconciliation.
+                    continue;
+                }
+                cancel(node.runId());
+            }
+            return workflow(id);
+        }
+    }
+
+    /** Serializes evidence with new dispatch, starts and grants; external filesystem edits are rechecked by the capture helper. */
+    public <T> T withWorkflowEvidence(UUID id, java.util.function.Function<Workflow, T> capture) {
+        Objects.requireNonNull(capture, "capture");
+        synchronized (dispatchGate) {
+            ensureOpen();
+            Workflow workflow = workflow(id);
+            Map<UUID, WorkspaceAuthorization> grants = reviewWorkflowEvidenceWorkspaces(workflow);
+            T result = capture.apply(workflow);
+            if (!reviewWorkflowEvidenceWorkspaces(workflow).equals(grants)) {
+                throw new WorkspaceAuthorizationException("Workspace authorization changed while evidence was captured");
+            }
+            return result;
+        }
+    }
+
+    private Map<UUID, WorkspaceAuthorization> reviewWorkflowEvidenceWorkspaces(Workflow workflow) {
+        Path root = authorizedRepository(workflow.projectId());
+        requireWorktreeIdle(workflow.projectId());
+        Map<UUID, WorkspaceAuthorization> grants = new LinkedHashMap<>();
+        grants.put(workflow.projectId(), workspaceAuthorization(workflow.projectId()));
+        for (WorkflowNode node : workflow.nodes()) {
+            if (!requiredRun(node.runId()).run().state().isTerminal()) {
+                throw new StoreConflictException("Every node must end before capturing verification evidence");
+            }
+            requireWorktreeIdle(node.projectId());
+            Path canonical = canonicalWorkspace(project(node.projectId()));
+            if (activeWorkspacePaths.values().stream().anyMatch(path -> path.startsWith(canonical) || canonical.startsWith(path))) {
+                throw new StoreConflictException("A worker still owns a related workspace");
+            }
+            WorkspaceAuthorization grant = workspaceAuthorization(node.projectId());
+            if (!grant.authorized() || !grant.workspace().equals(canonical.toString()) || !node.workspace().equals(canonical.toString())) {
+                throw new WorkspaceAuthorizationException("Evidence requires unchanged authorized workspace identities");
+            }
+            ManagedWorktree worktree = store.findManagedWorktreeForProject(node.projectId()).orElseThrow();
+            if (!worktree.parentProjectId().equals(workflow.projectId()) || worktree.state() != ManagedWorktree.State.READY
+                    || !worktree.workspace().equals(node.workspace()) || !worktree.branch().equals(node.branch())
+                    || !worktree.baseCommit().equals(node.baseCommit())) {
+                throw new WorktreeConflictException("The node's recorded managed worktree identity changed");
+            }
+            ManagedGitWorktrees.verifyOwned(root, worktree);
+            grants.put(node.projectId(), grant);
+        }
+        return Map.copyOf(grants);
+    }
+
+    private static String workflowFingerprint(UUID projectId, String name, int maxConcurrency, List<WorkflowNodeInput> nodes) {
+        List<String> parts = new ArrayList<>(List.of("workflow-v1", projectId.toString(), name, Integer.toString(maxConcurrency), Integer.toString(nodes.size())));
+        for (WorkflowNodeInput node : nodes) {
+            parts.addAll(List.of(node.key(), node.sessionId().toString(), node.prompt(), node.scenario(), Integer.toString(node.dependsOn().size())));
+            parts.addAll(node.dependsOn());
+        }
+        // Reuse the canonical length-prefixed UTF-8 encoder; the action is not persisted in run_idempotency.
+        return IdempotencyRequest.of("start", projectId, "workflow-fingerprint", parts.toArray(String[]::new)).fingerprint();
     }
 
     public ManagedRun run(UUID id) {
         ensureOpen();
         return requiredRun(id);
+    }
+
+    /** True until the owning runtime session has returned and its cleanup has completed.
+     * Remote bridges must not treat a persisted terminal event alone as stopped resources. */
+    public boolean executionActive(UUID id) {
+        ensureOpen();
+        requiredRun(id);
+        return active.containsKey(id);
     }
 
     public List<ManagedRun> runs(UUID sessionId, int limit, long offset) {
@@ -262,7 +685,7 @@ public final class ExecutionService implements AutoCloseable {
         synchronized (dispatchGate) {
             ManagedRun current = requiredRun(id);
             AgentRuntime runtime = requiredRuntime(session(current.run().sessionId()).runtimeId());
-            if (requiresWorkspace(runtime) && current.run().state() == RunState.PAUSED
+            if ((requiresWorkspace(runtime) || store.workflowForRun(id).isPresent()) && current.run().state() == RunState.PAUSED
                     && store.findWorkspaceGuard(session(current.run().sessionId()).projectId()).isPresent()) {
                 throw new StoreConflictException("Reconcile the interrupted workspace before canceling its paused attempt");
             }
@@ -281,13 +704,122 @@ public final class ExecutionService implements AutoCloseable {
     }
 
     public ManagedRun retry(UUID id) {
+        return retry(id, null);
+    }
+
+    public ManagedRun retry(UUID id, String idempotencyKey) {
+        ensureOpen();
+        requireIndependentAttempt(id);
+        IdempotencyRequest request = IdempotencyRequest.of("retry", id, idempotencyKey);
+        var existing = store.findIdempotentRun(request);
+        if (existing.isPresent()) return existing.get();
         ManagedRun previous = run(id);
         if (!previous.run().state().isTerminal() && previous.run().state() != RunState.PAUSED) {
             throw new StoreConflictException("Only a terminal or paused attempt can be retried");
         }
-        validateExecution(session(previous.run().sessionId()), previous.scenario());
-        return newAttempt(previous.run().sessionId(), previous.prompt(), previous.scenario(), id);
+        Session session = session(previous.run().sessionId());
+        AgentRuntime runtime = requiredRuntime(session.runtimeId());
+        requireAvailable(runtime);
+        synchronized (dispatchGate) {
+            ensureOpen();
+            validateWorkspaceExecution(session, previous.scenario(), runtime);
+            return newAttempt(previous.run().sessionId(), previous.prompt(), previous.scenario(), id, request);
+        }
     }
+
+    /** Requests a cooperative stop only after the runtime has committed its next safe checkpoint. */
+    public ManagedRun pause(UUID id) {
+        ensureOpen();
+        synchronized (dispatchGate) {
+            ManagedRun current = requiredRun(id);
+            AgentRuntime runtime = requiredRuntime(session(current.run().sessionId()).runtimeId());
+            if (!runtime.descriptor().capabilities().contains(RuntimeCapability.RESUME)) {
+                throw new RecoveryConflictException("This runtime does not support checkpoint pause or recovery.");
+            }
+            return store.requestCheckpointPause(id, eventTime(current, Instant.now()));
+        }
+    }
+
+    /** Returns recovery metadata only; stored prompts, tool results and checkpoint bodies stay private. */
+    public CheckpointStatus checkpoint(UUID id) {
+        ensureOpen();
+        synchronized (dispatchGate) {
+            ManagedRun current = requiredRun(id);
+            Session session = session(current.run().sessionId());
+            AgentRuntime runtime = requiredRuntime(session.runtimeId());
+            RunCheckpoint saved = store.findCheckpoint(id).orElse(null);
+            RunOperation pending = store.pendingOperation(id).orElse(null);
+            UUID continuation = store.resumedRunId(id).orElse(null);
+            String reason = null;
+            if (store.workflowForRun(id).isPresent()) {
+                reason = "Workflow nodes retain checkpoint evidence but cannot create a detached continuation. Inspect and cancel the graph before submitting a new graph.";
+            } else if (!runtime.descriptor().capabilities().contains(RuntimeCapability.RESUME)) {
+                reason = "This runtime does not support checkpoint recovery.";
+            } else if (continuation != null) {
+                reason = "This checkpoint already has a continuation; open that attempt.";
+            } else if (current.run().state() != RunState.PAUSED) {
+                reason = "Checkpoint recovery requires a paused attempt.";
+            } else if (active.containsKey(id)) {
+                reason = "The original worker is still stopping; wait for cleanup.";
+            } else if (current.cancellationRequestedAt() != null) {
+                reason = "A cancellation was requested; this attempt cannot be resumed.";
+            } else if (pending != null) {
+                reason = "An interrupted operation has an unconfirmed outcome. Inspect its effects; it cannot be replayed from this checkpoint.";
+            } else if (saved == null) {
+                reason = "No committed checkpoint is available for this attempt.";
+            } else if (!saved.runtimeId().equals(session.runtimeId())) {
+                reason = "The checkpoint runtime does not match this session.";
+            } else if (store.findWorkspaceGuard(session.projectId()).isPresent()) {
+                reason = "Reconcile the interrupted workspace after confirming that its owned processes have stopped.";
+            } else {
+                try { validateExecution(session, current.scenario()); }
+                catch (RuntimeUnavailableException unavailable) {
+                    reason = "The runtime is unavailable; inspect runtime status before recovery.";
+                } catch (WorkspaceAuthorizationException | WorktreeConflictException refused) {
+                    reason = "The workspace must have a matching active authorization and be ready for execution.";
+                }
+            }
+            CheckpointInfo info = saved == null ? null : new CheckpointInfo(saved.revision(), saved.checkpoint().format(),
+                    saved.sha256(), saved.checkpoint().summary(), saved.createdAt());
+            return new CheckpointStatus(id, info, pending, continuation, reason == null,
+                    reason == null ? "The committed checkpoint can continue after you review the current workspace. Runtime configuration is checked again before submission." : reason,
+                    store.isCheckpointPauseRequested(id));
+        }
+    }
+
+    /** Explicit continuation creates a new linked attempt and atomically consumes the source checkpoint. */
+    public ManagedRun resume(UUID id, boolean confirmWorkspaceReviewed, String idempotencyKey) {
+        ensureOpen();
+        requireIndependentAttempt(id);
+        if (!confirmWorkspaceReviewed) {
+            throw new IllegalArgumentException("confirmWorkspaceReviewed must be true after reviewing the current workspace and interrupted work");
+        }
+        IdempotencyRequest request = IdempotencyRequest.of("resume", id, idempotencyKey, "true");
+        synchronized (dispatchGate) {
+            var existing = store.findIdempotentRun(request);
+            if (existing.isPresent()) return existing.get();
+            CheckpointStatus status = checkpoint(id);
+            if (!status.recoverable()) throw new RecoveryConflictException(status.reason());
+            ManagedRun previous = requiredRun(id);
+            Session session = session(previous.run().sessionId());
+            AgentRuntime runtime = requiredRuntime(session.runtimeId());
+            RunCheckpoint saved = store.findCheckpoint(id).orElseThrow();
+            Project project = project(session.projectId());
+            // Native preflight validates version, policy, workspace identity and budget state without a model request.
+            try (RuntimeSession ignored = runtime.resumeSession(new SessionRequest(project), saved.checkpoint().content())) {
+                // The executing worker revalidates the immutable seed again at dispatch.
+            } catch (RuntimeException rejected) {
+                throw new RecoveryConflictException("The saved checkpoint is invalid or no longer matches this workspace and runtime configuration. No continuation was created.");
+            }
+            Run child = Run.queued(UUID.randomUUID(), session.id(), Instant.now());
+            return store.createResumedRun(new ManagedRun(child, previous.prompt(), previous.scenario(), id),
+                    id, saved.revision(), saved.sha256(), request);
+        }
+    }
+
+    public record CheckpointInfo(long revision, String format, String sha256, String summary, Instant createdAt) {}
+    public record CheckpointStatus(UUID runId, CheckpointInfo checkpoint, RunOperation pendingOperation,
+                                   UUID resumedRunId, boolean recoverable, String reason, boolean pauseRequested) {}
 
     public List<Approval> approvals(UUID runId) {
         run(runId);
@@ -304,15 +836,50 @@ public final class ExecutionService implements AutoCloseable {
         return store.readEvents(runId, after, limit);
     }
 
-    private ManagedRun newAttempt(UUID sessionId, String prompt, String scenario, UUID previousRunId) {
+    private ManagedRun newAttempt(UUID sessionId, String prompt, String scenario, UUID previousRunId,
+                                  IdempotencyRequest request) {
+        validateInput(prompt, scenario);
+        Run run = Run.queued(UUID.randomUUID(), sessionId, Instant.now());
+        return store.createRun(new ManagedRun(run, prompt, scenario, previousRunId), request);
+    }
+
+    private static void validateInput(String prompt, String scenario) {
         if (prompt == null || prompt.isBlank() || prompt.length() > MAX_PROMPT_CHARS) {
             throw new IllegalArgumentException("prompt must contain 1 to 16384 UTF-16 code units and not be blank");
         }
         if (!SCENARIOS.contains(scenario)) {
             throw new IllegalArgumentException("scenario must be normal, approval or wait");
         }
-        Run run = Run.queued(UUID.randomUUID(), sessionId, Instant.now());
-        return store.createRun(new ManagedRun(run, prompt, scenario, previousRunId));
+    }
+
+    private void requireIndependentAttempt(UUID runId) {
+        if (isEngineeringRun(runId)) throw new RecoveryConflictException("Engineering attempts cannot be retried or resumed. Inspect uncertain effects, reconcile their target and submit an explicitly reviewed new plan.");
+        if (store.workflowForRun(runId).isPresent()) {
+            throw new RecoveryConflictException("A workflow node cannot be retried or resumed outside its graph. Inspect and reconcile its workspace, cancel the graph, then submit an explicit new graph.");
+        }
+    }
+
+    private boolean isEngineeringRun(UUID runId) {
+        return EngineeringProtocol.RUNTIME_ID.equals(session(requiredRun(runId).run().sessionId()).runtimeId());
+    }
+
+    private Path validateWorkflowNodeWorkspace(ManagedRun run, Session session, Path defaultWorkspace) {
+        var workflowId = store.workflowForRun(run.run().id());
+        if (workflowId.isEmpty()) return defaultWorkspace;
+        Workflow graph = workflow(workflowId.get());
+        WorkflowNode node = graph.nodes().stream().filter(item -> item.runId().equals(run.run().id())).findFirst().orElseThrow();
+        Path canonical = canonicalWorkspace(project(session.projectId()));
+        WorkspaceAuthorization grant = workspaceAuthorization(session.projectId());
+        if (!grant.authorized() || !grant.workspace().equals(canonical.toString()) || !node.workspace().equals(canonical.toString())) {
+            throw new WorkspaceAuthorizationException("The workflow node workspace authorization or identity changed before dispatch");
+        }
+        Path root = authorizedRepository(graph.projectId());
+        ManagedWorktree worktree = store.findManagedWorktreeForProject(node.projectId()).orElseThrow();
+        ManagedGitWorktrees.verifyOwned(root, worktree);
+        if (!WorkflowGitEvidence.requireCleanBase(canonical, node.baseCommit()).equals(worktree.commonDirectory())) {
+            throw new WorktreeConflictException("Workflow repository identity changed before execution");
+        }
+        return canonical;
     }
 
     private void dispatchSafely() {
@@ -320,7 +887,7 @@ public final class ExecutionService implements AutoCloseable {
             return;
         }
         try {
-            for (ManagedRun candidate : store.queuedRuns(slots.availablePermits(), Set.copyOf(activeWorkspaceProjects.keySet()))) {
+            for (ManagedRun candidate : store.queuedRuns(slots.availablePermits(), dispatchBlockedProjects())) {
                 UUID id = candidate.run().id();
                 UUID sessionId = candidate.run().sessionId();
                 Session metadata = store.findSession(sessionId).orElseThrow();
@@ -337,12 +904,25 @@ public final class ExecutionService implements AutoCloseable {
                 // Closing and claim/submission cannot cross: once shutdown starts, no queued
                 // attempt can be claimed after the shutdown recovery pass.
                 synchronized (dispatchGate) {
+                    var workflowId = store.workflowForRun(id);
+                    if (workflowId.isPresent()) {
+                        Workflow graph = workflow(workflowId.get());
+                        // A terminal event can precede RuntimeSession.close(). Retain the graph
+                        // slot until the actual worker finally releases all of its local ownership.
+                        long owned = graph.nodes().stream().filter(node -> active.containsKey(node.runId())).count();
+                        if (owned >= graph.maxConcurrency()) continue;
+                        WorkflowNode scheduled = graph.nodes().stream().filter(node -> node.runId().equals(id)).findFirst().orElseThrow();
+                        if (graph.nodes().stream().anyMatch(node -> scheduled.dependsOn().contains(node.key()) && active.containsKey(node.runId()))) {
+                            continue;
+                        }
+                    }
                     if (closing.get() || !slots.tryAcquire()) {
                         break;
                     }
                     Path workspace = null;
                     try {
-                        workspace = validateWorkspaceExecution(metadata, candidate.scenario(), runtime);
+                        workspace = validateWorkflowNodeWorkspace(candidate, metadata,
+                                validateWorkspaceExecution(metadata, candidate.scenario(), runtime));
                     } catch (RuntimeException rejected) {
                         failAttempt(id, rejected);
                         slots.release();
@@ -392,6 +972,28 @@ public final class ExecutionService implements AutoCloseable {
         }
     }
 
+    /** Exclude in-memory cleanup owners before the SQL page limit, so an old blocked node
+     * cannot repeatedly hide ready work belonging to a different graph. Claims still recheck. */
+    private Set<UUID> dispatchBlockedProjects() {
+        Set<UUID> owners = Set.copyOf(active.keySet());
+        Set<UUID> blocked = new HashSet<>(activeWorkspaceProjects.keySet());
+        Set<UUID> graphs = new HashSet<>();
+        for (UUID runId : owners) store.workflowForRun(runId).ifPresent(graphs::add);
+        for (UUID graphId : graphs) {
+            Workflow graph = workflow(graphId);
+            Set<String> ownedKeys = new HashSet<>();
+            for (WorkflowNode node : graph.nodes()) {
+                if (owners.contains(node.runId())) ownedKeys.add(node.key());
+            }
+            for (WorkflowNode node : graph.nodes()) {
+                if (ownedKeys.size() >= graph.maxConcurrency() || node.dependsOn().stream().anyMatch(ownedKeys::contains)) {
+                    blocked.add(node.projectId());
+                }
+            }
+        }
+        return Set.copyOf(blocked);
+    }
+
     private void executeAttempt(ManagedRun attempt, Session metadata, AgentRuntime runtime, CancellationSource cancellation) {
         UUID id = attempt.run().id();
         try {
@@ -413,11 +1015,19 @@ public final class ExecutionService implements AutoCloseable {
             }
             Project project = store.findProject(metadata.projectId()).orElseThrow();
             validateExecution(metadata, attempt.scenario());
-            try (RuntimeSession runtimeSession = runtime.openSession(new SessionRequest(project))) {
-                Run result = runtimeSession.execute(new RunRequest(id, attempt.prompt()),
-                        event -> acceptRuntimeEvent(id, runtime.descriptor().id(), event), cancellation,
-                        (request, token) -> providerApproval(id, request,
-                                () -> cancellation.isCancellationRequested() || token.isCancellationRequested()));
+            var seed = store.findResumeCheckpoint(id);
+            try (RuntimeSession runtimeSession = seed.isPresent()
+                    ? runtime.resumeSession(new SessionRequest(project), seed.get().checkpoint().content())
+                    : runtime.openSession(new SessionRequest(project))) {
+                java.util.function.Consumer<RuntimeEvent> observer =
+                        event -> acceptRuntimeEvent(id, runtime.descriptor().id(), event);
+                io.execvori.runtime.spi.ApprovalHandler approvals = (request, token) -> providerApproval(id, request,
+                        () -> cancellation.isCancellationRequested() || token.isCancellationRequested());
+                Run result = (runtime.descriptor().capabilities().contains(RuntimeCapability.RESUME)
+                        || runtime.descriptor().capabilities().contains(RuntimeCapability.DURABLE_OPERATIONS))
+                        ? runtimeSession.execute(new RunRequest(id, attempt.prompt()), observer, cancellation,
+                                approvals, journal(id))
+                        : runtimeSession.execute(new RunRequest(id, attempt.prompt()), observer, cancellation, approvals);
                 if (!closing.get() && !requiredRun(id).run().state().isTerminal()) {
                     throw new IllegalStateException("Runtime returned without a committed terminal event: " + result.state());
                 }
@@ -427,10 +1037,15 @@ public final class ExecutionService implements AutoCloseable {
             if (!closing.get()) {
                 cancelAfterInterruption(id);
             }
+        } catch (RuntimePauseException paused) {
+            if (!closing.get()) {
+                store.pauseRun(id, "Paused after committing a checkpoint and stopping local runtime resources. Review and reconcile the workspace before continuing.",
+                        eventTime(requiredRun(id), Instant.now()));
+            }
         } catch (RuntimeCleanupException uncertain) {
             LOG.log(System.Logger.Level.ERROR, "Runtime cleanup is unconfirmed for run " + id, uncertain);
             if (!closing.get()) {
-                store.pauseRun(id, "Provider cleanup could not be confirmed. Reconcile this workspace before further execution.",
+                store.pauseRun(id, "Runtime cleanup or durable operation completion could not be confirmed. Review the pending operation and reconcile this workspace before further execution.",
                         eventTime(requiredRun(id), Instant.now()));
             }
         } catch (StoreConflictException race) {
@@ -451,6 +1066,48 @@ public final class ExecutionService implements AutoCloseable {
             activeWorkspacePaths.remove(id);
             slots.release();
         }
+    }
+
+    /** Persistence is synchronous: an operation never starts before its durable intent commits. */
+    private RuntimeJournal journal(UUID id) {
+        return new RuntimeJournal() {
+            private void checkPause() {
+                if (closing.get()) throw new RuntimePauseException("The local controller is shutting down.");
+                if (store.isCheckpointPauseRequested(id) && store.pendingOperation(id).isEmpty()) {
+                    throw new RuntimePauseException("Checkpoint pause requested.");
+                }
+            }
+
+            private void persist(Runnable operation, boolean before) {
+                synchronized (dispatchGate) {
+                    try {
+                        // Closing already suppresses runtime events. Never commit a checkpoint whose
+                        // usage/tool evidence could have been discarded during that shutdown window.
+                        if (closing.get()) throw new RuntimeCleanupException("The controller stopped accepting operation evidence.");
+                        if (before) checkPause();
+                        operation.run();
+                        checkPause();
+                    } catch (RuntimePauseException pause) {
+                        throw pause;
+                    } catch (RuntimeException failure) {
+                        // A failed acknowledgement is not proof that a database commit or tool effect did not happen.
+                        throw new RuntimeCleanupException("The native operation journal could not confirm a durable checkpoint; retain workspace ownership for review.");
+                    }
+                }
+            }
+
+            @Override public void save(RuntimeCheckpoint checkpoint) {
+                persist(() -> store.saveCheckpoint(id, checkpoint, eventTime(requiredRun(id), Instant.now())), false);
+            }
+            @Override public void begin(String operationId, String kind, String description) {
+                persist(() -> store.beginOperation(id, operationId, kind, description,
+                        eventTime(requiredRun(id), Instant.now())), true);
+            }
+            @Override public void complete(String operationId, RuntimeCheckpoint checkpoint) {
+                persist(() -> store.completeOperation(id, operationId, checkpoint,
+                        eventTime(requiredRun(id), Instant.now())), false);
+            }
+        };
     }
 
     private boolean approvalGate(UUID id, CancellationSource cancellation) throws InterruptedException {
@@ -490,8 +1147,10 @@ public final class ExecutionService implements AutoCloseable {
                 throw new IllegalArgumentException("Runtime cannot bypass control-plane state transitions");
             }
             if (event.type() == EventType.APPROVAL_REQUESTED || event.type() == EventType.APPROVAL_RESOLVED
-                    || event.type() == EventType.CANCELLATION_REQUESTED) {
-                throw new IllegalArgumentException("Runtime must use the approval/cancellation control boundary");
+                    || event.type() == EventType.CANCELLATION_REQUESTED || event.type() == EventType.CHECKPOINT_SAVED
+                    || event.type() == EventType.OPERATION_STARTED || event.type() == EventType.RUN_RESUMED
+                    || event.type() == EventType.CHECKPOINT_PAUSE_REQUESTED) {
+                throw new IllegalArgumentException("Runtime must use the approval, cancellation and checkpoint control boundaries");
             }
             RunState next = event.payload() instanceof EventPayload.RunFinished finished
                     ? finished.state() : current.run().state();
@@ -558,6 +1217,7 @@ public final class ExecutionService implements AutoCloseable {
     }
 
     private Path validateWorkspaceExecution(Session session, String scenario, AgentRuntime runtime) {
+        requireManagedWorktreeReady(session.projectId());
         if (!requiresWorkspace(runtime)) return null;
         if (!"normal".equals(scenario)) throw new IllegalArgumentException("Fixture scenarios are only available for the stub");
         Project project = store.findProject(session.projectId()).orElseThrow();
@@ -600,7 +1260,10 @@ public final class ExecutionService implements AutoCloseable {
     private void cancelAfterInterruption(UUID id) {
         try {
             if (!requiredRun(id).run().state().isTerminal()) {
-                store.cancelRun(id, Instant.now());
+                if (store.pendingOperation(id).isPresent()) store.pauseRun(id,
+                        "An operation outcome remains unconfirmed after interruption. Inspect its effects before reconciliation; the operation will not be replayed.",
+                        eventTime(requiredRun(id), Instant.now()));
+                else store.cancelRun(id, Instant.now());
             }
         } catch (RuntimeException error) {
             LOG.log(System.Logger.Level.ERROR, "Unable to record interrupted fixture cancellation", error);
@@ -612,6 +1275,11 @@ public final class ExecutionService implements AutoCloseable {
         try {
             ManagedRun current = requiredRun(id);
             if (!current.run().state().isTerminal() && current.run().state() != RunState.PAUSED) {
+                if (store.pendingOperation(id).isPresent()) {
+                    store.pauseRun(id, "Execution stopped with an unconfirmed operation outcome. Retain its workspace guard and inspect the target before reconciliation.",
+                            eventTime(current, Instant.now()));
+                    return;
+                }
                 store.append(id, UUID.randomUUID(), "control", EventType.RUN_FINISHED,
                         new EventPayload.RunFinished(RunState.FAILED, "Execution failed. See local diagnostics."),
                         current.run().state(), RunState.FAILED, eventTime(current, Instant.now()));

@@ -1,6 +1,7 @@
 export interface Project { id: string; name: string; workspace: string; createdAt: string }
 export interface Session { id: string; projectId: string; runtimeId: string; createdAt: string }
 export interface Runtime { id: string; available: boolean; version: string; message: string }
+export interface RuntimeDescriptor { id: string; name: string; version: string; capabilities: string[] }
 export interface ManagedRun {
   run: { id: string; sessionId: string; state: string; createdAt: string; updatedAt?: string }
   prompt: string; scenario: string; previousRunId: string | null; cancellationRequestedAt: string | null
@@ -8,19 +9,73 @@ export interface ManagedRun {
 export interface Approval { id: string; runId: string; description: string; status: string; createdAt: string }
 export interface Artifact { id: string; runId: string; name: string; byteCount: number; sha256: string; truncated: boolean; provenance: string }
 export interface ExecutionEvent { sequence: number; eventId: string; runId: string; type: string; timestamp: string; payload: Record<string, unknown> }
+export interface Worktree { path: string; head: string | null; branch: string | null; detached: boolean; bare: boolean; locked: boolean; prunable: boolean; current: boolean }
+export interface ManagedWorktree {
+  id: string; parentProjectId: string; projectId: string; sessionId: string; workspace: string;
+  branch: string; baseCommit: string; state: 'CREATING'|'READY'|'REMOVING'|'REMOVED'|'RECOVERY_REQUIRED';
+  commonDirectory: string; problem: string | null; createdAt: string; updatedAt: string
+}
 export interface Grant { authorized: boolean; workspace: string }
+export interface RuntimeContextView {
+  runtimeId: string; supported: boolean; workspace: string; snapshotSha256: string;
+  instructions: {path: string; scope: string; sha256: string}[];
+  skills: {name: string; version: string; description: string; path: string; sha256: string}[];
+  mcpServers: {id: string; allowedTools: string[]; environmentNames: string[]; transport: string}[];
+  precedence: string[]; boundary: string
+}
 export interface Guard { runId: string; workspace: string; acquiredAt: string }
+export type WorkflowState = 'RUNNING'|'PAUSED'|'FAILED'|'CANCELING'|'CANCELED'|'REVIEW_REQUIRED'
+export interface WorkflowNodeInput {
+  key: string; sessionId: string; prompt: string; scenario: 'normal'|'approval'|'wait'; dependsOn: string[]
+}
+export interface WorkflowInput { projectId: string; name: string; maxConcurrency: number; nodes: WorkflowNodeInput[] }
+export interface WorkflowNode {
+  key: string; sessionId: string; projectId: string; runId: string; dependsOn: string[];
+  workspace: string; branch: string; baseCommit: string; runState: string; runtimeId: string
+}
+export interface Workflow {
+  id: string; projectId: string; name: string; maxConcurrency: number; state: WorkflowState;
+  nodes: WorkflowNode[]; createdAt: string; updatedAt: string; problem: string | null
+}
+export interface WorkflowEvidence { workflowId: string; content: string; sha256: string; createdAt: string }
+export interface CheckpointStatus {
+  runId: string;
+  checkpoint: {revision: number; format: string; sha256: string; summary: string; createdAt: string} | null;
+  pendingOperation: {operationId: string; kind: string; description: string; startedAt: string} | null;
+  resumedRunId: string | null; recoverable: boolean; reason: string; pauseRequested: boolean
+}
+export interface WorkerWorkspace { id: string; path: string; runtimes: string[] }
+export interface RemoteWorker {
+  id: string; name: string; createdAt: string; lastSeenAt: string | null; revokedAt: string | null;
+  bootId: string | null; workspaces: WorkerWorkspace[]
+}
+export interface WorkerEnrollment { id: string; token: string; expiresAt: string }
+export interface RemoteBinding {
+  projectId: string; workerId: string; workspaceId: string; runtimeId: string; revision: number; createdAt: string
+}
+export interface WorkerGateway {
+  enabled: boolean; listening: boolean; address: string; port: number; tls: boolean;
+  certificateSha256: string | null; leaseSeconds: number
+}
+export interface WorkerLease {
+  id: string; runId: string; projectId: string; workerId: string; bootId: string; workspaceId: string; runtimeId: string;
+  bindingRevision: number; generation: number; prompt: string; state: 'OFFERED'|'ACTIVE'|'CANCELING'|'FINISHED'|'UNCERTAIN'|'RECONCILED';
+  createdAt: string; expiresAt: string; cancelRequested: boolean; lastSequence: number; processedSequence: number; problem: string | null
+}
 export interface SystemInfo { name: string; version: string; milestone: string; storageMode: string; externalRuntimesAvailable: boolean }
-export const EVENT_TYPES = ['STATE_CHANGED','TEXT_DELTA','RUN_FINISHED','APPROVAL_REQUESTED','APPROVAL_RESOLVED','RUNTIME_STARTED','TOOL_UPDATED','ARTIFACT','CANCELLATION_REQUESTED'] as const
+export const EVENT_TYPES = ['STATE_CHANGED','TEXT_DELTA','RUN_FINISHED','APPROVAL_REQUESTED','APPROVAL_RESOLVED','RUNTIME_STARTED','TOOL_UPDATED','ARTIFACT','CANCELLATION_REQUESTED','MODEL_USAGE','CHECKPOINT_SAVED','OPERATION_STARTED','RUN_RESUMED','CHECKPOINT_PAUSE_REQUESTED'] as const
 export const terminal = (state: string) => ['SUCCEEDED','FAILED','CANCELED'].includes(state)
 const BASE = '/api/v1'
 const BROWSER = 'X-Execvori-Browser'
 let token: string | undefined
 let pendingToken: Promise<string> | undefined
 
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) { super(message) }
+}
 async function errorOf(response: Response) {
   const body = await response.json().catch(() => null)
-  return new Error(body?.message || 'HTTP ' + response.status)
+  return new ApiError(body?.message || 'HTTP ' + response.status, response.status)
 }
 async function capability() {
   if (token) return token
@@ -38,10 +93,11 @@ export async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   if (!r.ok) throw await errorOf(r)
   return r.json()
 }
-export async function post<T>(path: string, body: unknown = {}): Promise<T> {
+export async function post<T>(path: string, body: unknown = {}, idempotencyKey?: string): Promise<T> {
   const auth = await capability()
   const r = await fetch(BASE + path, { method: 'POST', headers: {
-    'Content-Type': 'application/json', Accept: 'application/json', [BROWSER]: '1', 'X-Execvori-Token': auth
+    'Content-Type': 'application/json', Accept: 'application/json', [BROWSER]: '1', 'X-Execvori-Token': auth,
+    ...(idempotencyKey ? {'Idempotency-Key': idempotencyKey} : {})
   }, body: JSON.stringify(body), credentials: 'same-origin', cache: 'no-store' })
   if (!r.ok) {
     // Never automatically retry a mutation, even when a restarted service invalidates its token.

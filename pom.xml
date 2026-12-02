@@ -5,11 +5,11 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>io.execvori</groupId>
   <artifactId>execvori-ex</artifactId>
-  <version>0.3.0-SNAPSHOT</version>
+  <version>0.12.0-SNAPSHOT</version>
   <packaging>pom</packaging>
   <name>EX Pilot</name>
   <description>AI Agent Control &amp; Execution Platform</description>
-  <url>https://github.com/xzcode/execvori-ex</url>
+  <url>https://github.com/xzcode/ex-pilot</url>
   <licenses>
     <license>
       <name>Apache License, Version 2.0</name>
@@ -18,8 +18,8 @@
     </license>
   </licenses>
   <scm>
-    <connection>scm:git:https://github.com/xzcode/execvori-ex.git</connection>
-    <url>https://github.com/xzcode/execvori-ex</url>
+    <connection>scm:git:https://github.com/xzcode/ex-pilot.git</connection>
+    <url>https://github.com/xzcode/ex-pilot</url>
     <tag>HEAD</tag>
   </scm>
   <properties>
@@ -29,14 +29,18 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     <project.build.outputTimestamp>2026-11-30T09:00:00Z</project.build.outputTimestamp>
+    <execvori.build.revision>unknown</execvori.build.revision>
     <spring-boot.version>3.5.16</spring-boot.version>
     <sqlite-jdbc.version>3.54.1.0</sqlite-jdbc.version>
+    <jna.version>5.19.1</jna.version>
   </properties>
   <modules>
     <module>execvori-domain</module>
     <module>execvori-runtime-spi</module>
     <module>execvori-runtime-stub</module>
     <module>execvori-runtime-codex</module>
+    <module>execvori-runtime-external</module>
+    <module>execvori-runtime-native</module>
     <module>execvori-control</module>
     <module>execvori-storage</module>
     <module>execvori-server</module>
@@ -44,6 +48,16 @@
   </modules>
   <dependencyManagement>
     <dependencies>
+      <dependency>
+        <groupId>net.java.dev.jna</groupId>
+        <artifactId>jna</artifactId>
+        <version>${jna.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.execvori</groupId>
+        <artifactId>execvori-runtime-native</artifactId>
+        <version>${project.version}</version>
+      </dependency>
       <dependency>
         <groupId>io.execvori</groupId>
         <artifactId>execvori-runtime-codex</artifactId>
@@ -129,6 +143,11 @@
           <version>3.5.4</version>
           <configuration>
             <argLine>-Dfile.encoding=UTF-8</argLine>
+            <environmentVariables>
+              <GIT_CONFIG_NOSYSTEM>1</GIT_CONFIG_NOSYSTEM>
+              <GIT_CONFIG_GLOBAL>${maven.multiModuleProjectDirectory}/.mvn/fixture.gitconfig</GIT_CONFIG_GLOBAL>
+              <GIT_CONFIG_COUNT>0</GIT_CONFIG_COUNT>
+            </environmentVariables>
           </configuration>
         </plugin>
         <plugin>

@@ -22,7 +22,7 @@ class LocalOnlyConfiguration {
     static void requireLoopback(InetAddress address, String managementPort) {
         if (address == null || !address.isLoopbackAddress()) {
             throw new IllegalStateException(
-                    "The local API requires a loopback server.address (127.0.0.1 or ::1); remote access is not implemented.");
+                    "The local management API requires a loopback server.address (127.0.0.1 or ::1); Worker transport uses its separate authenticated listener.");
         }
         if (managementPort != null) {
             throw new IllegalStateException(

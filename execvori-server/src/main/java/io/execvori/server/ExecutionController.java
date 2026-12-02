@@ -6,6 +6,7 @@ import io.execvori.control.ExecutionService;
 import io.execvori.control.store.EventPage;
 import io.execvori.domain.Approval;
 import io.execvori.domain.ManagedRun;
+import io.execvori.domain.ManagedWorktree;
 import io.execvori.domain.Project;
 import io.execvori.domain.RunArtifact;
 import io.execvori.domain.Session;
@@ -69,6 +70,12 @@ class ExecutionController {
         return blocking(() -> executions.workspaceAuthorization(id));
     }
 
+    @GetMapping("/projects/{id}/runtime-context")
+    Mono<io.execvori.runtime.spi.RuntimeContextView> runtimeContext(@PathVariable UUID id,
+            @RequestParam(defaultValue = "native-api") String runtimeId) {
+        return blocking(() -> executions.runtimeContext(id, runtimeId));
+    }
+
     @PostMapping(value = "/projects/{id}/execution-authorization", consumes = MediaType.APPLICATION_JSON_VALUE)
     Mono<WorkspaceAuthorization> authorizeWorkspace(@PathVariable UUID id, @RequestBody JsonNode body) {
         String workspace = requiredString(body, "workspace", 4096);
@@ -85,6 +92,44 @@ class ExecutionController {
             WorkspaceAuthorization current = executions.workspaceAuthorization(id);
             return executions.authorizeWorkspace(id, current.workspace(), false);
         });
+    }
+
+    @GetMapping("/projects/{id}/worktrees")
+    Mono<List<io.execvori.control.GitWorktrees.Entry>> worktrees(@PathVariable UUID id) {
+        return blocking(() -> executions.worktrees(id));
+    }
+
+    @GetMapping("/projects/{id}/managed-worktrees")
+    Mono<List<ManagedWorktree>> managedWorktrees(@PathVariable UUID id,
+            @RequestParam(defaultValue = "100") int limit, @RequestParam(defaultValue = "0") long offset) {
+        requirePage(limit, offset);
+        return blocking(() -> executions.managedWorktrees(id, limit, offset));
+    }
+
+    @PostMapping(value = "/projects/{id}/managed-worktrees", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Mono<ManagedWorktree> createManagedWorktree(@PathVariable UUID id, @RequestBody JsonNode body) {
+        String name = requiredString(body, "name", 256);
+        String workspace = requiredString(body, "workspace", 4096);
+        String branch = requiredString(body, "branch", 256);
+        String baseRef = optionalString(body, "baseRef", "HEAD", 1024);
+        String runtime = optionalString(body, "runtimeId", "stub", 100);
+        return blocking(() -> executions.createManagedWorktree(id, name, workspace, branch, baseRef, runtime));
+    }
+
+    @PostMapping(value = "/projects/{id}/managed-worktrees/{worktreeId}/remove", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Mono<ManagedWorktree> removeManagedWorktree(@PathVariable UUID id, @PathVariable UUID worktreeId, @RequestBody JsonNode body) {
+        String confirmed = requiredString(body, "confirmedWorkspace", 4096);
+        return blocking(() -> executions.removeManagedWorktree(id, worktreeId, confirmed));
+    }
+
+    @PostMapping(value = "/projects/{id}/managed-worktrees/{worktreeId}/reconcile", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Mono<ManagedWorktree> reconcileManagedWorktree(@PathVariable UUID id, @PathVariable UUID worktreeId, @RequestBody JsonNode body) {
+        String confirmed = requiredString(body, "confirmedWorkspace", 4096);
+        JsonNode stopped = body.get("confirmedStopped");
+        if (stopped == null || !stopped.isBoolean() || !stopped.booleanValue()) {
+            throw new IllegalArgumentException("confirmedStopped must be true after checking that the interrupted Git operation and its child processes have stopped");
+        }
+        return blocking(() -> executions.reconcileManagedWorktree(id, worktreeId, confirmed, true));
     }
 
     @GetMapping("/projects/{id}/execution-guard")
@@ -132,14 +177,15 @@ class ExecutionController {
     }
 
     @PostMapping(value = "/runs", consumes = MediaType.APPLICATION_JSON_VALUE)
-    Mono<ManagedRun> startRun(@RequestBody JsonNode body) {
+    Mono<ManagedRun> startRun(@RequestBody JsonNode body,
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
         UUID session = uuid(requiredString(body, "sessionId", 36), "sessionId");
         String prompt = requiredString(body, "prompt", ControlController.MAX_PROMPT_CHARS);
         String scenario = optionalString(body, "scenario", "normal", 32);
         if (!List.of("normal", "approval", "wait").contains(scenario)) {
             throw new IllegalArgumentException("scenario must be normal, approval or wait");
         }
-        return blocking(() -> executions.startRun(session, prompt, scenario));
+        return blocking(() -> executions.startRun(session, prompt, scenario, idempotencyKey));
     }
 
     @GetMapping("/runs/{id}")
@@ -153,8 +199,29 @@ class ExecutionController {
     }
 
     @PostMapping("/runs/{id}/retry")
-    Mono<ManagedRun> retry(@PathVariable UUID id) {
-        return blocking(() -> executions.retry(id));
+    Mono<ManagedRun> retry(@PathVariable UUID id,
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
+        return blocking(() -> executions.retry(id, idempotencyKey));
+    }
+
+    @GetMapping("/runs/{id}/checkpoint")
+    Mono<ExecutionService.CheckpointStatus> checkpoint(@PathVariable UUID id) {
+        return blocking(() -> executions.checkpoint(id));
+    }
+
+    @PostMapping("/runs/{id}/pause")
+    Mono<ManagedRun> pause(@PathVariable UUID id) {
+        return blocking(() -> executions.pause(id));
+    }
+
+    @PostMapping(value = "/runs/{id}/resume", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Mono<ManagedRun> resume(@PathVariable UUID id, @RequestBody JsonNode body,
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
+        JsonNode reviewed = body.get("confirmWorkspaceReviewed");
+        if (reviewed == null || !reviewed.isBoolean() || !reviewed.booleanValue()) {
+            throw new IllegalArgumentException("confirmWorkspaceReviewed must be true after reviewing the workspace and interrupted work");
+        }
+        return blocking(() -> executions.resume(id, true, idempotencyKey));
     }
 
     @GetMapping("/runs/{id}/artifacts")

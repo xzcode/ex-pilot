@@ -17,7 +17,7 @@ jobs:
   verify:
     name: Java 21 / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -27,12 +27,31 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      - name: Verify product and package versions
+        run: python scripts/product_metadata.py
       - name: Set up Node 24
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24.22.3'
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
+      - name: Verify OpenCode file tool boundary
+        run: |
+          npm ci --prefix execvori-runtime-external --ignore-scripts --no-audit --no-fund
+          node --test execvori-runtime-external/src/test/js/opencode-guard.test.mjs
+      - name: Isolate Git configuration for temporary test repositories
+        shell: bash
+        run: |
+          # Fixture repositories must not inherit the runner's Git LFS filters or hooks.
+          # Production Git calls continue to preserve the operator's configuration.
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          fixture_config = Path(os.environ['RUNNER_TEMP']) / 'execvori-test.gitconfig'
+          fixture_config.write_text('', encoding='utf-8')
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:
+              output.write(f'GIT_CONFIG_GLOBAL={fixture_config}\nGIT_CONFIG_NOSYSTEM=1\nGIT_CONFIG_COUNT=0\n')
+          PY
       - name: Build Vue control console
         working-directory: apps/web
         run: |
@@ -46,16 +65,25 @@ jobs:
           cache: maven
       - name: Clean build and tests (Linux/macOS)
         if: runner.os != 'Windows'
-        run: ./mvnw -B -ntp clean verify
+        run: ./mvnw -B -ntp -Dexecvori.build.revision=${{ github.sha }} clean verify
       - name: Clean build and tests (Windows)
         if: runner.os == 'Windows'
-        run: .\mvnw.cmd -B -ntp clean verify
+        run: .\mvnw.cmd -B -ntp "-Dexecvori.build.revision=${{ github.sha }}" clean verify
       - name: Packaged application smoke (Linux/macOS)
         if: runner.os != 'Windows'
         run: |
           python3 scripts/smoke.py
           python3 scripts/m1-smoke.py
           python3 scripts/m2-smoke.py
+          python3 scripts/m4-smoke.py
+          python3 scripts/m5-smoke.py
+          python3 scripts/m6-smoke.py
+          python3 scripts/m7-smoke.py
+          python3 scripts/m8-smoke.py
+          python3 scripts/m9-smoke.py
+          python3 scripts/m10-smoke.py
+          python3 scripts/m11-smoke.py
+          python3 scripts/m12-smoke.py
       - name: Packaged application smoke (Windows)
         if: runner.os == 'Windows'
         run: |
@@ -64,6 +92,24 @@ jobs:
           python scripts/m1-smoke.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/m2-smoke.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/m4-smoke.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/m5-smoke.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/m6-smoke.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/m7-smoke.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/m8-smoke.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/m9-smoke.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/m10-smoke.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/m11-smoke.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/m12-smoke.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Install browser for local console acceptance
         if: runner.os == 'Linux'
@@ -77,12 +123,21 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: m3-web-evidence-${{ matrix.os }}
+          name: ex-pilot-m12-team-governance-evidence-${{ matrix.os }}
           path: |
             **/target/surefire-reports/
             target/smoke/
             target/m1-smoke/
             target/m2-smoke/
+            target/m4-smoke/
+            target/m5-smoke/
+            target/m6-smoke/
+            target/m7-smoke/
+            target/m8-smoke/
+            target/m9-smoke/
+            target/m10-smoke/
+            target/m11-smoke/
+            target/m12-smoke/
             apps/web/test-results/
           if-no-files-found: ignore
           retention-days: 7
@@ -90,10 +145,12 @@ jobs:
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: execvori-ex-m3-web-candidate-java21
+          name: ex-pilot-m12-team-governance-candidate-java21
           path: |
-            execvori-server/target/execvori-server-0.3.0-SNAPSHOT.jar
-            execvori-cli/target/execvori-cli-0.3.0-SNAPSHOT.jar
+            execvori-server/target/execvori-server-0.12.0-SNAPSHOT.jar
+            execvori-cli/target/execvori-cli-0.12.0-SNAPSHOT.jar
+            docs/product-quality.md
+            docs/team-services.md
             LICENSE
             NOTICE
           if-no-files-found: error
