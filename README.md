@@ -38,8 +38,9 @@ evidence, authentication loss while recovering a submission, optional native too
 larger configured tool catalogs. Their regression coverage and source-specific acceptance are
 tracked in [M13 verification](docs/verification/m13.md).
 The implementation and corrections are merged through [PR #13](https://github.com/xzcode/ex-pilot/pull/13)
-after successful three-platform PR acceptance; final-master package selection and the actual draft
-remain in progress.
+after successful three-platform PR acceptance. The selected master core/native builds also pass
+all three platforms; the explicit draft request now binds those actual source-matching packages.
+Draft assembly and upload remain in progress.
 
 ## Accepted M12 baseline: teams and commercial-service foundations
 

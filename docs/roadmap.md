@@ -9,8 +9,8 @@ are now integrated into `master` through PR #12, with all ten milestone PRs merg
 final-master CI. M13 now develops verifiable preview distribution: an offline artifact
 verifier/assembler and an explicitly invoked draft-prerelease preparation workflow. Its scope preserves the
 DEVELOPMENT channel, unsigned/non-notarized packages and existing product versions; implementation
-is merged through PR #13 after complete PR acceptance; final-master delivery and draft acceptance
-are in progress. This slice also closes seven confirmed review findings in execution
+is merged through PR #13 after complete PR acceptance. Final-master core/native gates also pass
+on all three platforms; actual draft preparation remains in progress. This slice also closes seven confirmed review findings in execution
 ownership, cancellation, submission recovery, Git evidence and native tool request construction;
 [M13 verification](verification/m13.md) keeps their new source acceptance separate from the integration baseline.
 

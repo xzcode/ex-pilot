@@ -42,6 +42,11 @@ A successful request requires both selected runs to have completed successfully.
 integration results remain in [integration verification](verification/integration.md).
 The selected source also contains the trusted release workflow; this avoids requesting a tag
 at an older revision with different workflow contents using the workflow's limited token.
+GitHub documents this additional permission check in its
+[Create a release API](https://docs.github.com/en/rest/releases/releases#create-a-release).
+For this candidate, core succeeds on workflow attempt 2 and native succeeds on attempt 3;
+only the initially unassigned macOS jobs are retried, with successful Linux/Windows executions
+retained. All three package revisions are the exact source above.
 
 ### Run workflow manually
 

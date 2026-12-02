@@ -11,7 +11,9 @@ separates this history/tree verification from original acceptance and the final-
 
 M13 implementation is merged through [PR #13](https://github.com/xzcode/ex-pilot/pull/13) at
 `6822015c83722303be7708eac919fb492047745d` after all PR core/native/tooling gates passed on their
-first attempts. Final-master core/native runs and actual draft preparation remain in progress.
+first attempts. Final-master core run `46906353718` succeeds on workflow attempt 2 and native
+run `46906353714` succeeds on attempt 3, with only unassigned macOS jobs retried and original
+successful Linux/Windows executions retained. Actual draft preparation remains in progress.
 Its scope is an offline artifact
 verifier/assembler and a separately invoked workflow that creates only a draft prerelease. Download candidates must
 retain their actual source/build identity, complete platform coverage and checksums. The work
