@@ -88,6 +88,13 @@ public final class NativeTools implements AutoCloseable {
         if (!executing.compareAndSet(false, true)) throw new IllegalStateException("Native tools execute sequentially");
         try {
             JsonNode arguments = validatedArguments(call);
+            if (Set.of("list_files", "read_file").contains(call.name())) {
+                String path = string(arguments, "path");
+                if (!approvals.authorizeRead(new RuntimeApproval(call.id(), "localRead",
+                        "Read local workspace resource: " + path + "\nTool: " + call.name() + "\nWorkspace: " + workspace.root(),
+                        call.name(), path, true), cancellation)) return error("The local read was denied by the configured permission policy");
+                check(cancellation);
+            }
             return switch (call.name()) {
                 case "list_files" -> list(arguments, cancellation);
                 case "read_file" -> read(arguments, cancellation);

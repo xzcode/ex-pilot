@@ -10,6 +10,13 @@ public interface AgentRuntime extends AutoCloseable {
 
     RuntimeSession openSession(SessionRequest request);
 
+    /**
+     * Checks deterministic fresh-input limits before admission. This may inspect already-authorized
+     * local context, but must not start a provider, process, MCP server or model request.
+     * Dynamic provider catalogs and later conversation growth remain execution-time checks.
+     */
+    default void validatePrompt(SessionRequest request, String prompt) { }
+
     /** A local metadata view. Implementations must not start providers or contact a model/server. */
     default RuntimeContextView context(SessionRequest request) {
         return RuntimeContextView.unsupported(descriptor().id(), request.project().workspace().toString(),

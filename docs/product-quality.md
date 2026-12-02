@@ -110,10 +110,17 @@ When a nonempty older schema needs migration, startup first creates a verified s
 
 The migration and its history advance transactionally. A SQL migration failure rolls back its
 changes and retains the pre-upgrade snapshot. Reopening the same schema does not create another
-upgrade backup. M10 and M11 use schema 8; M12 adds schema 9 for team governance. Replacing a schema-8
-installation with M12 creates the verified pre-upgrade snapshot before that migration. A
-schema-9 restart does not create a backup on every launch. Backups are retained until the operator removes
+upgrade backup. M10 and M11 use schema 8; M12 adds schema 9 for team governance, and M14 adds schema
+10 for explicitly linked conversation follow-ups. Replacing an older installation with M14 creates
+the verified pre-upgrade snapshot before its migrations. A same-schema restart does not create a
+backup on every launch. Backups are retained until the operator removes
 them; automatic retention pruning is not implemented.
+
+M14's Agent workbench also keeps private encrypted provider/model/template configuration beside
+the database. That configuration and its local encryption key are separate from a SQLite snapshot;
+a database-only backup does not include provider credentials. Retain the configuration and key
+together using the [workbench backup procedure](agent-workbench.md#configuration-and-backup).
+Never place either file in an authorized project workspace or source control.
 
 Do not use a previous binary on a database written by an incompatible schema. A previous binary
 may perform writes before its eventual version refusal; M11's reordered preflight does not

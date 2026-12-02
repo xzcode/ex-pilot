@@ -18,6 +18,7 @@ import io.execvori.control.store.ExecutionStore;
 import io.execvori.control.store.IdempotencyRequest;
 import io.execvori.control.store.RunCheckpoint;
 import io.execvori.control.store.RunOperation;
+import io.execvori.control.store.RunFollowUp;
 import io.execvori.control.store.WorkflowEvidence;
 import io.execvori.control.store.StoreConflictException;
 import io.execvori.control.store.StoreException;
@@ -733,6 +734,67 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
         return read(() -> idempotentRun(idempotency));
     }
 
+    @Override
+    public synchronized boolean hasUnfinishedRuntime(String runtimeId) {
+        return read(() -> scalarLong("SELECT COUNT(*) FROM runs r JOIN sessions s ON s.id=r.session_id "
+                + "WHERE s.runtime_id=? AND (r.state NOT IN ('SUCCEEDED','FAILED','CANCELED') "
+                + "OR EXISTS (SELECT 1 FROM workspace_execution_guards g WHERE g.run_id=r.id))", runtimeId) > 0);
+    }
+
+    @Override
+    public synchronized ManagedRun createFollowUpRun(Session target, ManagedRun child, String contextSha256, String userPrompt,
+                                                     IdempotencyRequest idempotency) {
+        Objects.requireNonNull(target); Objects.requireNonNull(child);
+        if (contextSha256 == null || !contextSha256.matches("[a-f0-9]{64}") || child.previousRunId() == null
+                || userPrompt == null || userPrompt.isBlank() || userPrompt.length() > 16384
+                || !target.id().equals(child.run().sessionId()) || !"normal".equals(child.scenario())
+                || (idempotency != null && (!idempotency.operation().equals("follow-up")
+                    || !idempotency.targetId().equals(child.previousRunId()))))
+            throw new IllegalArgumentException("Invalid reviewed conversation follow-up");
+        return transaction(() -> {
+            var existing = idempotentRun(idempotency);
+            if (existing.isPresent()) return existing.get();
+            ManagedRun source = requireRun(child.previousRunId());
+            Session original = one("SELECT * FROM sessions WHERE id=?", this::sessionRow, source.run().sessionId()).orElseThrow();
+            if (source.run().state() != RunState.SUCCEEDED || source.cancellationRequestedAt() != null
+                    || pendingOperationInternal(source.run().id()).isPresent()
+                    || !original.projectId().equals(target.projectId()) || original.id().equals(target.id())
+                    || EngineeringProtocol.RUNTIME_ID.equals(original.runtimeId()) || "remote".equals(original.runtimeId())
+                    || EngineeringProtocol.RUNTIME_ID.equals(target.runtimeId()) || "remote".equals(target.runtimeId())
+                    || scalarLong("SELECT COUNT(*) FROM workflow_nodes WHERE run_id=?", source.run().id()) != 0)
+                throw new StoreConflictException("Only a completed independent local conversation can be followed up in a new session");
+            Project project = one("SELECT * FROM projects WHERE id=?", this::projectRow, target.projectId()).orElseThrow();
+            Path requested = one("SELECT workspace FROM workspace_authorizations WHERE project_id=? AND authorized=1",
+                    row -> Path.of(row.getString(1)), target.projectId()).orElse(project.workspace());
+            for (WorkspaceExecutionGuard guard : rows("SELECT * FROM workspace_execution_guards", this::guardRow)) {
+                Path owned = Path.of(guard.workspace());
+                if (target.projectId().equals(guard.projectId()) || requested.startsWith(owned) || owned.startsWith(requested))
+                    throw new StoreConflictException("Finish active work and reconcile retained workspace guards before following up");
+            }
+            if (scalarLong("SELECT COUNT(*) FROM runs r JOIN sessions s ON s.id=r.session_id WHERE s.project_id=? "
+                    + "AND r.state NOT IN ('SUCCEEDED','FAILED','CANCELED')", target.projectId()) != 0)
+                throw new StoreConflictException("Finish or retire existing work before following up this conversation");
+            requireManagedWorktreeReady(target.projectId());
+            update("INSERT INTO sessions(id,project_id,runtime_id,created_at) VALUES(?,?,?,?)",
+                    target.id(), target.projectId(), target.runtimeId(), target.createdAt());
+            insertRun(child, false, false, true);
+            update("INSERT INTO run_followups(child_run_id,source_run_id,context_sha256,user_prompt,created_at) VALUES(?,?,?,?,?)",
+                    child.run().id(), source.run().id(), contextSha256, userPrompt, child.run().createdAt());
+            rememberIdempotency(child, idempotency);
+            return child;
+        });
+    }
+
+    @Override
+    public synchronized Optional<RunFollowUp> findFollowUp(UUID runId) {
+        return read(() -> {
+            requireRun(runId);
+            return one("SELECT * FROM run_followups WHERE child_run_id=?", row -> new RunFollowUp(
+                    UUID.fromString(row.getString("child_run_id")), UUID.fromString(row.getString("source_run_id")),
+                    row.getString("context_sha256"), row.getString("user_prompt"), Instant.parse(row.getString("created_at"))), runId);
+        });
+    }
+
     private Optional<ManagedRun> idempotentRun(IdempotencyRequest request) throws SQLException {
         if (request == null) return Optional.empty();
         return one("SELECT fingerprint,run_id FROM run_idempotency WHERE operation=? AND target_id=? AND request_key=?", row -> {
@@ -776,6 +838,10 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
     }
 
     private void insertRun(ManagedRun managed, boolean graphCreation, boolean engineeringCreation) throws SQLException {
+        insertRun(managed, graphCreation, engineeringCreation, false);
+    }
+
+    private void insertRun(ManagedRun managed, boolean graphCreation, boolean engineeringCreation, boolean followUp) throws SQLException {
         Run run = managed.run();
         if (run.state() != RunState.QUEUED || managed.cancellationRequestedAt() != null) {
             throw new StoreConflictException("A new attempt must be queued");
@@ -802,7 +868,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
             if (scalarLong("SELECT COUNT(*) FROM workflow_nodes WHERE run_id=?", managed.previousRunId()) != 0) {
                 throw new StoreConflictException("Workflow attempts cannot be retried or resumed outside their graph; inspect and cancel the graph before creating a new one");
             }
-            if (!previous.run().sessionId().equals(run.sessionId())) {
+            if (!previous.run().sessionId().equals(run.sessionId()) && !followUp) {
                 throw new StoreConflictException("A linked attempt must belong to the previous attempt's session");
             }
         }

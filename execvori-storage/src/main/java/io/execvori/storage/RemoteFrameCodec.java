@@ -36,7 +36,16 @@ public final class RemoteFrameCodec {
         try {
             ObjectNode root = mapper.createObjectNode(); root.put("sequence", frame.sequence()); root.put("kind", frame.kind().name());
             root.put("eventType", frame.eventType() == null ? null : frame.eventType().name());
-            root.set("payload", mapper.valueToTree(frame.payload())); root.set("approval", mapper.valueToTree(frame.approval()));
+            root.set("payload", mapper.valueToTree(frame.payload()));
+            if (frame.approval() == null) root.putNull("approval");
+            else {
+                // The Worker protocol retains its original three fields. Typed local-read context
+                // is trusted only inside a local adapter and must never cross this wire boundary.
+                ObjectNode approval = root.putObject("approval");
+                approval.put("providerRequestId", frame.approval().providerRequestId());
+                approval.put("operation", frame.approval().operation());
+                approval.put("description", frame.approval().description());
+            }
             root.put("result", frame.result() == null ? null : frame.result().name()); root.put("summary", frame.summary());
             root.put("cleanupConfirmed", frame.cleanupConfirmed());
             validUnicode(root);
@@ -67,11 +76,14 @@ public final class RemoteFrameCodec {
                     default -> throw new IllegalArgumentException();
                 };
             }
-            if (!node.get("approval").isNull()) {
-                exact(node.get("approval"),Set.of("providerRequestId","operation","description"));
-                texts(node.get("approval"),"providerRequestId","operation","description");
+            RuntimeApproval approval = null;
+            JsonNode approvalNode = node.get("approval");
+            if (!approvalNode.isNull()) {
+                exact(approvalNode,Set.of("providerRequestId","operation","description"));
+                texts(approvalNode,"providerRequestId","operation","description");
+                approval = new RuntimeApproval(approvalNode.get("providerRequestId").textValue(),
+                        approvalNode.get("operation").textValue(), approvalNode.get("description").textValue());
             }
-            RuntimeApproval approval = node.get("approval").isNull() ? null : mapper.treeToValue(node.get("approval"), RuntimeApproval.class);
             String result = text(node.get("result"));
             return new Frame(node.get("sequence").longValue(), kind, type, payload, approval,
                     result == null ? null : RunState.valueOf(result), text(node.get("summary")), node.get("cleanupConfirmed").booleanValue());

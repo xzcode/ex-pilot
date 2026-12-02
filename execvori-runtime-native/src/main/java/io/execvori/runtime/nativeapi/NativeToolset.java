@@ -114,8 +114,15 @@ final class NativeToolset implements AutoCloseable {
     NativeTools.ToolResult execute(NativeModel.ToolCall call, ApprovalHandler approvals, CancellationToken token,
                                   Consumer<EventPayload> events) {
         check(token); assertCurrent(); validate(call);
-        if (call.name().equals("load_skill"))
-            return new NativeTools.ToolResult(repository.loadSkill(skillName(call)), false, null, false);
+        if (call.name().equals("load_skill")) {
+            String skill = skillName(call);
+            if (!approvals.authorizeRead(new RuntimeApproval(call.id(), "localRead",
+                    "Load pinned local skill: " + skill + "\nWorkspace: " + workspace,
+                    "load_skill", skill, true), token))
+                return new NativeTools.ToolResult("The pinned skill read was denied by the configured permission policy", true, null, false);
+            check(token); assertCurrent();
+            return new NativeTools.ToolResult(repository.loadSkill(skill), false, null, false);
+        }
         McpClient.Tool tool = mcpTools.get(call.name());
         if (tool == null) {
             NativeTools.ToolResult result = local.execute(call, approvals, token, events);

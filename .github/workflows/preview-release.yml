@@ -31,7 +31,7 @@ on:
         required: true
         type: string
       tag:
-        description: Unused preview tag, such as v0.12.0-preview.1 (always creates a draft)
+        description: Unused preview tag for the current product version (always creates a draft)
         required: true
         type: string
 
@@ -157,4 +157,4 @@ jobs:
         run: |
           python3 scripts/publish_preview.py \
             --candidate target/preview-candidate --source "$PREVIEW_SOURCE" \
-            --tag "$PREVIEW_TAG" --notes docs/releases/0.12.0-preview.md
+            --tag "$PREVIEW_TAG" --notes docs/releases/0.14.0-preview.md

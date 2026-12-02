@@ -1,4 +1,20 @@
-# M3–M12 integration and M13 preview-distribution handoff
+# EX Pilot delivery handoff
+
+## M14 Agent workbench in progress
+
+M14 starts from accepted master `42d68a2562addb57e2329c56492192251888695d` on
+`milestone/m14-agent-workbench`. It advances application/package versions to
+`0.14.0-SNAPSHOT` / `0.14.0` and the database to schema 10. Provider/model/template
+configuration, immutable session bindings, portable reviewed conversation follow-ups, typed
+native approval policies, usage estimates and streamed chat are implemented and under verification.
+See [M14 acceptance](verification/m14.md) for actual current-source results and the
+[workbench guide](agent-workbench.md) for configuration, credential history and backup boundaries.
+
+M14 does not replace the historical M13 draft request or its uploaded package bytes. Its
+account-dependent provider gates remain deferred. Current-source core/native acceptance and
+merge evidence will be recorded here when those actions complete.
+
+## Historical M3–M13 handoff
 
 ## Completed delivery and source identities
 

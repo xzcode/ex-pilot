@@ -251,7 +251,7 @@ def run_fixture(args, jars, evidence, checks):
         try:
             base = server.start()
             system = successful(base, "/api/v1/system")
-            require(system["milestone"] in {"M2", "M3 candidate", "M4 implementation candidate", "M5 implementation candidate", "M6 implementation candidate", "M7 implementation candidate", "M8 implementation candidate", "M9 implementation candidate", "M10 implementation candidate", "M11 implementation candidate", "M12 implementation candidate"}, f"Wrong milestone: {system}")
+            require(system["milestone"] in {"M2", "M3 candidate", "M4 implementation candidate", "M5 implementation candidate", "M6 implementation candidate", "M7 implementation candidate", "M8 implementation candidate", "M9 implementation candidate", "M10 implementation candidate", "M11 implementation candidate", "M12 implementation candidate", "M14 implementation candidate"}, f"Wrong milestone: {system}")
             statuses = successful(base, "/api/v1/runtimes/status")
             codex = next((entry for entry in statuses if entry["id"] == "codex"), None)
             require(codex and codex["available"] is True and "fixture" in codex["version"].lower(),

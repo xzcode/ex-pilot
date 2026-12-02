@@ -15,7 +15,7 @@ import java.util.UUID;
 /** A caller key is scoped to one action/target and permanently bound to its canonical input. */
 public record IdempotencyRequest(String operation, UUID targetId, String key, String fingerprint) {
     public IdempotencyRequest {
-        if (operation == null || !Set.of("start", "retry", "resume").contains(operation)) {
+        if (operation == null || !Set.of("start", "retry", "resume", "follow-up").contains(operation)) {
             throw new IllegalArgumentException("Unknown idempotent action");
         }
         Objects.requireNonNull(targetId, "targetId");

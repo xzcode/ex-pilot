@@ -16,14 +16,14 @@ import java.util.Objects;
  * A database pathname must identify one regular file with exactly one link. A second hard link
  * would use a different SQLite WAL/SHM basename and bypass the companion application lease.
  */
-final class DatabaseFileIdentity {
+public final class DatabaseFileIdentity {
     private DatabaseFileIdentity() { }
 
-    record Identity(Object fileKey) {
-        Identity { Objects.requireNonNull(fileKey, "fileKey"); }
+    public record Identity(Object fileKey) {
+        public Identity { Objects.requireNonNull(fileKey, "fileKey"); }
     }
 
-    static Identity requireSingleLink(Path path) throws IOException {
+    public static Identity requireSingleLink(Path path) throws IOException {
         if (path.getFileSystem().supportedFileAttributeViews().contains("unix")) {
             var attributes = Files.readAttributes(path, "unix:fileKey,nlink,isRegularFile", LinkOption.NOFOLLOW_LINKS);
             if (!Boolean.TRUE.equals(attributes.get("isRegularFile")) || attributes.get("fileKey") == null) {
@@ -40,7 +40,7 @@ final class DatabaseFileIdentity {
         throw new IOException("This filesystem cannot verify the execution database link count");
     }
 
-    static void verify(Path path, Identity expected) throws IOException {
+    public static void verify(Path path, Identity expected) throws IOException {
         if (!expected.equals(requireSingleLink(path))) throw new IOException("Database file identity changed after ownership was acquired");
     }
 

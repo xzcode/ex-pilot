@@ -22,6 +22,8 @@ Thumbs.db
 *.sqlite-wal
 *.sqlite.lock
 .execvori/
+# Generated private provider settings and their local encryption key
+*.workbench/
 node_modules
 dist/
 __pycache__/

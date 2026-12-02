@@ -20,7 +20,8 @@ public final class TeamProtocol {
         public Policy {
             if (allowedRuntimeIds == null || allowedRuntimeIds.isEmpty() || allowedRuntimeIds.size() > 32
                     || allowedRuntimeIds.stream().anyMatch(value -> value == null
-                        || !Set.of("stub", "codex", "claude-code", "opencode", "native-api", "remote", "engineering").contains(value))
+                        || !(Set.of("stub", "codex", "claude-code", "opencode", "native-api", "remote", "engineering").contains(value)
+                            || value.matches("workbench-[A-Za-z0-9-]{1,100}")))
                     || new HashSet<>(allowedRuntimeIds).size() != allowedRuntimeIds.size()
                     || maxActiveRuns < 0 || maxSessionSeconds < 60 || maxSessionSeconds > 604800) {
                 throw new IllegalArgumentException("Invalid team policy: explicit runtimes, nonnegative concurrency and 60..604800 session seconds required");
