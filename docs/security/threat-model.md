@@ -15,7 +15,9 @@ Persistent assets include project names, workspace paths/grants, prompts, sessio
 | Remote human authority | Separate opt-in HTTPS, one-use pairing, immutable explicit project/role grants, expiry/revocation checks per operation | The paired browser is trusted with all exposed data in its granted projects; no full account/tenancy system |
 | Remote browser mutations | Secure/HttpOnly/SameSite cookie, exact Host/origin, Fetch Metadata, custom header and session-bound CSRF | A compromised browser or another hostile HTTPS application on the same hostname is outside this boundary; ports do not isolate cookies |
 | Oversized input/workload | Request/prompt/page bounds and configurable active-run concurrency | No hostile multi-user rate limiting or tenancy system |
-| Competing schedulers for one DB | File lock enforces one owning Execvori process | It is not a distributed lease or a guard against unrelated SQLite editors |
+| Competing schedulers or hard-link aliases for one DB | Shared file lease and verified single-link file identity before opening SQLite | It is not a distributed lease or a guard against unrelated SQLite editors or a malicious host owner |
+| Incomplete upgrades or stale recovery authority | Read-only compatibility preflight, verified pre-migration snapshots and non-executable backup/recovery containers | No automatic recovery activation or reconciliation of later external effects |
+| Incomplete or mixed native packages | Complete bounded file inventory, hashes and matching product/build/platform metadata before Java | Unsigned consistency checks do not authenticate a publisher or hostile host |
 | Partial state/event updates | Transactional state changes and event appends before publication | Disk, OS and storage failures remain possible; tests are not a hardware-durability proof |
 | Lost SSE connection | Durable sequence/ID and cursor-based replay | Clients must manage their processed cursor; network delivery is not exactly once |
 | Unintended workspace execution | Explicit canonical-path grant; require existing Git root for Codex; recheck before execution | A grant is broad workspace permission, not a per-file correctness guarantee |
@@ -56,7 +58,18 @@ Startup does not discover or adopt orphaned processes. Process tracking cannot c
 
 Store the database on local disk. SQLite WAL requires processes to share local state and does not support network filesystems in this deployment. Its `-wal` file can contain committed transactions; preserve the database and sidecars together after a crash and let SQLite recover them. See [SQLite's WAL documentation](https://www.sqlite.org/wal.html).
 
-The ownership lock and WAL solve different problems: the lock prevents multiple Execvori schedulers from claiming the same tasks; SQLite transactions protect committed records. Neither encrypts contents. Do not copy only a live main database file or delete sidecar files as a repair procedure. No automated backup/retention system is included.
+The ownership lock and WAL solve different problems: the lock prevents multiple Execvori schedulers from claiming the same tasks; SQLite transactions protect committed records. Neither encrypts contents. Do not copy only a live main database file or delete sidecar files as a repair procedure. M11 supplies offline consistent snapshots and automatic snapshots before nonempty schema upgrades; scheduled backup and automatic retention pruning are not implemented.
+
+Maintenance shares the ownership lease and requires verifiable single-link identity so another
+hard-link basename cannot bypass ownership or read the wrong WAL. Snapshot files/manifests receive
+private POSIX permissions or a verified owner ACL. Their prompts, evidence and credential hashes
+remain sensitive plaintext; no provider home, private key or configuration file is copied.
+
+Restore verifies a selected checksum and creates only a new isolated, non-executable container.
+It does not reactivate old queues or credentials, revert current device revocations, release
+uncertain guards or reconcile external actions. An incomplete publication returns failure and
+may leave a destination for inspection. Backup and recovery are offline CLI operations, with no
+HTTP or M9 endpoint. See [product quality and data protection](../product-quality.md).
 
 ## Local trust and explicit exclusions
 

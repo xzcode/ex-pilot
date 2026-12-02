@@ -1,10 +1,10 @@
 # Execvori EX architecture
 
-This document describes execution and supervision through the M10 candidate and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) defines the adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records durable control, [ADR 0006](adr/0006-optional-codex-app-server.md) the optional Codex process boundary, [ADR 0007](adr/0007-authenticated-remote-worker.md) the separate Worker transport, and [ADR 0008](adr/0008-authenticated-remote-supervision.md) project-scoped human supervision. Implementation status and observed real-provider acceptance remain separately tracked.
+This document describes execution, supervision and data protection through the M11 candidate and distinguishes it from the remaining [roadmap](roadmap.md). The [runtime contract](runtime-contract.md) defines the adapter boundary; [ADR 0005](adr/0005-durable-local-runs.md) records durable control, [ADR 0006](adr/0006-optional-codex-app-server.md) the optional Codex process boundary, [ADR 0007](adr/0007-authenticated-remote-worker.md) the separate Worker transport, and [ADR 0008](adr/0008-authenticated-remote-supervision.md) project-scoped human supervision. [ADR 0010](adr/0010-product-quality-and-data-protection.md) records M11 product/data protection. Implementation status and observed real-provider acceptance remain separately tracked.
 
 ## Module boundaries
 
-The controller remains a local modular monolith with one owning server process for each database. Local CLI, browser and desktop views use the loopback HTTP API; the standalone CLI demo continues to call the original in-memory facade. Each external attempt owns its provider process/session, including OpenCode's private server and ACP process. M8 adds an outbound-only standalone Worker with its own local database; a separate controller TLS listener exposes only its authenticated Worker protocol. M9 adds a second, independently configured HTTPS listener for paired human devices, calling a narrowly scoped access service over the existing execution records.
+The controller remains a local modular monolith with one owning server process for each database. Online CLI, browser and desktop views use the loopback HTTP API; the standalone CLI demo continues to call the original in-memory facade. Explicit M11 offline storage commands instead call maintenance under the same database lease and refuse a running owner. Each external attempt owns its provider process/session, including OpenCode's private server and ACP process. M8 adds an outbound-only standalone Worker with its own local database; a separate controller TLS listener exposes only its authenticated Worker protocol. M9 adds a second, independently configured HTTPS listener for paired human devices, calling a narrowly scoped access service over the existing execution records.
 
 | Controller entry point | Authority and purpose |
 | --- | --- |
@@ -41,11 +41,11 @@ flowchart TD
 | `execvori-runtime-external` | Claude stdio/OpenCode ACP, file-tool scope, account/policy preflight and owned processes |
 | `execvori-runtime-native` | Direct model HTTP, reviewed tools, local compaction/checkpoints, scoped sources and approved MCP stdio |
 | `execvori-control` | Background orchestration, approval/cancel/retry behavior, Worker coordination, and scoped `RemoteAccessService`/`RemoteAccessStore` contracts |
-| `execvori-storage` | SQLite migrations, transactions, durable queries, database ownership and human invitation/device/audit persistence |
+| `execvori-storage` | SQLite migrations, transactions, durable queries, file identity/ownership, offline snapshots and human invitation/device/audit persistence |
 | `execvori-server` | Loopback management, separate Worker and human TLS listeners, HTTP validation, composition and bounded SSE transport |
-| `execvori-cli` | Command parsing, HTTP requests, JSON results and event watching |
+| `execvori-cli` | Command parsing, online HTTP/JSON/event watching, and explicitly offline storage maintenance |
 
-Domain, runtime SPI, stub and control retain JDK-only production dependencies. The storage adapter owns application SQLite/Jackson persistence; provider adapters own their JSON protocols. The external module reuses SQLite JDBC only for read-only OpenCode schema/account-presence checks, without selecting credential values. The CLI uses JDK HTTP and does not open SQLite or depend on provider protocol types. Spring belongs in the server, which composes the adapters. Blocking JDBC, runtime probes and execution stay off the HTTP event loop.
+Domain, runtime SPI, stub and control retain JDK-only production dependencies. The storage adapter owns application SQLite/Jackson persistence and the narrow Windows JNA file-identity binding; provider adapters own their JSON protocols. The external module reuses SQLite JDBC only for read-only OpenCode schema/account-presence checks, without selecting credential values. Online CLI commands use JDK HTTP; explicit offline commands depend on the storage adapter and reject `--server`. The CLI has no provider protocol-type dependency. Spring belongs in the server, which composes the adapters. Blocking JDBC, runtime probes and execution stay off the HTTP event loop.
 
 ## Records and transaction boundaries
 
@@ -166,7 +166,7 @@ The M2 fixture gate validates packaged protocol/control behavior without a provi
 
 `execvori-runtime-native` implements the direct HTTP model boundary and sequential typed tool loop.
 It depends on runtime SPI and Jackson; domain/SPI/control remain JDK-only. The server composes it
-with the existing adapters, and the CLI remains an HTTP client. The loop validates complete model
+with the existing adapters, and online CLI execution remains an HTTP client. The loop validates complete model
 responses and accounts usage before dispatching scoped file or approved fixed-argv command tools.
 Every tool result preserves failure/exit metadata into the next model request. Provider-specific
 SSE/JSON fields remain inside the module. There is no implicit model retry or tool replay.
@@ -364,3 +364,22 @@ Retained evidence, append-only reviews and revision-checked milestone acceptance
 records. A changed source-review revision makes a historical milestone acceptance require review.
 M9 existing approval/cancellation endpoints explicitly refuse engineering tasks. See
 [ADR 0009](adr/0009-engineering-automation.md) and [engineering automation](engineering-automation.md).
+
+## Product identity and offline data protection (M11)
+
+Build-owned metadata identifies the application version, milestone and actual CI checkout.
+Local diagnostics enumerate a fixed set of non-private fields; the human gateway exposes no
+diagnostic or maintenance route. The native shell checks a complete bounded resource inventory,
+required Java/service/CLI files and matching platform/version/revision before starting Java.
+Unsigned hashes establish consistency without authenticating the publisher.
+
+Normal startup and offline maintenance share a cross-process lease and verified single-link
+file identity. Read-only application/schema/history checks precede write-open and journal
+changes. A nonempty older schema receives a verified private snapshot before transactional
+migration. SQLite backup includes committed WAL data; offline maintenance never starts execution.
+
+Backup/recovery containers retain business history but carry non-executable application/version
+headers. Restore checks copied bytes against an explicit SHA-256 and publishes only a new isolated
+copy. It does not restore current execution authority, external effects or device revocations.
+See [product quality and data protection](product-quality.md) for the operational boundary and
+[M11 verification](verification/m11.md) for actual platform and independent task-contract evidence.

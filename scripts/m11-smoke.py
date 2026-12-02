@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Actual packaged M11 data-protection and product gate. No live provider/account calls."""
 import argparse
+from contextlib import closing
 import hashlib
 import importlib.util
 import json
@@ -30,7 +31,7 @@ def digest(path):
 
 
 def data_dump(path):
-    with sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True) as connection:
+    with closing(sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)) as connection:
         return "\n".join(connection.iterdump())
 
 
@@ -89,7 +90,7 @@ def refused_start(java, jar, database, log):
 
 def seed_v7(database, workspace):
     project_id = str(uuid.uuid4())
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection:
         connection.execute("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)")
         migrations = sorted((ROOT / "execvori-storage/src/main/resources/db/migration").glob("V*.sql"))[:7]
         for version, file in enumerate(migrations, 1):
@@ -221,7 +222,7 @@ def exercise(args, jars, evidence, checks, facts):
             servers.append(restarted); restarted.start(); restarted.stop()
             require(len(list(backup_directory.glob("*.sqlite"))) == 1, "Same-schema restart creates redundant upgrade backups")
             future = root / "future.sqlite"; shutil.copy2(legacy, future)
-            with sqlite3.connect(future) as connection:
+            with closing(sqlite3.connect(future)) as connection:
                 connection.execute("PRAGMA user_version=999"); connection.commit()
             future_hash = digest(future)
             refused_start(args.java, jars["server"], future, evidence / "future-refusal.log")

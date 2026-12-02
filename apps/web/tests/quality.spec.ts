@@ -113,7 +113,9 @@ test('blocked browser storage keeps preferences usable for the current page', as
 })
 
 function luminance(color: string) {
-  const hex = color.replace('#','')
+  if (!/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color) || ![4,7].includes(color.length)) throw new Error('Unsupported theme color: ' + color)
+  const value = color.slice(1)
+  const hex = value.length === 3 ? [...value].map(channel => channel + channel).join('') : value
   const channels = [0,2,4].map(offset => parseInt(hex.slice(offset,offset+2),16)/255).map(value => value <= .04045 ? value/12.92 : ((value+.055)/1.055)**2.4)
   return channels[0]*.2126 + channels[1]*.7152 + channels[2]*.0722
 }
