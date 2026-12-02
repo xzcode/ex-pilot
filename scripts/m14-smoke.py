@@ -69,8 +69,11 @@ class LocalModel:
                         require(json.loads(tool_result["content"])["content"] == "sapphire\n",
                                 "Actual native read result did not return to the model")
                         answer = "## Sapphire decision\n\nThe saved choice is **sapphire**.\n\n```python\nprint('sapphire')\n```"
+                        answer += "\n\nReviewed fixture context: " + "sapphire detail; " * 1200
                     elif model == "m14-second":
                         sent = json.dumps(body["messages"], ensure_ascii=False)
+                        require(any(item["role"] == "user" and len(item["content"]) > 16384 for item in body["messages"]),
+                                "The switched model did not receive context beyond the former single-prompt bound")
                         require(all(text in sent for text in ["Remember the sapphire choice", "Sapphire decision",
                                                                "Add the settings panel"]),
                                 "Switched model did not receive prior user, assistant and new user content")
@@ -269,6 +272,7 @@ def exercise(args, jars, evidence, checks, facts, secret_values):
             else:
                 first_session, first_run = run(auto_template["runtimeId"], "Remember the sapphire choice")
                 context = finished(first_run)
+                require(context["characterCount"] > 16384, "Long reviewed conversation was truncated before follow-up")
                 approvals = call(f"/api/v1/runs/{first_run}/approvals")
                 require(len(approvals) == 1 and approvals[0]["status"] == "APPROVED", "Typed local read lacks its durable approval")
                 audit = json.dumps(M2.all_events(base, first_run), ensure_ascii=False)
@@ -329,7 +333,8 @@ def exercise(args, jars, evidence, checks, facts, secret_values):
                 require(M2.all_events(base, first_run) == before_events, "Restart changed durable task evidence")
                 require(call(API + f"/runs/{first_run}/usage")["estimatedCost"] == usage["estimatedCost"], "Restart lost frozen prices")
                 facts.update(nativeExecution="PASSED", modelRequests=len(model_fixture.requests),
-                             tokenIncrementsVerified=60, sourceRuntimeArchived=True, duplicateModelRequests=0)
+                             tokenIncrementsVerified=60, continuedContextChars=context["characterCount"],
+                             sourceRuntimeArchived=True, duplicateModelRequests=0)
                 passed("Immutable profile/price history, source evidence and follow-up idempotency survive restart")
 
             require(not model_fixture.errors, "Local model protocol errors: " + str(model_fixture.errors))

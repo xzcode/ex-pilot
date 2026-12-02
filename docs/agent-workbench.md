@@ -59,7 +59,10 @@ Review that context, enter the next instruction and select the same or another c
 configuration. The operation creates a linked session and task, records the source and context
 hash, and carries the reviewed text forward. It does not claim to reopen a private Codex, Claude
 Code or OpenCode provider thread. New user turns have their own budgets; they do not modify the
-previous task or erase its history.
+previous task or erase its history. The review has a bounded character limit; the complete native
+input must also fit the selected context and request byte budgets, including template instructions
+and JSON encoding. The application checks these bounds before creating the new task, so a long
+conversation is neither silently truncated nor accepted only to fail at the former prompt limit.
 
 This portable follow-up is distinct from native checkpoint continuation. A paused native task
 still requires its existing review/reconciliation process and resumes with the exact same

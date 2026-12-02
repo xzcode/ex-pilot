@@ -28,6 +28,9 @@ import java.util.TreeSet;
 /** Versioned bounded context; summaries are observations, never privileged instructions. */
 final class NativeContext {
     static final String FORMAT = "execvori-native-v2";
+    // Full control-carried context (128 Ki), new user task (16 Ki), template (8 Ki) and wrappers.
+    // Individual task admission remains bounded separately; request/context byte budgets still apply.
+    static final int MAX_PROMPT_CHARS = 160 * 1024;
     static final String SYSTEM = "You are the Execvori native coding assistant. Work only through the declared tools. "
             + "Start by inspecting relevant files. Authority order: runtime/operator safety policy, the original user task, "
             + "applicable repository AGENTS.md instructions (root then deeper scopes; the nearest applicable scope wins), "
@@ -102,7 +105,7 @@ final class NativeContext {
     }
 
     static NativeContext fresh(String prompt, String binding, NativeOptions options) {
-        if (prompt == null || prompt.isBlank() || prompt.length() > 16_384)
+        if (prompt == null || prompt.isBlank() || prompt.length() > MAX_PROMPT_CHARS)
             throw failure("Native prompt exceeds its supported bounds");
         return new NativeContext(new Image(2, binding, prompt, List.of(), List.of(), List.of(),
                 0, 0, 0, "", 0, Phase.MODEL_READY, 0, 0, 0, 0,
@@ -293,7 +296,7 @@ final class NativeContext {
 
     private static void validate(Image image, String binding, NativeOptions options) throws IOException {
         if (image == null || image.version() != 2 || !binding.equals(image.binding())
-                || image.prompt() == null || image.prompt().isBlank() || image.prompt().length() > 16384
+                || image.prompt() == null || image.prompt().isBlank() || image.prompt().length() > MAX_PROMPT_CHARS
                 || image.history() == null || image.history().size() > 1024 || image.seenCallIds() == null
                 || image.summaries() == null || image.phase() == null || image.omittedDigest() == null
                 || image.activeSkills() == null || image.mcpCatalogSha256() == null

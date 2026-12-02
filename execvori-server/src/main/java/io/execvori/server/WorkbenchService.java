@@ -311,6 +311,7 @@ final class WorkbenchService implements AutoCloseable {
             }
             @Override public RuntimeSession openSession(SessionRequest request) { files.verify(); files.requireSeparateWorkspace(request.project().workspace()); return configured.openSession(request); }
             @Override public RuntimeSession resumeSession(SessionRequest request, String checkpoint) { files.verify(); files.requireSeparateWorkspace(request.project().workspace()); return configured.resumeSession(request, checkpoint); }
+            @Override public void validatePrompt(SessionRequest request, String prompt) { files.verify(); files.requireSeparateWorkspace(request.project().workspace()); configured.validatePrompt(request, prompt); }
             @Override public RuntimeContextView context(SessionRequest request) { files.verify(); files.requireSeparateWorkspace(request.project().workspace()); return configured.context(request); }
             @Override public void close() { configured.close(); }
         };

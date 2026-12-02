@@ -17,6 +17,7 @@ class ProfileRuntimeTest {
     @Test
     void checkpointEnvelopePinsProviderModelPolicyAndMapsActualEventIdentity() {
         AtomicReference<String> receivedPrompt = new AtomicReference<>();
+        AtomicReference<String> validatedPrompt = new AtomicReference<>();
         AtomicReference<String> restored = new AtomicReference<>();
         AgentRuntime base = new AgentRuntime() {
             @Override public RuntimeDescriptor descriptor() {
@@ -25,6 +26,7 @@ class ProfileRuntimeTest {
             @Override public RuntimeSession resumeSession(SessionRequest request, String checkpoint) {
                 restored.set(checkpoint); return openSession(request);
             }
+            @Override public void validatePrompt(SessionRequest request, String prompt) { validatedPrompt.set(prompt); }
             @Override public RuntimeSession openSession(SessionRequest request) {
                 return new RuntimeSession() {
                     final Session metadata = new Session(UUID.randomUUID(), request.project().id(), "native-api", Instant.now());
@@ -57,6 +59,7 @@ class ProfileRuntimeTest {
             @Override public void complete(String id, RuntimeCheckpoint checkpoint) { saved.set(checkpoint); }
         };
         List<RuntimeEvent> events = new ArrayList<>();
+        profile.validatePrompt(request, "Actual user task");
         try (RuntimeSession session = profile.openSession(request)) {
             assertEquals(binding.runtimeId(), session.session().runtimeId());
             session.execute(new RunRequest(UUID.randomUUID(), "Actual user task"), events::add, CancellationToken.NONE,
@@ -64,6 +67,7 @@ class ProfileRuntimeTest {
         }
         assertEquals(binding.runtimeId(), events.getFirst().source());
         assertTrue(receivedPrompt.get().contains("Frozen instructions")); assertTrue(receivedPrompt.get().contains("Actual user task"));
+        assertEquals(receivedPrompt.get(), validatedPrompt.get(), "Admission must measure the exact input sent to the adapter");
         assertEquals("workbench-checkpoint-v1", saved.get().format());
         try (var ignored = profile.resumeSession(request, saved.get().content())) {
             assertEquals("opaque completed state", restored.get());

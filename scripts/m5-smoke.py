@@ -370,13 +370,15 @@ def exercise(args, jars, evidence, checks):
             require(len(model.requests["compact"]) == 7, "Compaction invoked an extra model request")
             passed("bounded context compaction retains original instructions and complete tool/result pairs without model summarization")
 
-            oversized = start("irreducible " + "x" * 10000)
-            M1.wait_state(base, oversized, {"FAILED"})
+            before_oversized = successful(base, f"/api/v1/runs?sessionId={session['id']}")
+            rejected = keyed("/api/v1/runs", {"sessionId": session["id"], "prompt": "M5 fixture irreducible " + "x" * 10000},
+                             "start-irreducible", 400)
+            require("context/request budget" in rejected["message"], "Oversized input did not explain its configured byte budget")
             require(not model.requests["irreducible"], "An irreducible oversized prompt reached the model")
-            require(successful(base, f"/api/v1/runs/{oversized}/checkpoint")["pendingOperation"] is None
+            require(successful(base, f"/api/v1/runs?sessionId={session['id']}") == before_oversized
                     and successful(base, f"/api/v1/projects/{project['id']}/execution-guard") is None,
-                    "A confirmed preflight failure retained a nonexistent started operation")
-            passed("irreducible context over the configured bound fails before model transmission")
+                    "Rejected input created a task or retained a nonexistent execution guard")
+            passed("irreducible context over the configured bound is rejected before task creation or model transmission")
 
             budget = start("budget")
             pause_after_approval(budget)

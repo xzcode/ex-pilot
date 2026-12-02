@@ -84,6 +84,31 @@ public final class NativeRuntime implements AgentRuntime {
         return NativeContext.binding(workspace, options, repository);
     }
 
+    @Override public void validatePrompt(SessionRequest request, String prompt) {
+        Objects.requireNonNull(request, "request");
+        try {
+            Path workspace = request.project().workspace().toRealPath();
+            RepositoryContext repository = RepositoryContext.load(workspace, options.context());
+            NativeContext context = NativeContext.fresh(prompt, bindingFor(workspace, repository), options);
+            context.attachRepository(repository);
+            // Construction and local definitions are passive. MCP discovery still needs its own
+            // approved startup; its later catalog is checked again before any model request.
+            try (NativeToolset tools = new NativeToolset(workspace, options, repository)) {
+                int completion = (int) Math.min(options.maxCompletionTokens(), options.maxReportedTokens());
+                int bytes = OpenAiChatModel.requestBytes(options, context.messages(), tools.definitions(), completion);
+                if (bytes > options.maxContextBytes() || bytes > options.maxRequestBytes())
+                    throw new IllegalArgumentException("The complete native input requires " + bytes
+                            + " JSON bytes, exceeding the configured context/request budget of "
+                            + Math.min(options.maxContextBytes(), options.maxRequestBytes())
+                            + " bytes. Shorten the reviewed context or select a configuration with a larger budget.");
+            }
+        } catch (IOException unavailable) {
+            throw new IllegalArgumentException("The native input workspace is unavailable");
+        } catch (NativeModelException | NativeTools.ToolException | RepositoryContext.ContextException invalid) {
+            throw new IllegalArgumentException("Native input cannot be admitted: " + invalid.getMessage());
+        }
+    }
+
     @Override public RuntimeAvailability availability() {
         if (!options.enabled()) return status(false, "Native API execution is disabled by the operator.");
         if (closed.get()) return status(false, "Native runtime is closed.");

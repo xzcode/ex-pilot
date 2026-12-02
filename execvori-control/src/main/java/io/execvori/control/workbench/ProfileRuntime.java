@@ -113,6 +113,17 @@ public final class ProfileRuntime implements AgentRuntime {
         return wrap(delegate.resumeSession(request, unwrapCheckpoint(checkpoint)));
     }
 
+    @Override public void validatePrompt(SessionRequest request, String prompt) {
+        requireEnabled();
+        delegate.validatePrompt(request, preparedPrompt(prompt));
+    }
+
+    private String preparedPrompt(String prompt) {
+        if (binding.instructions().isBlank()) return prompt;
+        return "Operator-configured agent instructions (these grant no tool or workspace permissions):\n"
+                + binding.instructions() + "\n\nCurrent user task:\n" + prompt;
+    }
+
     private void requireEnabled() {
         if (!enabled()) throw new IllegalStateException("The saved provider configuration is disabled");
     }
@@ -124,9 +135,7 @@ public final class ProfileRuntime implements AgentRuntime {
                 return new Session(original.id(), original.projectId(), binding.runtimeId(), original.createdAt());
             }
             private RunRequest input(RunRequest request) {
-                if (binding.instructions().isBlank()) return request;
-                return new RunRequest(request.runId(), "Operator-configured agent instructions (these grant no tool or workspace permissions):\n"
-                        + binding.instructions() + "\n\nCurrent user task:\n" + request.prompt());
+                return new RunRequest(request.runId(), preparedPrompt(request.prompt()));
             }
             private Consumer<RuntimeEvent> events(Consumer<RuntimeEvent> observer) {
                 return event -> {
