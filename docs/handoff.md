@@ -2,31 +2,42 @@
 
 Development application/package version: `0.3.0-SNAPSHOT` / `0.3.0`; engineering profile `0.10.0`,
 remote Worker profile `0.8.0`. Branch `milestone/m10-engineering-automation` starts from M9 final
-source `d593cc5f4c7908c5fd27fb618b04f8f4dabd7a80`, stacked on
-[draft PR #8](https://github.com/xzcode/execvori-ex/pull/8).
+source `d593cc5f4c7908c5fd27fb618b04f8f4dabd7a80`. M10 is published in
+[draft PR #9](https://github.com/xzcode/execvori-ex/pull/9), stacked on M9
+[draft PR #8](https://github.com/xzcode/execvori-ex/pull/8); no branch is merged or released.
 
 ## Current outcome
 
-M10 implementation and local non-browser regression are complete; final-source CI acceptance is
-in progress. The final full Java clean gate passes 334 tests, including actual Git and
-engineering commands called from a pinned single-carrier virtual thread, confirmed exit after
-metadata-query failure and natural uncertain-candidate exit without kill authority. All 77 initial-source
-packaged groups, the Vue build and five Node boundary
-checks pass. The ten M10 groups use real commands, exact-index commit, exact-SHA push,
-CI/deployment HTTP peers, M9 authority refusal over actual HTTPS, lost responses and forced JVM
-loss. Three browser client-state checks pass; nine rendered flows await the existing CI gate
-because the local Chromium executable is missing and the official dependency download returns
-403. The first published source passes eleven of twelve Linux browser cases; its M10 submission
-readiness error is corrected. Windows completion-failure diagnostics are strengthened, and the
-observed macOS Git cleanup failure leads to a reproduced bounded-I/O carrier-scheduling repair.
-Linux native packaging encounters Maven Central HTTP 429; actual Windows/macOS package lifecycles
-pass at that initial source. These historical results do not substitute for corrected-source gates.
+M10 implementation and all scoped account-independent gates are complete on 2026-12-02. Accepted
+implementation is `39a6876f2a491bc913d2d6d1c3cb559946376fb4`, tree
+`83c24ff20a7639291f00516ac32f3c31fec848b7`. Actual CI checkout
+`26e698557204ce74d5f85588929ac8433aa1d134` has the identical tree. The final local clean gate passes
+334 Java tests with zero failures/errors/skips and no Netty leak markers; the freshly packaged
+application then passes all 77 Linux groups again. The Vue build and five Node boundary checks pass.
 
-The second source passes all three native package lifecycles, but its core gate identifies a
-separate aggregate cleanup refusal and an engineering select's ambiguous accessible name. The
-final changes retain the existing cleanup deadlines and unknown-ownership refusal, provide safe
-first-cause diagnostics, and give all four selects explicit localized labels. Exact final-source
-core and native results are still required; the verification record preserves both earlier runs.
+The [final core run](https://github.com/xzcode/execvori-ex/actions/runs/46791221745) and
+[final native run](https://github.com/xzcode/execvori-ex/actions/runs/46791221741) both succeed on
+attempt 1 at that implementation. Every core platform passes the Vue build, five Node checks and
+all ten M10 groups; Java skips remain explicit:
+
+| Platform | Java passed / skipped | Packaged groups | Actual native acceptance |
+| --- | --- | --- | --- |
+| Linux | 334 / 0 | 77 / 77 | Extracted Debian lifecycle and four native WebView checks |
+| Windows | 293 / 41 | 53 / 53 | NSIS installation in a Chinese/spaced path and installed lifecycle |
+| macOS | 294 / 40 | 53 / 53 | ARM64 application-bundle lifecycle |
+
+Linux also passes all twelve browser cases: nine rendered flows and three client-state checks.
+The English gray desktop and Chinese soft-white mobile engineering success screenshots are
+visually inspected. The new flow verifies actual approvals, lost-response recovery without
+replay, review, milestone acceptance and one source/evidence-bound CI request. All three native
+packages confirm bundled Java, loopback ownership, graceful stop and stable-origin restart.
+
+Earlier failures and their corrections remain in the verification history. The final repairs
+cover bounded I/O from pinned virtual callers, natural uncertain-candidate exit, confirmed process
+exit after metadata-query failure and explicit localized accessible names. Cleanup deadlines,
+unknown-ownership refusal and exact browser assertions are preserved; earlier aggregate logs are
+not treated as proof of a unique cause. The local missing-browser/download-403 block is recorded
+separately from successful final-source CI browser execution.
 
 The operator contract is in [engineering automation](engineering-automation.md), the architecture
 decision in [ADR 0009](adr/0009-engineering-automation.md), and the observed evidence in
@@ -49,13 +60,18 @@ decision in [ADR 0009](adr/0009-engineering-automation.md), and the observed evi
 - Existing M9 approve/cancel routes refuse engineering sessions; M7 graph, M8 Worker and M9 human
   authority remain independent. Generic session/run/retry/resume/DAG paths cannot bypass the plan.
 
-## Verification to complete before final handoff
+## Accepted-source evidence and documentation closure
 
-Publish the reviewable changes in a stacked draft PR, verify a fresh full clean gate on the exact
-source in Linux/Windows/macOS core CI, all twelve Linux browser cases and actual native package
-lifecycles. Inspect the retained English/Chinese M10 screenshots and record actual execution jobs,
-source-tree equality and artifact digests. Keep the accepted implementation commit distinct from
-any subsequent documentation-only update.
+[M10 verification](verification/m10.md) records actual execution job IDs, source-tree equality,
+candidate/evidence artifact IDs, ZIP digests and retention. Upload-log digests match artifact API
+metadata; the Linux evidence ZIP is also downloaded and rehashed for screenshot inspection.
+Native archives are not separately downloaded and rehashed. Candidate retention is fourteen
+days and core evidence retention seven days.
+
+The documentation-only closure updates the READMEs, roadmap, handoff and verification record.
+It changes no executable source, dependency, test, build resource or workflow input. Keep
+accepted implementation `39a6876f2a491bc913d2d6d1c3cb559946376fb4` distinct from the later documentation
+HEAD. The draft PR remains open and unmerged.
 
 ## Preserved prior gates and limits
 

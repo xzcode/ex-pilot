@@ -55,11 +55,18 @@ exact-SHA push, CI and deployment actions consume a reviewed source and require 
 approval. Unknown effects retain their operation intent and workspace guard; they are never
 automatically replayed. M9 human roles do not gain engineering mutation authority.
 
-M10 local verification and final-source three-platform acceptance are being completed on
-`milestone/m10-engineering-automation`, stacked on the final M9 source. The
-[engineering guide](docs/engineering-automation.md) explains configuration, source binding and
-reconciliation; [M10 verification](docs/verification/m10.md) records observed results. CI/deployment
-fixtures establish adapter behavior, not a live account workflow or a completed deployment.
+**M10 implementation and all scoped account-independent acceptance gates are complete.** Accepted
+source [39a6876f](https://github.com/xzcode/execvori-ex/commit/39a6876f2a491bc913d2d6d1c3cb559946376fb4)
+passes final-source three-platform core CI and actual native package lifecycles. Linux passes 334
+Java tests, 77 packaged groups and nine browser flows plus three client-state checks; Windows
+passes 293 Java tests with 41 explicit skips, macOS 294 with 40, and both pass 53 packaged groups.
+Every platform passes all ten M10 groups. English desktop and Chinese mobile success screenshots
+are visually inspected. [Draft PR #9](https://github.com/xzcode/execvori-ex/pull/9) remains stacked
+on the final M9 source. The [engineering guide](docs/engineering-automation.md) explains
+configuration, source binding and reconciliation; [M10 verification](docs/verification/m10.md)
+records exact source/tree equality, actual jobs, artifacts and earlier corrections. Product
+CI/deployment fixtures establish adapter behavior; live account workflows and completed deployments
+remain separate gates. M11 quality and productization is the next planned stage.
 
 | Implemented | Later milestones |
 | --- | --- |
