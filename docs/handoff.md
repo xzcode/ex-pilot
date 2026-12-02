@@ -15,6 +15,22 @@ installer identity is not silently migrated. See [branding](branding.md) and the
 [branding verification record](verification/branding.md) for current-source evidence and remaining
 limitations. This work remains on M12's draft PR #11; it does not merge the stacked milestone PRs.
 
+The follow-up implementation `edc90410e2ea7378ced081e41f6bdfda13c7e655` now passes
+[three-platform core CI](https://github.com/xzcode/ex-pilot/actions/runs/46864415308) and
+[three-platform native packaging](https://github.com/xzcode/ex-pilot/actions/runs/46864415282).
+Core succeeds on attempt 2 after one same-source Linux dependency-resolution retry; native succeeds
+on attempt 1. Linux runs 355 Java tests, 92 packaged groups and all 18 browser cases. Windows/macOS
+run 314/315 Java tests with 41/40 explicit skips and 68 packaged groups each. Actual native lifecycles,
+Linux WebView, display metadata and standardized download staging all pass. The implementation and
+actual PR checkout `23dcafc38134d5eb29f2081383b2c16bc8a442a3` share tree
+`83f8ae1748654b52a22a0a411f037e60f745a7ca`.
+
+Master's minimal smoke repair is `b38e6a90d925ed6e989c0d0c75bdd299414d83f6`. Its Linux/Windows gates
+pass; its macOS job is cancelled twice after waiting without a Runner or executing any steps, so
+that separate master gate remains pending. M12's executed macOS core/native acceptance is complete.
+The documentation-only closeout leaves the accepted implementation, workflows and packaged guides
+unchanged. Full job/artifact identities and the retained failures are in the branding record above.
+
 ## Current implementation and acceptance status
 
 M12 implements single-deployment team governance and observed usage. Implementation and all scoped
