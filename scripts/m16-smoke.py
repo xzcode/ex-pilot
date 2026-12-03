@@ -6,6 +6,7 @@ are authored explicitly by this fixture, not attributed to a model. The interrup
 case seeds durable APPLYING while the JVM is stopped; it is not an OS crash timing claim.
 """
 import argparse
+from contextlib import closing
 import hashlib
 import importlib.util
 import json
@@ -258,9 +259,11 @@ def exercise(args, jars, evidence, checks, facts):
             controller.stop()
             # Deliberately seed the exact persistent boundary under exclusive offline ownership.
             # This verifies recovery behavior, not an observed mid-process Git crash.
-            with sqlite3.connect(database) as connection:
-                changed = connection.execute("UPDATE workflow_integrations SET state='APPLYING' WHERE id=? AND state='PREVIEWED'", (recovery["id"],)).rowcount
-                require(changed == 1, "Could not establish the stopped-JVM durable intent fixture")
+            # sqlite3's transaction context does not close its owned file handle on exit.
+            with closing(sqlite3.connect(database)) as connection:
+                with connection:
+                    changed = connection.execute("UPDATE workflow_integrations SET state='APPLYING' WHERE id=? AND state='PREVIEWED'", (recovery["id"],)).rowcount
+                    require(changed == 1, "Could not establish the stopped-JVM durable intent fixture")
             controller, base = start("restarted")
             require(call(API + "/plans/submit", body, key="m16-plan-once")["id"] == workflow["id"], "Restart lost original plan receipt")
             require(call(API + f"/{workflow['id']}/plan") == origin, "Restart retargeted planner provenance")
