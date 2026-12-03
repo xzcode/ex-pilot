@@ -130,7 +130,10 @@ def verify_dmg_installation(image, manifest):
     before = sha256(image)
     subprocess.run(["hdiutil", "verify", str(image)], check=True, timeout=180)
     with tempfile.TemporaryDirectory(prefix="ex-pilot-dmg-test-") as temporary:
-        root = Path(temporary)
+        # macOS TMPDIR can begin with /var, a symlink to /private/var.
+        # Tauri rejects symlink ancestors of its startup binary. Use the real
+        # installation directory, without weakening the production path guard.
+        root = Path(temporary).resolve(strict=True)
         mount = root / "mounted"
         mount.mkdir()
         subprocess.run(["hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint",
