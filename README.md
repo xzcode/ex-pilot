@@ -17,7 +17,7 @@ and standardized desktop download names. The [branding verification record](docs
 tracks the follow-up source separately from the original M12 acceptance below. Existing installation
 identifiers and data paths remain compatible; internal installer names may still use Execvori EX.
 
-## M15: Harness enhancement
+## Accepted M15: Harness enhancement
 
 M15 extends the Agent workbench with persistent project notes, explicit reviewed context selection,
 immutable per-run memory snapshots, visible native request budgets/compaction, durable task plans
@@ -33,9 +33,37 @@ show the selected context, plan, request-budget snapshot and correction status.
 Current application/package versions are **0.15.0-SNAPSHOT / 0.15.0**, database schema **11**.
 Native protocol **0.7.0** uses checkpoint **v3**; earlier v1/v2 images remain historical and are
 explicitly incompatible with the new runtime. Finish or safely retire older pending work before
-upgrading. DEVELOPMENT, unsigned/non-notarized packages and deferred real-provider gates remain
-explicit. Implementation is under source-specific acceptance in [M15 verification](docs/verification/m15.md).
-See the [Harness guide](docs/harness-enhancement.md) for configuration, usage and upgrade boundaries.
+upgrading.
+
+**M15.1–M15.10 implementation and the scoped account-independent acceptance gates are complete**,
+merged through [PR #16](https://github.com/xzcode/ex-pilot/pull/16). Accepted package source and
+embedded revision
+[`ef54843bec34a60892521ee02c01d2bf15ad7e0d`](https://github.com/xzcode/ex-pilot/commit/ef54843bec34a60892521ee02c01d2bf15ad7e0d)
+passes independent master [core](https://github.com/xzcode/ex-pilot/actions/runs/47011154195)
+and [native](https://github.com/xzcode/ex-pilot/actions/runs/47011154213) gates, both on attempt 1
+with fresh executions on all three platforms:
+
+| Accepted package platform | Java tests passed | Explicit Java skips | Packaged groups passed |
+| --- | ---: | ---: | ---: |
+| Linux | 419 | 0 | 110 |
+| Windows | 362 | 57 | 76 |
+| macOS | 364 | 55 | 76 |
+
+Final-source acceptance also passes all 23 Linux browser cases (20 rendered page flows and three
+client-state checks) and actual three-platform native package lifecycles. The three final-source
+Harness screenshots were individually inspected. The implementation PR additionally passes
+39 preview-tooling contracts. M15 executes nine packaged groups on supported Linux and four
+portable groups on Windows/macOS; native secure-directory model/file execution on the latter
+hosts remains explicitly `NOT_RUN_UNSUPPORTED_SECURE_DIRECTORY`.
+
+[M15 verification](docs/verification/m15.md) distinguishes the PR Linux retry from the fresh
+master executions and records exact sources, platform coverage, artifact checks and screenshot
+review. The [Harness guide](docs/harness-enhancement.md) explains usage and upgrade boundaries.
+Documentation-only closeout preserves the accepted package source and bundled guide bytes.
+
+The channel remains **DEVELOPMENT**; packages are unsigned, macOS packages are not notarized and
+updates remain manual. Live-provider account acceptance stays separately deferred. No M15 Release
+is created; the historical M13 draft, request and assets retain their original identity.
 
 ## Accepted M14: Agent workbench
 

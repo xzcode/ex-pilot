@@ -1,18 +1,83 @@
 # EX Pilot delivery handoff
 
-## M15 Harness enhancement in progress
+## M15 Harness enhancement delivery
 
-M15 starts from accepted M14 closeout `b9583662fee5a1784f216a2b6e0608e288f67428` and delivers
-project memory, reviewed/frozen context, native context observability/compaction, persistent plans
-and bounded confirmed-error correction. Current versions are `0.15.0-SNAPSHOT` / `0.15.0`, schema 11,
-native protocol 0.7.0/checkpoint v3. Implementation is complete; final-source CI/browser/native
-acceptance and integration are still in progress. No new gate pass or merge is inferred from M14.
+**M15.1–M15.10 implementation and all scoped account-independent acceptance gates are complete**,
+merged through [PR #16](https://github.com/xzcode/ex-pilot/pull/16) on 2026-12-03 at 09:23:27
+Asia/Kuala_Lumpur (01:23:27 UTC). Independent master core and native gates both pass on
+attempt 1 with fresh executions on all three platforms. Application/package versions are
+`0.15.0-SNAPSHOT` / `0.15.0`, schema 11; native protocol is 0.7.0 with checkpoint v3.
 
-Read [Harness enhancement](harness-enhancement.md) and [M15 verification](verification/m15.md).
-Earlier v1/v2 native checkpoints are explicitly incompatible with the new runtime; historical
-records and unresolved guards remain. Finish or safely retire old pending work before upgrading.
-Project memory lives in the existing protected local database; workbench credentials/key remain
-separate encrypted files. The historical M13 draft request/assets are preserved.
+The workbench now supports persistent project memory, explicitly reviewed and frozen task context,
+native request-budget/compaction evidence, durable model-reported plans and bounded correction of
+confirmed errors. Memory selection grants no authority; changed or deleted notes do not retarget
+historical execution, and uncertain submission recovery uses the original key and frozen context.
+
+| Identity | Value |
+| --- | --- |
+| Accepted M14 closeout baseline | `b9583662fee5a1784f216a2b6e0608e288f67428` |
+| Final implementation head | `7deb0d7e3700e1ecec4543d66af0033a04f6e135` |
+| Implementation / PR checkout / merged tree | `55a70b7c2f541790a9bd2bc53309e73335ebe61e` |
+| Actual final PR checkout / PR package revision | `89ebf25bc9b86f0853c6d86aff3a85b5e91c777a` |
+| Actual PR #16 merge / accepted package source / embedded revision | `ef54843bec34a60892521ee02c01d2bf15ad7e0d` |
+| Verified PR core/browser gate | [47006400877](https://github.com/xzcode/ex-pilot/actions/runs/47006400877), success on workflow attempt 2; only Linux reruns |
+| Verified PR native gate | [47006400924](https://github.com/xzcode/ex-pilot/actions/runs/47006400924), attempt 1, completed / success on all platforms |
+| Verified PR preview tooling | [47006400818](https://github.com/xzcode/ex-pilot/actions/runs/47006400818), 39 contracts on attempt 1; draft operations skipped |
+| Independent master core gate | [47011154195](https://github.com/xzcode/ex-pilot/actions/runs/47011154195), attempt 1, completed / success on all platforms |
+| Independent master native gate | [47011154213](https://github.com/xzcode/ex-pilot/actions/runs/47011154213), attempt 1, completed / success on all platforms |
+
+| Accepted master package platform | Java passed / skipped | Packaged groups | Bundled M15 groups | Actual native lifecycle |
+| --- | --- | ---: | ---: | --- |
+| Linux x64 | 419 / 0 | 110 | 9 | Extracted DEB start/stop and stable-origin restart; four native WebView checks |
+| Windows x64 | 362 / 57 | 76 | 4 | Actual NSIS installation and installed application start/stop and stable-origin restart |
+| macOS ARM64 | 364 / 55 | 76 | 4 | Actual application bundle start/stop and stable-origin restart |
+
+Final master Linux browser acceptance passes 23 cases with zero failures/skips: 20 rendered page flows
+and three client-state checks. Rust results are 9 / 10 / 9 for Linux / Windows / macOS. Native
+packaging skips Maven unit tests; its bundled smoke and lifecycle checks are additional evidence,
+not another execution of the core JUnit suite. M15 adds 26 JUnit cases: all pass on Linux; on each
+of Windows/macOS 17 pass and nine native execution cases are explicitly skipped.
+
+Linux PR core attempt 1 passes 419 Java tests but stops in M10 smoke after its first passed group
+with `[Errno 104] Connection reset by peer`; the cause remains undetermined. Only failed Linux
+job `143912669378` is rerun, succeeding as job `143920703318` on attempt 2. Windows job
+`143912669668` and macOS job `143912669791` retain their original successful attempt 1 executions;
+later display IDs do not represent another execution. Original failures and the earlier v10/v11
+About assertion correction remain recorded in [M15 verification](verification/m15.md).
+
+Final master Linux core evidence artifact `15673983865` (9,654,380 bytes) is independently
+downloaded and verified against SHA-256
+`cbb4e3fac50542cadb68d849f70396db5980bda227b241af1788e9ae742c7ec2` before extraction. Its 76
+JUnit XML reports confirm 419 passed tests with zero failures/errors/skips. The M15 HOST_JDK
+receipt binds the accepted `ef54843…` revision and records nine groups and nine model requests
+overall, including five corrected-task requests totaling 150 tokens from unique increments,
+plan revision 2, one correction and zero duplicate submissions/model requests. Its server and
+CLI JAR hashes match the tested native DEB resources.
+
+All three final-master Harness images were individually inspected: the full reviewed-memory
+page, readable English desktop details and readable Chinese mobile details at 390 pixels wide.
+They show the frozen context, model-reported plan revision 2, clearly labeled request-before-send
+budget snapshot and one of three correction opportunities used. Final master artifacts/images
+remain separately bound from the final PR `89ebf25…` and intermediate `17e5982…` / `91fbcbd…`
+evidence. Detailed identities, hashes, receipts and the bundled-guide comparison are recorded in
+[M15 verification](verification/m15.md).
+
+On the tested Windows/macOS hosts, native secure-directory model/file execution remains
+`NOT_RUN_UNSUPPORTED_SECURE_DIRECTORY`; portable memory and desktop lifecycle coverage remain
+separate. Only Linux supplies native WebView interaction evidence. Plans report model progress;
+loopback-model success does not establish independent task quality or live-provider acceptance.
+
+The [Harness guide](harness-enhancement.md) explains usage and upgrade boundaries. Earlier v1/v2
+native checkpoints remain historical and are explicitly incompatible with the new runtime. Finish
+or safely retire older pending work before upgrading; uncertain effects and retained guards still
+require explicit reconciliation. Memory is in the protected local database; workbench credentials
+and key remain separate encrypted files and need their own backup.
+
+The channel remains DEVELOPMENT; packages are unsigned, macOS packages are not notarized and
+updates remain manual. Live-provider accounts, public distribution, signatures/notarization,
+hosting and billing remain separate gates. No M15 Release is created; the historical M13 draft,
+request and assets retain their original identity. Acceptance-only documentation changes preserve
+the tested application, bundled guides and actual embedded package revision.
 
 ## Historical M14 delivery
 
