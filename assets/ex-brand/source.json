@@ -1,19 +1,42 @@
 {
-  "brand_version": "1.0",
-  "revision": "v1.0.0-rollout.2",
+  "brand_version": "2.0",
+  "revision": "2.4",
   "repository": "xzcode/ex-brand",
-  "commit": "70ac6162242840d73bb19b1e3a26ebf819d4293f",
+  "commit": "d323d9f81769b0c82ec561887cd49130a57c15c4",
   "product": "execvori-ex",
-  "reviewed_png_sha256": "169f0865fc33f14599813f5a382b2337b9ae2d8cf6916a243b986b5c6e63adc3",
+  "current_asset_id": "ex-pilot",
+  "native_sha256": "39ed452eb5c42b369425922e8d80c89c046ee33de0973c16cf2b4c4a9c86e983",
+  "source_sha256": "0a3028501d6851d090c43685c58d5b462df37ac0144d13a4818e3acfa541b7b9",
+  "quality": "Verified approved raster source, transparent platform exports; larger sizes interpolated.",
   "files": {
     "assets/ex-brand/icon.png": {
-      "sha256": "5c902daa171ed60f38b83f98368b49617b70cb5ccd58d40bdcc047fa580e35b7",
-      "source": "icons/execvori-ex/256.png"
+      "sha256": "39ed452eb5c42b369425922e8d80c89c046ee33de0973c16cf2b4c4a9c86e983",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-pilot/native.png"
+    },
+    "apps/desktop/src-tauri/icons/128x128.png": {
+      "sha256": "5029dc8d41e26ef06b2129101b4c3412c4124d3c02b1e20be3fa9b7efac85e60",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-pilot/128.png"
+    },
+    "apps/desktop/src-tauri/icons/128x128@2x.png": {
+      "sha256": "7f0086185d28dc55a1e938a8f84e576f52825eb835fa43f02d3a6e7c6152e78f",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-pilot/256.png"
+    },
+    "apps/desktop/src-tauri/icons/32x32.png": {
+      "sha256": "e6df1f14b2a44a50193606c0002926eac03d7f77ae031e1a3a50cdff8d3821e3",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-pilot/32.png"
+    },
+    "apps/desktop/src-tauri/icons/icon.icns": {
+      "sha256": "b5be698d895dcf69320e29379987e38719299ce269b9bdf58db585199fa91daa",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-pilot/icon.icns"
+    },
+    "apps/desktop/src-tauri/icons/icon.ico": {
+      "sha256": "458505777f520d22d2694f42498729d75d5b9e89f0e1923ccb4cea7631186650",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-pilot/icon.ico"
     },
     "assets/ex-brand/master.svg": {
-      "sha256": "1e5998a62d57b4774ac7c1f055259229d3da24db481daa4bef615735e0ea9a58",
-      "source": "icons/execvori-ex/master.svg"
+      "sha256": "debd81bc1b41fe710497bf665d211496a0e503957664a639429bc6971b52256c",
+      "source": "SVG wrapper of design/v2.0/rollout/v2.4/icons/ex-pilot/native.png"
     }
   },
-  "notes": "Exact adopted candidate master. SVG contains the shared raster badge; no independent rebrand. Packaging runtime verification remains separate."
+  "notes": "Existing status/tray glyphs and application identifiers are unchanged. Mobile builds and native shell appearance still require platform verification."
 }
