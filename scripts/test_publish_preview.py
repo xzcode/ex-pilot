@@ -14,7 +14,7 @@ import publish_preview as publication
 
 
 SOURCE = "a" * 40
-TAG = "v0.14.0-preview.1"
+TAG = "v0.15.0-preview.1"
 
 
 class FakeGitHub:
@@ -111,14 +111,14 @@ class DraftPublicationTests(unittest.TestCase):
         self.candidate.mkdir()
         packages = []
         for index, target in enumerate(publication.PLATFORMS):
-            name = f"EX-Pilot-0.14.0-{target['suffix']}"
+            name = f"EX-Pilot-0.15.0-{target['suffix']}"
             raw = f"verified native package {index}".encode("ascii")
             (self.candidate / name).write_bytes(raw)
             packages.append({"file": name, "os": target["os"], "arch": target["arch"],
                              "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
                              "buildRevision": SOURCE})
         self.manifest = {"formatVersion": 1, "product": "EX Pilot", "repository": publication.REPOSITORY,
-                         "applicationVersion": "0.14.0-SNAPSHOT", "releaseVersion": "0.14.0", "milestone": "M14",
+                         "applicationVersion": "0.15.0-SNAPSHOT", "releaseVersion": "0.15.0", "milestone": "M15",
                          "channel": "DEVELOPMENT", "prerelease": True, "signed": False, "notarized": False,
                          "automaticUpdates": False, "sourceRevision": SOURCE, "sourceBranch": "master",
                          "packages": packages, "runs": {}}
@@ -128,7 +128,7 @@ class DraftPublicationTests(unittest.TestCase):
                                           "url": f"{publication.WEB}/actions/runs/{identifier}"}
         self.save_manifest()
         self.notes = self.root / "notes.md"
-        self.notes.write_text("# EX Pilot 0.14.0\n\nDEVELOPMENT: unsigned development preview.\n", encoding="utf-8")
+        self.notes.write_text("# EX Pilot 0.15.0\n\nDEVELOPMENT: unsigned development preview.\n", encoding="utf-8")
         self.api = FakeGitHub()
 
     def save_manifest(self):
@@ -162,9 +162,9 @@ class DraftPublicationTests(unittest.TestCase):
         self.assertEqual(set(path.name for path in self.candidate.iterdir()), expected - {"RELEASE-NOTES.md", "LICENSE", "NOTICE"})
 
     def test_invalid_source_version_tag_and_manifest_are_preflight_failures(self):
-        for overrides in ({"source": "main"}, {"source": "b" * 40}, {"tag": "v0.14.0"},
-                          {"tag": "v0.13.0-preview.1"}, {"tag": "v0.14.0-preview.0"},
-                          {"tag": "v0.14.0-preview.1\n--publish"}):
+        for overrides in ({"source": "main"}, {"source": "b" * 40}, {"tag": "v0.15.0"},
+                          {"tag": "v0.13.0-preview.1"}, {"tag": "v0.15.0-preview.0"},
+                          {"tag": "v0.15.0-preview.1\n--publish"}):
             with self.subTest(overrides=overrides), self.assertRaises(ValueError):
                 self.publish(**overrides)
         self.assertEqual(self.api.calls, [])
@@ -203,7 +203,7 @@ class DraftPublicationTests(unittest.TestCase):
         self.assertEqual(self.api.calls, [])
 
     def test_malformed_notes_are_refused(self):
-        for raw in (b"EX Pilot 0.14.0 stable\n", b"EX Pilot 0.14.0 DEVELOPMENT\x00", b"\xff"):
+        for raw in (b"EX Pilot 0.15.0 stable\n", b"EX Pilot 0.15.0 DEVELOPMENT\x00", b"\xff"):
             self.notes.write_bytes(raw)
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 self.publish()

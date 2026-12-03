@@ -4,6 +4,7 @@ import { engineeringMessages } from './engineeringMessages'
 import { qualityMessages } from './qualityMessages'
 import { teamMessages } from './teamMessages'
 import { workbenchMessages } from './workbenchMessages'
+import { harnessMessages } from './harnessMessages'
 
 export const messages = {
   en: {
@@ -12,6 +13,7 @@ export const messages = {
     ...qualityMessages.en,
     ...teamMessages.en,
     ...workbenchMessages.en,
+    ...harnessMessages.en,
     remoteGateway:'Worker listener', remoteGatewayDisabled:'Enable the worker listener in server configuration before enrolling a worker.', remoteGatewayListening:'Listening', remoteGatewayStopped:'Not listening', remoteCertificate:'Server certificate SHA-256', remoteListenerAddress:'Listener address', remoteWorkerLeases:'Leases for this worker', remoteThisProject:'Current project', remoteBindingReview:'Review the remote path and runtime before saving this binding.', remoteRegisterUnconfirmed:'The token response was not received. A token may have been created; it will expire. Create a new one if needed.', remoteTokenSecure:'Keep this token private; it permits one worker identity to enroll.',
     remoteWorkers:'Remote workers', remoteWorkersNote:'Connect an operator-configured worker, then bind this project to one of its authorized workspaces.',
     remoteBack:'Back to project', remoteRegister:'Register a worker', remoteWorkerName:'Worker name', remoteCreateToken:'Create enrollment token',
@@ -115,6 +117,7 @@ export const messages = {
     ...qualityMessages.zh,
     ...teamMessages.zh,
     ...workbenchMessages.zh,
+    ...harnessMessages.zh,
     remoteGateway:'Worker 监听器', remoteGatewayDisabled:'请先在服务配置中启用 Worker 监听器，再注册 Worker。', remoteGatewayListening:'监听中', remoteGatewayStopped:'未监听', remoteCertificate:'服务端证书 SHA-256', remoteListenerAddress:'监听地址', remoteWorkerLeases:'此 Worker 的租约', remoteThisProject:'当前项目', remoteBindingReview:'保存绑定前，请核对远程目录与运行时。', remoteRegisterUnconfirmed:'尚未收到令牌响应。可能已创建的令牌会自行到期；需要时可生成新令牌。', remoteTokenSecure:'请妥善保管此令牌，它允许注册一个 Worker 身份。',
     remoteWorkers:'远程 Worker', remoteWorkersNote:'接入由主机管理员配置的 Worker，再将项目绑定到该 Worker 已授权的工作区。',
     remoteBack:'返回项目', remoteRegister:'注册 Worker', remoteWorkerName:'Worker 名称', remoteCreateToken:'生成注册令牌',

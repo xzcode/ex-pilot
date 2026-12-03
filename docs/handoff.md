@@ -1,5 +1,21 @@
 # EX Pilot delivery handoff
 
+## M15 Harness enhancement in progress
+
+M15 starts from accepted M14 closeout `b9583662fee5a1784f216a2b6e0608e288f67428` and delivers
+project memory, reviewed/frozen context, native context observability/compaction, persistent plans
+and bounded confirmed-error correction. Current versions are `0.15.0-SNAPSHOT` / `0.15.0`, schema 11,
+native protocol 0.7.0/checkpoint v3. Implementation is complete; final-source CI/browser/native
+acceptance and integration are still in progress. No new gate pass or merge is inferred from M14.
+
+Read [Harness enhancement](harness-enhancement.md) and [M15 verification](verification/m15.md).
+Earlier v1/v2 native checkpoints are explicitly incompatible with the new runtime; historical
+records and unresolved guards remain. Finish or safely retire old pending work before upgrading.
+Project memory lives in the existing protected local database; workbench credentials/key remain
+separate encrypted files. The historical M13 draft request/assets are preserved.
+
+## Historical M14 delivery
+
 ## M14 Agent workbench delivery
 
 M14.1–M14.10 implementation is complete and merged through [PR #15](https://github.com/xzcode/ex-pilot/pull/15).

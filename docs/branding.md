@@ -17,9 +17,9 @@ The native CI exports these public filenames from the verified package version a
 
 | Platform | Current candidate filename |
 | --- | --- |
-| Linux x64 | `EX-Pilot-0.14.0-linux-x64.deb` |
-| Windows x64 | `EX-Pilot-0.14.0-windows-x64.exe` |
-| macOS ARM64 | `EX-Pilot-0.14.0-macos-arm64.tar.gz` |
+| Linux x64 | `EX-Pilot-0.15.0-linux-x64.deb` |
+| Windows x64 | `EX-Pilot-0.15.0-windows-x64.exe` |
+| macOS ARM64 | `EX-Pilot-0.15.0-macos-arm64.tar.gz` |
 
 The Debian and NSIS downloads retain the built package bytes. The macOS archive retains the full
 application directory and executable permissions. Native CI still exercises the actual installed

@@ -3,7 +3,7 @@
 M6 extends `native-api` with explicitly configured local MCP tools, pinned Skill sources and
 scoped `AGENTS.md` guidance. These features are disabled by default and do not change the
 Codex/Claude/OpenCode adapters. The native runtime profile is `0.6.0`; application/package versions
-are `0.14.0-SNAPSHOT` / `0.14.0`. Acceptance results and remaining gates belong in
+are `0.15.0-SNAPSHOT` / `0.15.0`. Acceptance results and remaining gates belong in
 [M6 verification](verification/m6.md), not in protocol compatibility claims.
 
 The existing workspace grant, per-operation approvals, cumulative budgets, durable operation
@@ -90,18 +90,18 @@ execvori:
 ```
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.14.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.15.0-SNAPSHOT.jar \
   --spring.config.additional-location=file:/absolute/operator/ex-m6.yml
 ```
 
 Register and authorize the existing workspace, then inspect the configured sources:
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar projects create \
+java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar projects create \
   --name "Local extension fixture" --workspace /absolute/path/to/workspace
-java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar projects authorize PROJECT_ID \
+java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar projects authorize PROJECT_ID \
   --workspace /absolute/path/to/workspace
-java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar projects context PROJECT_ID \
+java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar projects context PROJECT_ID \
   --runtime native-api
 ```
 
@@ -263,8 +263,10 @@ itself use remote services under its host permissions; choosing stdio does not p
 
 ## Checkpoints, continuation and uncertainty
 
-M6 uses `execvori-native-v2`. M5 `execvori-native-v1` images are intentionally refused; historical
+M6 introduced `execvori-native-v2`. M15 uses `execvori-native-v3` to also retain task plans and
+correction state; earlier v1/v2 images are explicitly incompatible with the new runtime. Historical
 events remain readable, and an explicit fresh retry is separate from checkpoint continuation.
+See [Harness enhancement](harness-enhancement.md) before upgrading pending work.
 The new binding includes source snapshot hashes, selected versions/pins, MCP launch/allowlist
 configuration and existing workspace/model/budget settings. Active Skill names and the frozen
 MCP catalog hash are retained with context and cumulative counters.

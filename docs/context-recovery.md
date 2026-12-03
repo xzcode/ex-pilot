@@ -1,4 +1,4 @@
-# Native context, checkpoints and recovery (M5/M6)
+# Native context, checkpoints and recovery (M5/M6/M15)
 
 The `native-api` harness supports bounded local context compaction and explicit continuation from
 a committed checkpoint. HTTP/CLI run submissions also support durable idempotency keys. These
@@ -7,9 +7,10 @@ still requires the supported Java 21 Linux filesystem capabilities described in
 [native-harness.md](native-harness.md). Other runtime adapters do not advertise checkpoint resume.
 
 M6 extends the binding to scoped repository instructions, exact-pinned Skills and configured MCP
-programs. New images use `execvori-native-v2`; older `execvori-native-v1` images remain historical
-records and cannot be continued by this version. They are not silently migrated. Existing run/event
-history and SQLite V004 storage remain readable.
+programs. M15 adds durable task plans and bounded correction; new images use `execvori-native-v3`.
+Earlier v1/v2 images remain historical and cannot be continued by this runtime. They are not silently
+migrated. Existing run/event history remains readable. Finish or safely retire earlier pending work
+before changing runtime versions. See [Harness enhancement](harness-enhancement.md).
 
 Loaded skill bodies remain in every subsequent model request, including after compaction. Changes
 to selected source bytes or configured authority fail local continuation preflight. MCP programs

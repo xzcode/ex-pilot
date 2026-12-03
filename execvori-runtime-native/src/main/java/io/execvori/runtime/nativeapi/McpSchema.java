@@ -92,26 +92,26 @@ public final class McpSchema {
                 case "null" -> value.isNull();
                 default -> false;
             };
-            if (!accepted) throw invalid("MCP arguments do not match the declared type");
+            if (!accepted) throw schemaMismatch("MCP arguments do not match the declared type");
         }
         if (schema.has("const") && !equivalent(schema.get("const"), value))
-            throw invalid("MCP arguments do not match the declared constant");
+            throw schemaMismatch("MCP arguments do not match the declared constant");
         if (schema.has("enum")) {
             boolean found = false;
             for (JsonNode candidate : schema.get("enum")) if (equivalent(candidate, value)) { found = true; break; }
-            if (!found) throw invalid("MCP arguments do not match the declared enum");
+            if (!found) throw schemaMismatch("MCP arguments do not match the declared enum");
         }
         if (value.isObject()) {
             JsonNode required = schema.get("required");
             if (required != null) for (JsonNode name : required)
-                if (!value.has(name.textValue())) throw invalid("MCP arguments omit a required property");
+                if (!value.has(name.textValue())) throw schemaMismatch("MCP arguments omit a required property");
             JsonNode properties = schema.path("properties"), additional = schema.get("additionalProperties");
             Iterator<Map.Entry<String, JsonNode>> fields = value.fields();
             while (fields.hasNext()) {
                 var field = fields.next();
                 if (properties.has(field.getKey())) matches(properties.get(field.getKey()), field.getValue(), depth + 1);
                 else if (additional != null) {
-                    if (additional.isBoolean()) { if (!additional.booleanValue()) throw invalid("MCP arguments contain an undeclared property"); }
+                    if (additional.isBoolean()) { if (!additional.booleanValue()) throw schemaMismatch("MCP arguments contain an undeclared property"); }
                     else matches(additional, field.getValue(), depth + 1);
                 }
             }
@@ -128,13 +128,13 @@ public final class McpSchema {
                     || schema.has("maximum") && number.compareTo(schema.get("maximum").decimalValue()) > 0
                     || schema.has("exclusiveMinimum") && number.compareTo(schema.get("exclusiveMinimum").decimalValue()) <= 0
                     || schema.has("exclusiveMaximum") && number.compareTo(schema.get("exclusiveMaximum").decimalValue()) >= 0)
-                throw invalid("MCP arguments exceed the declared numeric bounds");
+                throw schemaMismatch("MCP arguments exceed the declared numeric bounds");
         }
     }
 
     private static void size(JsonNode schema, String min, String max, int length) {
         if (schema.has(min) && length < schema.get(min).intValue() || schema.has(max) && length > schema.get(max).intValue())
-            throw invalid("MCP arguments exceed the declared size bounds");
+            throw schemaMismatch("MCP arguments exceed the declared size bounds");
     }
 
     static void validateValue(JsonNode value, int depth, int[] count) {
@@ -172,4 +172,5 @@ public final class McpSchema {
     }
 
     private static NativeTools.ToolException invalid(String message) { return new NativeTools.ToolException(message); }
+    private static NativeTools.ToolException schemaMismatch(String message) { return new NativeTools.ArgumentSchemaException(message); }
 }

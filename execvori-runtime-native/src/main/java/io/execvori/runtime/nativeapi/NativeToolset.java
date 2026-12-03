@@ -79,6 +79,7 @@ final class NativeToolset implements AutoCloseable {
 
     List<NativeModel.ToolDefinition> definitions() {
         List<NativeModel.ToolDefinition> definitions = new ArrayList<>(local.definitions());
+        definitions.add(NativeHarness.definition());
         if (!repository.skills().isEmpty()) {
             ObjectNode schema = JSON.createObjectNode().put("type", "object").put("additionalProperties", false);
             schema.putArray("required").add("name");
@@ -93,13 +94,16 @@ final class NativeToolset implements AutoCloseable {
     }
 
     void validate(NativeModel.ToolCall call) {
+        if (call.name().equals("update_plan")) { NativeHarness.proposal(call); return; }
         if (call.name().equals("load_skill")) { skillName(call); return; }
         McpClient.Tool tool = mcpTools.get(call.name());
         if (tool != null) { clients.get(tool.serverId()).validate(tool, arguments(call)); return; }
         if (call.name().startsWith("mcp_")) throw new NativeTools.ToolException("The requested MCP tool is not in the frozen allowlisted catalog");
+        if (options.context().repositoryInstructions() && List.of("read_file", "write_file", "list_files").contains(call.name())) {
+            JsonNode path = arguments(call).path("path");
+            if (path.isTextual()) RepositoryContext.validateScopePath(path.textValue());
+        }
         local.validate(call);
-        if (options.context().repositoryInstructions() && List.of("read_file", "write_file", "list_files").contains(call.name()))
-            RepositoryContext.validateScopePath(arguments(call).path("path").textValue());
     }
 
     /** Purely local preflight: no process, discovery, approval or provider request occurs here. */
@@ -146,8 +150,9 @@ final class NativeToolset implements AutoCloseable {
 
     String skillName(NativeModel.ToolCall call) {
         JsonNode value = arguments(call);
+        if (value.path("name").isTextual()) repository.loadSkill(value.path("name").textValue());
         if (value.size() != 1 || !value.path("name").isTextual())
-            throw new NativeTools.ToolException("load_skill requires only a selected skill name");
+            throw new NativeTools.ArgumentSchemaException("load_skill requires only a selected skill name");
         String name = value.path("name").textValue();
         repository.loadSkill(name);
         return name;

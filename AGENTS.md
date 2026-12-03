@@ -18,7 +18,7 @@ M6 adds opt-in repository instructions, exact-pinned local Skills and the MCP 20
 tools subset. Source guidance and tool metadata never grant authority. A configured MCP program
 requires reviewed startup and every call requires an audited approval decision, including read-only hints.
 Bind sources/configuration and the discovered catalog into recovery; never silently rediscover
-changed tools and continue. Native checkpoints now use v2; earlier v1 images are explicitly refused.
+changed tools and continue. M6 introduced checkpoint v2; the M15 contract below advances the current format to v3.
 
 M7 adds durable local DAGs with atomic node/run creation, dependency and concurrency checks both
 before selection and at claim, and independent authorized managed worktrees at one common base.
@@ -119,6 +119,21 @@ checkpoint and retained budgets; never replay an uncertain operation as a fresh 
 Usage estimates use configured prices and actually reported increments. Missing usage, model-call
 timing or prices stays unknown; an estimate is neither a provider bill nor a spending guarantee.
 
+M15 adds explicit project memory, frozen reviewed inputs and native Harness state. Catalog mutations
+require revisions; selection is per-task and never grants authority. Commit each run and its exact
+note snapshot/idempotency receipt together, rechecking the catalog inside admission. Replay existing
+receipts before current-state validation; changed bodies conflict. Memory edits/deletion must not
+retarget queued/running history, retries or checkpoint continuation. The memory API is local only.
+
+Native v3 checkpoints retain plans, correction counts, refusal fingerprints and exact unexecuted-call
+receipts. Earlier v1/v2 images are historical and explicitly refused, never silently migrated. Plans
+are model-reported progress, not independent verification or permission. Confirmed tool errors and
+pure whole-batch preflight rejections may provide bounded feedback; unknown outcomes, malformed
+protocols and denied requests do not authorize automatic replay. Check a stopped lineage before
+starting MCP or any other effect. Compaction retains original/latest context, plans, tool identities
+and every cumulative budget. Budget artifacts describe the exact request before sending, while
+final observed usage remains separately reported.
+
 ## Architecture
 
 - Use Java 21 and the checked-in Maven Wrapper. Keep dependency and plugin versions in the parent POM.
@@ -203,3 +218,8 @@ For M14, exercise actual packaged settings CRUD, revision conflicts, encrypted c
 immutable runtime bindings, explicit follow-up lineage, policy decisions and restart behavior with
 `python3 scripts/m14-smoke.py`. Run its bundled-runtime path in native CI, and inspect the new
 workbench/chat browser screenshots. Keep fixture and real-provider acceptance separate.
+
+For M15, run `python3 scripts/m15-smoke.py` against freshly packaged applications and its bundled
+native path. Exercise project isolation/CAS, exact review, atomic frozen receipts, restart/idempotency,
+actual planning/schema correction/file reads and repeated-error/refusal stopping. Inspect actual
+new Harness desktop/mobile browser screenshots. Keep platform refusal and real-provider gates explicit.

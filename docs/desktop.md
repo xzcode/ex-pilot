@@ -70,7 +70,7 @@ complete application package while preserving its per-user data directory. Do no
 shell with another package's resources. The retained local origin keeps language/theme preferences
 stable; a conflicting listener still causes an explicit startup failure.
 
-The current database schema is 10.
+The current database schema is 11.
 The store validates data compatibility before opening for writes. When an older schema needs
 migration, it first creates a verified snapshot in `<database>.backups/`; the migration and its
 history advance transactionally. M10 and M11 both use schema 8, so replacing M10 with M11 at that
@@ -127,10 +127,10 @@ Set `JAVA_HOME` to the full target-platform JDK, with `cargo` on PATH. Use `mvnw
 for macOS. Linux `.deb`, Windows NSIS `.exe` and macOS `.app` candidates appear under
 `apps/desktop/src-tauri/target/release/bundle/`. A macOS `.app` must retain its complete contents
 and executable permissions when transferred. The native CI artifact contains an inner
-`EX-Pilot-0.14.0-macos-arm64.tar.gz`; extract that archive to restore the complete executable `.app`.
+`EX-Pilot-0.15.0-macos-arm64.tar.gz`; extract that archive to restore the complete executable `.app`.
 The internal `Execvori EX.app` directory retains its existing name for installation compatibility.
 
-`product_metadata.py` verifies the 0.14.0 product versions across Maven, Web/desktop package files,
+`product_metadata.py` verifies the 0.15.0 product versions across Maven, Web/desktop package files,
 locks, Cargo and Tauri. Runtime adapter/profile versions remain independent. CI passes its actual
 checkout SHA as Maven's `execvori.build.revision` and Rust's `EXECVORI_BUILD_REVISION`; the staged
 service/CLI metadata and native shell must agree. Ordinary local builds leave both at `unknown`.

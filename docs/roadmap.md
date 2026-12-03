@@ -1,11 +1,21 @@
 # Development roadmap
 
-## Current accepted milestone: M14 Agent workbench
+## Current work: M15 Harness enhancement
+
+The user requested completion of the previously outlined context-management, long-term-memory,
+task-planning and automatic-correction stage. M15 implements project-scoped notes with explicit
+selection and frozen execution context, observable native budgets and compaction, revisioned plans
+and finite confirmed-error feedback. Application/package versions are `0.15.0-SNAPSHOT` / `0.15.0`,
+schema 11 and native protocol 0.7.0/checkpoint v3. Implementation is under source-specific
+acceptance; [M15 verification](verification/m15.md) records actual outcomes. The
+[Harness guide](harness-enhancement.md) explains operation and earlier-checkpoint incompatibility.
+
+## Accepted M14 Agent workbench
 
 M14.1–M14.10 implement graphical provider/model settings, installed-runtime discovery, private
 encrypted configuration, reviewed conversation follow-ups, reusable Agent templates, audited native
 permission policies, compatible model selection, reported usage/cost estimates and streamed
-Markdown/tool chat. Current versions are `0.14.0-SNAPSHOT` / `0.14.0`, schema 10. Implementation
+Markdown/tool chat. The accepted M14 versions are `0.14.0-SNAPSHOT` / `0.14.0`, schema 10. Implementation
 and the scoped account-independent acceptance gates are complete, integrated through
 [PR #15](https://github.com/xzcode/ex-pilot/pull/15). Package source
 [`d82fb304ee3759c1a2f083ff041abaae816445bd`](https://github.com/xzcode/ex-pilot/commit/d82fb304ee3759c1a2f083ff041abaae816445bd) passes independent master
@@ -55,6 +65,7 @@ Milestones are acceptance gates, not delivery-date promises. Status: **M1 comple
 | M12 — implementation/account-independent gates passed | Team governance and commercial-service foundations | Enforced resource/member policies, fixed observed usage, and an explicit hosted-service/billing integration evaluation |
 | M13 — scoped preview delivery and draft acceptance complete | Verifiable preview distribution | Verified exact-source master artifacts, unchanged three-platform packages, truthful development metadata and an observed eight-asset draft prerelease with matching server digests |
 | M14 — implementation/scoped account-independent gates passed | Agent workbench | Persisted graphical provider/model/template configuration, audited native policies, reviewed model-switching follow-ups, observed usage and streamed chat; three-platform core/native acceptance and 21 Linux browser cases |
+| M15 — implementation under verification | Harness enhancement | Project memory and frozen reviewed context; bounded native compaction, persistent plans and confirmed-error correction; source-specific core/browser/native acceptance |
 
 Security, observability, accessibility and validation are continuous requirements, not deferred until late milestones. Do not claim a stage complete if critical real-world acceptance is missing.
 
@@ -392,3 +403,22 @@ execution. The channel remains DEVELOPMENT, packages are unsigned, macOS is not 
 updates remain manual. Live-provider accounts, public distribution, signatures/notarization,
 automatic updates, hosted services and billing integrations remain separate gates. This milestone
 does not create or publish an M14 Release or alter the historical M13 draft, request or assets.
+
+
+## M15 implementation and scoped acceptance
+
+- [x] M15.1: persistent project memory with strict field/revision checks, isolated catalogs and pagination.
+- [x] M15.2: explicit selection and complete context review with exact UTF-8 size and SHA-256.
+- [x] M15.3: atomic run/snapshot/idempotency receipts, preserved across note deletion and restart.
+- [x] M15.4: exact native request-budget evidence and gentle whole-exchange compaction with hard limits retained.
+- [x] M15.5: revisioned model-reported task plans in checkpoint and run evidence.
+- [x] M15.6: structured feedback for confirmed errors and fully unexecuted schema-invalid batches.
+- [x] M15.7: finite correction lineage, repeated-failure stop, final refusals and no replay of uncertain effects.
+- [x] M15.8: v3 recovery state preserving plans, counters and operation identities; explicit older-format refusal.
+- [x] M15.9: English/Chinese memory/context/plan/correction UI, mobile/four-theme behavior and submission recovery.
+- [ ] M15.10: complete final-source three-platform core/native and real browser acceptance, then merge and close out.
+
+M15 does not imply live-provider quality or public distribution. The historical M13 request and
+assets remain unchanged. Model-owned plans are progress reports; separately verified task results
+remain distinct. Unsupported native Windows/macOS execution is not counted as passed; portable
+memory and actual desktop lifecycle acceptance still run on each platform.
