@@ -3,6 +3,7 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location("desktop_download", Path(__file__).with_name("stage-desktop-download.py"))
 DOWNLOAD = importlib.util.module_from_spec(SPEC)
@@ -35,6 +36,16 @@ class DesktopDownloadTest(unittest.TestCase):
             (root / "stale.exe").write_bytes(b"old package")
             with self.assertRaises(ValueError):
                 DOWNLOAD.single_candidate(root, "*.exe", source.name)
+
+    def test_macos_mach_o_architecture_rejects_wrong_or_universal_binary(self):
+        for arch, mach_o in (("aarch64", "arm64"), ("x86_64", "x86_64")):
+            with self.subTest(arch=arch), patch.object(DOWNLOAD.subprocess, "run") as run:
+                run.return_value.stdout = mach_o + "\n"
+                DOWNLOAD.verify_macos_architecture(Path("Fixture.app"), {"arch": arch})
+                self.assertEqual(run.call_count, 2)
+                run.return_value.stdout = "arm64 x86_64\n"
+                with self.assertRaises(ValueError):
+                    DOWNLOAD.verify_macos_architecture(Path("Fixture.app"), {"arch": arch})
 
     @unittest.skipIf(DOWNLOAD.os.name == "nt", "POSIX executable bits and symlinks require Linux or macOS")
     def test_mac_archive_preserves_application_name_bytes_modes_and_links(self):

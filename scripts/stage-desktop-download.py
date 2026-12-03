@@ -97,6 +97,66 @@ def verify_macos(application, manifest):
             raise ValueError(f"The macOS application has a missing or non-executable launcher: {name}")
 
 
+def verify_macos_architecture(application, manifest):
+    expected = {"aarch64": "arm64", "x86_64": "x86_64"}[manifest["arch"]]
+    for name in ("Contents/MacOS/execvori-desktop", "Contents/Resources/resources/runtime/bin/java"):
+        actual = subprocess.run(["lipo", "-archs", str(application / name)], check=True,
+                                text=True, capture_output=True).stdout.split()
+        if actual != [expected]:
+            raise ValueError(f"Wrong Mach-O architecture for {name}: {actual}; expected {expected}")
+
+
+def make_dmg(application, destination):
+    """Build a drag-to-Applications disk image from the unmodified tested app."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if destination.exists() or destination.is_symlink():
+        raise ValueError(f"The disk image already exists: {destination}")
+    with tempfile.TemporaryDirectory(prefix=".desktop-dmg-", dir=destination.parent) as temporary:
+        root = Path(temporary)
+        staging = root / "volume"
+        staging.mkdir()
+        subprocess.run(["ditto", str(application), str(staging / application.name)], check=True)
+        (staging / "Applications").symlink_to("/Applications", target_is_directory=True)
+        image = root / destination.name
+        subprocess.run(["hdiutil", "create", "-srcfolder", str(staging), "-volname", DISPLAY_NAME,
+                        "-fs", "HFS+", "-format", "UDZO", str(image)], check=True, timeout=300)
+        return publish(image, destination)
+
+
+def verify_dmg_installation(image, manifest):
+    """Verify and mount the actual delivered image, copy the app and exercise its lifecycle."""
+    if not image.is_file() or image.is_symlink():
+        raise ValueError(f"Missing disk image: {image}")
+    before = sha256(image)
+    subprocess.run(["hdiutil", "verify", str(image)], check=True, timeout=180)
+    with tempfile.TemporaryDirectory(prefix="ex-pilot-dmg-test-") as temporary:
+        root = Path(temporary)
+        mount = root / "mounted"
+        mount.mkdir()
+        subprocess.run(["hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint",
+                        str(mount), str(image)], check=True, timeout=180)
+        try:
+            shortcut = mount / "Applications"
+            if not shortcut.is_symlink() or os.readlink(shortcut) != "/Applications":
+                raise ValueError("DMG must provide the Applications drag-install shortcut")
+            application = mount / f"{IDENTITY}.app"
+            verify_macos(application, manifest)
+            verify_macos_architecture(application, manifest)
+            installed = root / "Installed apps" / application.name
+            installed.parent.mkdir()
+            subprocess.run(["ditto", str(application), str(installed)], check=True)
+            verify_macos(installed, manifest)
+            verify_macos_architecture(installed, manifest)
+            subprocess.run([str(installed / "Contents/MacOS/execvori-desktop"), "--smoke-test"],
+                           check=True, timeout=180)
+        finally:
+            subprocess.run(["hdiutil", "detach", str(mount)], check=True, timeout=120)
+    if sha256(image) != before:
+        raise ValueError("DMG changed during verification")
+    print(json.dumps({"dmg": image.name, "sha256": before, "architecture": manifest["arch"],
+                      "mountCopyLifecycle": "passed"}, indent=2))
+
+
 def sha256(path):
     digest = hashlib.sha256()
     with path.open("rb") as source:
@@ -137,6 +197,7 @@ def main():
     parser.add_argument("--bundles", type=Path, default=TAURI / "target/release/bundle")
     parser.add_argument("--linux-installed", type=Path, default=ROOT / "target/desktop-installed")
     parser.add_argument("--output", type=Path, default=ROOT / "target/desktop-downloads")
+    parser.add_argument("--verify-dmg", action="store_true", help="Mount and exercise the staged macOS DMG")
     args = parser.parse_args()
     version = check_versions()["releaseVersion"]
     config = json.loads((TAURI / "tauri.conf.json").read_text(encoding="utf-8"))
@@ -144,6 +205,11 @@ def main():
         raise ValueError("Download branding must not change the native installation identity")
     manifest = json.loads((args.resources / "manifest.json").read_text(encoding="utf-8"))
     basename = validate_identity(manifest, version, host_target(), os.environ.get("GITHUB_SHA"))
+    if args.verify_dmg:
+        if manifest["os"] != "macos":
+            raise ValueError("DMG installation verification requires a native macOS host")
+        verify_dmg_installation(args.output / f"{basename}.dmg", manifest)
+        return
     if manifest["os"] == "linux":
         arch = {"x86_64": "amd64", "aarch64": "arm64"}[manifest["arch"]]
         source = single_candidate(args.bundles / "deb", "*.deb", f"{IDENTITY}_{version}_{arch}.deb")
@@ -156,7 +222,8 @@ def main():
     else:
         source = args.bundles / f"macos/{IDENTITY}.app"
         verify_macos(source, manifest)
-        receipt = publish(source, args.output / f"{basename}.tar.gz", archive=True)
+        verify_macos_architecture(source, manifest)
+        receipt = make_dmg(source, args.output / f"{basename}.dmg")
     print(json.dumps({"displayName": DISPLAY_NAME, "installationIdentity": IDENTITY,
                       "buildRevision": manifest["buildRevision"], **receipt}, indent=2))
 
