@@ -88,7 +88,7 @@ def validate_candidate(candidate, source, tag, notes_path):
     names = {f"EX-Pilot-{version}-{target['suffix']}" for target in PLATFORMS}
     required = names | {"release-manifest.json", "SHA256SUMS"}
     entries = {path.name: path for path in candidate.iterdir()}
-    require(set(entries) == required, "Candidate must contain exactly three packages, manifest and SHA256SUMS")
+    require(set(entries) == required, "Candidate must contain exactly four packages, manifest and SHA256SUMS")
     receipts = {name: sha256_file(path, MAX_JSON_BYTES if name in
                 ("release-manifest.json", "SHA256SUMS") else MAX_MEMBER_BYTES)
                 for name, path in entries.items()}
@@ -102,7 +102,7 @@ def validate_candidate(candidate, source, tag, notes_path):
         require(type(manifest.get(key)) is type(value) and manifest[key] == value,
                 f"Release manifest has the wrong {key}")
     packages = manifest.get("packages")
-    require(isinstance(packages, list) and len(packages) == 3, "Release manifest needs three packages")
+    require(isinstance(packages, list) and len(packages) == len(PLATFORMS), "Release manifest needs all four packages")
     seen = set()
     targets = {f"EX-Pilot-{version}-{target['suffix']}": target for target in PLATFORMS}
     for package in packages:
@@ -127,7 +127,7 @@ def validate_candidate(candidate, source, tag, notes_path):
     checksum_names = names | {"release-manifest.json"}
     expected_checksums = "".join(f"{receipts[name]['sha256']}  {name}\n" for name in sorted(checksum_names)).encode("ascii")
     require(bounded_bytes(entries["SHA256SUMS"], MAX_JSON_BYTES) == expected_checksums,
-            "SHA256SUMS must exactly describe the three packages and manifest")
+            "SHA256SUMS must exactly describe the four packages and manifest")
     notes_raw, notes = validate_notes(notes_path, version)
     assets = {name: {"path": path, **receipts[name]} for name, path in entries.items()}
     assets["RELEASE-NOTES.md"] = {"bytes": len(notes_raw), "sha256": hashlib.sha256(notes_raw).hexdigest(), "raw": notes_raw}

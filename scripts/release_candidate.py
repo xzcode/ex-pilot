@@ -38,8 +38,10 @@ PLATFORMS = (
      "coreRunner": "ubuntu-latest", "nativeGate": "Extract and exercise Linux package"},
     {"os": "windows", "arch": "x86_64", "suffix": "windows-x64.exe", "runner": "windows-latest",
      "coreRunner": "windows-latest", "nativeGate": "Exercise Windows packaged resources"},
-    {"os": "macos", "arch": "aarch64", "suffix": "macos-arm64.tar.gz", "runner": "macos-latest",
+    {"os": "macos", "arch": "aarch64", "suffix": "macos-arm64.dmg", "runner": "macos-latest",
      "coreRunner": "macos-latest", "nativeGate": "Exercise macOS application bundle"},
+    {"os": "macos", "arch": "x86_64", "suffix": "macos-x64.dmg", "runner": "macos-15-intel",
+     "coreRunner": "macos-15-intel", "nativeGate": "Exercise macOS application bundle"},
 )
 NATIVE_STEPS = (
     "Check out source", "Verify product and package versions",
@@ -142,7 +144,7 @@ def validate_jobs(payload, run, kind):
     jobs = payload.get("jobs")
     require(isinstance(jobs, list) and type(payload.get("total_count")) is int
             and payload["total_count"] == len(jobs) == len(PLATFORMS),
-            f"{kind} jobs must contain the complete three-platform result")
+            f"{kind} jobs must contain the complete four-target result")
     expected_names = {f"{'Java 21' if kind == 'core' else 'Desktop'} / "
                       f"{platform['coreRunner'] if kind == 'core' else platform['runner']}": platform
                       for platform in PLATFORMS}
@@ -185,6 +187,8 @@ def validate_jobs(payload, run, kind):
                 required.append("Browser acceptance")
         else:
             required = [*NATIVE_STEPS, platform["nativeGate"]]
+            if platform["os"] == "macos":
+                required.append("Exercise macOS DMG installation")
         for required_step in required:
             require(seen.get(required_step) == "success", f"{name} did not pass: {required_step}")
         results[name] = {"id": identifier, "name": name, "attempt": attempt, "url": url,
@@ -197,7 +201,7 @@ def validate_artifacts(payload, run, product):
     entries = payload.get("artifacts")
     require(isinstance(entries, list) and type(payload.get("total_count")) is int
             and payload["total_count"] == len(entries) == len(PLATFORMS),
-            "Artifacts must contain exactly the complete three-platform set")
+            "Artifacts must contain exactly the complete four-target set")
     expected = {f"ex-pilot-desktop-{product['milestone'].lower()}-{target['runner']}": target for target in PLATFORMS}
     artifacts, identifiers = {}, set()
     for raw in entries:

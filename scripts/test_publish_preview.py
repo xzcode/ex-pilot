@@ -156,7 +156,7 @@ class DraftPublicationTests(unittest.TestCase):
         expected = {package["file"] for package in self.manifest["packages"]} | {
             "SHA256SUMS", "release-manifest.json", "RELEASE-NOTES.md", "LICENSE", "NOTICE"}
         self.assertEqual({item["file"] for item in result["assets"]}, expected)
-        self.assertEqual(len(result["assets"]), 8)
+        self.assertEqual(len(result["assets"]), len(publication.PLATFORMS) + 5)
         self.assertEqual({item["verification"] for item in result["assets"]}, {"server-sha256"})
         self.assertIs(result["draft"], True)
         self.assertEqual(set(path.name for path in self.candidate.iterdir()), expected - {"RELEASE-NOTES.md", "LICENSE", "NOTICE"})
