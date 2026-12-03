@@ -17,7 +17,7 @@ and standardized desktop download names. The [branding verification record](docs
 tracks the follow-up source separately from the original M12 acceptance below. Existing installation
 identifiers and data paths remain compatible; internal installer names may still use Execvori EX.
 
-## M16: Agent collaboration
+## Accepted M16: Agent collaboration
 
 M16 adds the complete local collaboration path: an objective produces a model-generated task
 plan, eligible selected Agents receive distinct worktrees, the operator reviews the graph, and
@@ -31,11 +31,37 @@ reservations after interruption and require explicit observation and retirement 
 The English/Chinese Collaboration view includes history, exact pending-request recovery and mobile
 layouts. Current versions are **0.16.0-SNAPSHOT / 0.16.0**, database schema **12**.
 
+**M16.1–M16.10 implementation and the scoped account-independent acceptance gates are complete**,
+merged through [PR #17](https://github.com/xzcode/ex-pilot/pull/17). Accepted package source and
+embedded revision
+[`52162094f9443106ed13f7345201e4afbdb4a62a`](https://github.com/xzcode/ex-pilot/commit/52162094f9443106ed13f7345201e4afbdb4a62a)
+passes independent master [core](https://github.com/xzcode/ex-pilot/actions/runs/47031510486)
+and [native](https://github.com/xzcode/ex-pilot/actions/runs/47031510600) gates, both on attempt 1
+with fresh executions on all three platforms:
+
+| Accepted package platform | Java tests passed | Explicit Java skips | Packaged groups passed |
+| --- | ---: | ---: | ---: |
+| Linux | 438 | 0 | 119 |
+| Windows | 381 | 57 | 85 |
+| macOS | 383 | 55 | 85 |
+
+All 25 Linux browser-suite cases pass: 22 rendered page flows and three client-state checks.
+The two new Collaboration flows cover native tool approvals, real local Git integration,
+failed-node takeover, exact submission recovery and stale-review refusal. Six final-master
+screenshots were individually inspected, covering four themes, Chinese mobile layout and retained
+attempt history. Every platform executes all nine M16 packaged groups and its actual native
+package lifecycle; the implementation PR additionally passes 39 preview-tooling contracts.
+Native secure-directory model/file execution remains unsupported on the tested Windows/macOS
+hosts; their portable collaboration and package lifecycle checks remain separately recorded.
+
 This is development work; historical development-version compatibility is not part of M16.
 Current-version persistence, execution ownership and uncertain-effect handling remain enforced.
 Runner automation does not establish real-provider quality or acceptance on the user's machine.
 The [collaboration guide](docs/agent-collaboration.md) explains the workflow; the
-[M16 verification record](docs/verification/m16.md) tracks the implementation and final acceptance.
+[M16 verification record](docs/verification/m16.md) records exact accepted sources, executed gates,
+verified artifacts and retained limitations. Documentation-only closeout preserves the accepted
+package source and bundled guide bytes. The channel remains **DEVELOPMENT**; packages are unsigned,
+macOS packages are not notarized and updates remain manual.
 No M16 Release publication is requested, and the historical M13 draft/request/assets are unchanged.
 
 ## Accepted M15: Harness enhancement

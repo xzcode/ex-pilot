@@ -1,17 +1,98 @@
 # EX Pilot delivery handoff
 
-## M16 Agent collaboration delivery in progress
+## M16 Agent collaboration delivery
+
+**M16.1–M16.10 implementation and all scoped account-independent acceptance gates are complete.**
 
 M16 implements reviewed model-generated graphs, dynamic allocation and queued reassignment,
 explicit stopped-node takeover, and reviewed local Git integration with durable recovery.
 Current application/package versions are `0.16.0-SNAPSHOT` / `0.16.0`, schema 12; native protocol
 0.7.0/checkpoint v3 is unchanged. Development-version compatibility is outside this milestone.
 
-The baseline is the accepted M15 closeout `959ce4eafc9e1227695eac4491e108f0a5b4e857`.
-Current source passes local production compilation, nine packaged collaboration groups and
-39 preview-tooling contracts. These are local feedback; full Maven/JUnit, browser and three-platform
-package acceptance remain to be recorded in [M16 verification](verification/m16.md).
-The [collaboration guide](agent-collaboration.md) is shipped as `COLLABORATION-GUIDE.md`.
+Implementation is merged through [PR #17](https://github.com/xzcode/ex-pilot/pull/17) on
+2026-12-03 at 11:56:45 Asia/Kuala_Lumpur (03:56:45 UTC). The expected-head merge preserves the
+exact accepted PR tree. Independent master core and native acceptance both pass on attempt 1
+with fresh executions on all three platforms at the merged source.
+
+| Identity | Value |
+| --- | --- |
+| Accepted M15 closeout baseline | `959ce4eafc9e1227695eac4491e108f0a5b4e857` |
+| Final implementation head | `f9fb826e14b31d050e2d8e75e46bcfc3b3cc484a` |
+| Implementation / final PR checkout / merged tree | `788405f6394f459348edbc22b793d44a556f6abf` |
+| Actual final PR checkout / PR package revision | `8542989b23e61ec3f42f95e11f0fa89a0a396b29` |
+| Actual PR #17 merge / accepted package source / embedded revision | `52162094f9443106ed13f7345201e4afbdb4a62a` |
+| Verified PR core/browser gate | [47028492553](https://github.com/xzcode/ex-pilot/actions/runs/47028492553), attempt 1, all three fresh executions successful |
+| Verified PR native gate | [47028492579](https://github.com/xzcode/ex-pilot/actions/runs/47028492579), attempt 1, all three fresh executions successful |
+| Verified PR preview tooling | [47028492640](https://github.com/xzcode/ex-pilot/actions/runs/47028492640), 39 contracts; assembly/draft jobs skipped |
+| Independent master core gate | [47031510486](https://github.com/xzcode/ex-pilot/actions/runs/47031510486), attempt 1, all three fresh executions successful |
+| Independent master native gate | [47031510600](https://github.com/xzcode/ex-pilot/actions/runs/47031510600), attempt 1, all three fresh executions successful |
+
+| Accepted master platform | Java passed / skipped | Packaged groups | Bundled M16 groups | Actual native package lifecycle |
+| --- | --- | ---: | ---: | --- |
+| Linux x64 | 438 / 0 | 119 | 9 | Extracted DEB start/stop and stable-origin restart; four actual native WebView checks |
+| Windows x64 | 381 / 57 | 85 | 9 | Actual NSIS installation and installed application start/stop and stable-origin restart |
+| macOS ARM64 | 383 / 55 | 85 | 9 | Actual application bundle start/stop and stable-origin restart |
+
+All 19 new M16 JUnit cases execute on every platform with zero failures/errors/skips. Whole-suite
+Windows/macOS skips remain explicit. Linux browser acceptance passes all 25 cases with no skips:
+22 rendered flows and three client-state checks. All six master Collaboration success screenshots
+are individually inspected, covering four themes, Chinese 390-pixel mobile layout and retained
+failed/current attempt history. Native Rust counts are 9 / 10 / 9 for Linux / Windows / macOS;
+packaging's `-DskipTests` Maven invocation is not counted as a second unit-test execution.
+
+All three core evidence ZIPs and all three native ZIPs are independently checked against official
+lengths and SHA-256 digests. The final Linux core artifact is `15683384779`, 10,546,292 bytes,
+SHA-256 `61ee5d0d78422d41d56dd987bb431203752f3cd5f4016f8ab6548f4b1117ad8c`; its 80 XML suites
+confirm 438 tests with zero failures/errors/skips. Windows and macOS XML independently confirm
+438 total tests with 57 and 55 explicit skips respectively. Every nine-group M16 receipt binds
+`52162094f9443106ed13f7345201e4afbdb4a62a`.
+
+Actual Linux DEB resources (945) and macOS application resources (949) are read and fully matched
+to their manifests, including the exact five guides and embedded JAR metadata. Linux DEB server/
+CLI hashes match the independently verified core receipt; actual macOS JARs have the same hashes.
+Windows's 1,001-entry staged manifest, installer bytes and executed bundled receipt are checked;
+its NSIS internals are not independently extracted here, and actual installed behavior is
+established by the successful Windows runner lifecycle. Detailed artifact/download digests,
+source identities and guide hashes are in [M16 verification](verification/m16.md).
+
+Final PR core results are Linux 438 Java passes / zero skips and 119 packaged groups, Windows
+381 / 57 and 85 groups, and macOS 383 / 55 and 85 groups. All 19 new M16 JUnit cases and all
+nine M16 packaged/bundled groups execute successfully on each platform. Linux passes 25 browser
+cases with zero failures/skips: 22 rendered flows and three client-state checks. Six actual
+Collaboration success screenshots are inspected. PR evidence remains bound to `8542989...`;
+independent master package results bind `5216209...` instead.
+
+The planner consumes only completed run TextDelta output; its strict graph cannot supply new
+workspace or runtime authority. Atomic source/graph/attempt receipts preserve original-request
+recovery. Queued reassignment and fully stopped failure takeover preserve dependencies and every
+historical run/session/workspace owner. Manual replacements use fresh eligible worktrees, with
+paginated history and no arbitrary lifetime-count limit.
+
+Git preview captures actual committed and uncommitted file contents through private indexes;
+worker files, staging and branches remain intact. Real conflicts and stale inputs prevent apply.
+The independently authorized target is reserved before effects. Uncertain application remains
+reserved across restart and requires explicit observation/retirement without automatic replay,
+reset or a fabricated APPLIED result. Local integration does not push or establish test success.
+
+Earlier failed and superseded PR runs remain in [M16 verification](verification/m16.md), including
+the fixture corrections for accessible names, Windows SQLite cleanup and definite native failure.
+The earlier M9 connection-reset cause remains undetermined. The final definite-failure fixture
+uses two confirmed schema refusals; production PAUSED/uncertain-intent handling is unchanged.
+
+The [collaboration guide](agent-collaboration.md) is shipped as `COLLABORATION-GUIDE.md`, the fifth
+bundled operator guide. The final PR also corrects current schema descriptions and the shipped
+team guide's exact configured-runtime identities. Acceptance-only closeout changes only the
+English/Chinese READMEs, roadmap, handoff and M16 verification record; it preserves these tested
+guide bytes, application/workflow source and the actual embedded package revision.
+
+The channel remains DEVELOPMENT. Native secure-directory model/file execution on the tested
+Windows/macOS hosts remains explicitly unsupported; portable collaboration and actual package
+lifecycles execute there. Only Linux supplies native WebView interaction evidence. Controlled
+model/protocol fixtures, fixture-authored Git changes and seeded stopped-JVM integration recovery
+do not establish real-provider quality, user-machine acceptance or a real mid-Git crash. External
+account gates remain deferred. No M16 Release is published; the historical M13 request/draft/assets
+retain their identity. Development-format compatibility work is outside this milestone; current
+persistence, permissions, ownership and uncertainty handling remain requirements.
 
 ## Historical M15 delivery
 

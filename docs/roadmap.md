@@ -1,5 +1,23 @@
 # Development roadmap
 
+## Accepted M16 Agent collaboration
+
+M16 implements reviewed model-generated task graphs, dynamic allocation among selected Agents,
+queued reassignment, stopped-node takeover with retained attempt history and explicit local Git
+integration. Application/package versions are `0.16.0-SNAPSHOT` / `0.16.0`, schema 12; native protocol
+0.7.0/checkpoint v3 is unchanged. **M16.1–M16.10 implementation and scoped account-independent
+acceptance are complete**, merged through [PR #17](https://github.com/xzcode/ex-pilot/pull/17).
+Accepted package source and embedded revision
+[`52162094f9443106ed13f7345201e4afbdb4a62a`](https://github.com/xzcode/ex-pilot/commit/52162094f9443106ed13f7345201e4afbdb4a62a)
+passes independent master [core](https://github.com/xzcode/ex-pilot/actions/runs/47031510486)
+and [native](https://github.com/xzcode/ex-pilot/actions/runs/47031510600) gates on attempt 1 with
+fresh executions on all three platforms. All 25 Linux browser-suite cases pass, comprising
+22 rendered page flows and three client-state checks; six final-master Collaboration screenshots
+were individually inspected. [M16 verification](verification/m16.md) records source identities,
+executed gates, artifact checks and retained limitations; the [collaboration guide](agent-collaboration.md)
+explains operation. Development-version compatibility, real-provider quality and user-machine
+acceptance remain outside this milestone's scoped gates.
+
 ## Accepted M15 Harness enhancement
 
 M15 implements project-scoped notes with explicit selection and frozen execution context,
@@ -51,7 +69,7 @@ in execution ownership, cancellation, submission recovery, Git evidence and nati
 construction. [M13 verification](verification/m13.md) records the actual source, publisher revision,
 run attempts and uploaded asset evidence separately from the integration baseline.
 
-Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages; M7 local multi-agent implementation and all account-independent gates passed, including final-source three-platform core CI and native packages; M8 secure remote Worker implementation and all account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles. M9 authenticated remote human supervision implementation and all scoped account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles; M10 engineering automation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all twelve Linux browser cases and actual native package lifecycles; M11 quality/productization implementation and all scoped account-independent acceptance gates passed, including final-source three-platform core CI, all sixteen Linux browser cases and actual native package lifecycles; M12 team governance and commercial-service foundation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all eighteen Linux browser cases and actual native package lifecycles; M13 scoped development-preview delivery and verified draft acceptance complete; M14 Agent workbench implementation and all scoped account-independent gates passed, including three-platform core/native acceptance and 21 Linux browser cases; M15 Harness enhancement implementation and all scoped account-independent gates passed, including independent three-platform master core/native acceptance and 23 Linux browser cases**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M15 verification](verification/m15.md), [M14 verification](verification/m14.md), [M12 verification](verification/m12.md), [M11 verification](verification/m11.md), [M10 verification](verification/m10.md), [M9 verification](verification/m9.md), [M8 verification](verification/m8.md), [M7 verification](verification/m7.md), [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
+Milestones are acceptance gates, not delivery-date promises. Status: **M1 complete; M2/M3 real-provider gates deferred; M3 implementation/native package gates passed; M4 native harness implementation and local-fixture gates passed, live-model acceptance deferred; M5 context/recovery implementation and account-independent gates passed; M6 implementation and all account-independent gates passed, including three-platform core CI and native packages; M7 local multi-agent implementation and all account-independent gates passed, including final-source three-platform core CI and native packages; M8 secure remote Worker implementation and all account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles. M9 authenticated remote human supervision implementation and all scoped account-independent gates passed, including final-source three-platform core CI and actual native package lifecycles; M10 engineering automation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all twelve Linux browser cases and actual native package lifecycles; M11 quality/productization implementation and all scoped account-independent acceptance gates passed, including final-source three-platform core CI, all sixteen Linux browser cases and actual native package lifecycles; M12 team governance and commercial-service foundation implementation and all scoped account-independent gates passed, including final-source three-platform core CI, all eighteen Linux browser cases and actual native package lifecycles; M13 scoped development-preview delivery and verified draft acceptance complete; M14 Agent workbench implementation and all scoped account-independent gates passed, including three-platform core/native acceptance and 21 Linux browser cases; M15 Harness enhancement implementation and all scoped account-independent gates passed, including independent three-platform master core/native acceptance and 23 Linux browser cases; M16 Agent collaboration implementation and all scoped account-independent gates passed, including independent three-platform master core/native acceptance and 25 Linux browser-suite cases (22 rendered page flows and three client-state checks)**. On 2026-12-01 the user could not provide the related accounts and explicitly authorized proceeding to M4. This is a development-order decision, not a retroactive live acceptance pass. See [M16 verification](verification/m16.md), [M15 verification](verification/m15.md), [M14 verification](verification/m14.md), [M12 verification](verification/m12.md), [M11 verification](verification/m11.md), [M10 verification](verification/m10.md), [M9 verification](verification/m9.md), [M8 verification](verification/m8.md), [M7 verification](verification/m7.md), [M4 verification](verification/m4.md), the [M2 verification record](verification/m2.md), [M1 verification record](verification/m1.md), [historical M0 record](verification/m0.md) and [handoff](handoff.md).
 
 | Stage | Scope | Acceptance gate |
 | --- | --- | --- |
@@ -71,6 +89,7 @@ Milestones are acceptance gates, not delivery-date promises. Status: **M1 comple
 | M13 — scoped preview delivery and draft acceptance complete | Verifiable preview distribution | Verified exact-source master artifacts, unchanged three-platform packages, truthful development metadata and an observed eight-asset draft prerelease with matching server digests |
 | M14 — implementation/scoped account-independent gates passed | Agent workbench | Persisted graphical provider/model/template configuration, audited native policies, reviewed model-switching follow-ups, observed usage and streamed chat; three-platform core/native acceptance and 21 Linux browser cases |
 | M15 — implementation/scoped account-independent gates passed | Harness enhancement | Project memory and frozen reviewed context; bounded native compaction, persistent plans and confirmed-error correction; independent three-platform master core/native acceptance and 23 Linux browser cases |
+| M16 — implementation/scoped account-independent gates passed | Agent collaboration | Reviewed task decomposition and allocation, queued reassignment, stopped-node takeover, retained history and explicit local Git integration; independent three-platform master core/native acceptance and 25 Linux browser-suite cases |
 
 Security, observability, accessibility and validation are continuous requirements, not deferred until late milestones. Do not claim a stage complete if critical real-world acceptance is missing.
 
@@ -462,7 +481,24 @@ and execution/permission invariants remain requirements.
 - [x] M16.7: exact reviewed target application, durable integration intent/reservation and observation-only recovery retirement.
 - [x] M16.8: current-version restart, common admission/team/workspace gates and uncertain-request deduplication.
 - [x] M16.9: English/Chinese Collaboration UI, pagination, mobile/four-theme behavior and original-request recovery.
-- [ ] M16.10: final-source three-platform core/native gates, rendered browser evidence, merge and independent master acceptance.
+- [x] M16.10: final-source three-platform core/native gates, 25 Linux browser-suite cases, six inspected Collaboration screenshots, merge and independent master acceptance.
+
+Implementation is merged through [PR #17](https://github.com/xzcode/ex-pilot/pull/17), preserving
+accepted tree `788405f6394f459348edbc22b793d44a556f6abf`. Accepted package source and embedded
+revision `52162094f9443106ed13f7345201e4afbdb4a62a` passes independent master
+[core](https://github.com/xzcode/ex-pilot/actions/runs/47031510486) and
+[native](https://github.com/xzcode/ex-pilot/actions/runs/47031510600) gates on attempt 1.
+Linux / Windows / macOS execute 438 / 381 / 383 Java passes, 0 / 57 / 55 explicit skips,
+and 119 / 85 / 85 packaged groups; all nine M16 groups execute on every platform.
+All 25 Linux browser-suite cases pass, including 22 rendered page flows and three client-state
+checks. Six final-master Collaboration screenshots are individually inspected. Actual three-platform
+package lifecycles pass, with four real WebView checks additionally executed on Linux.
+
+The implementation PR also passes all 39 preview-tooling contracts. The verification record retains
+its earlier failures and corrections separately from the fresh master executions. Documentation-only
+closeout preserves the accepted implementation, bundled guides and actual embedded package revision.
+Portable collaboration checks on Windows/macOS do not claim unsupported native secure-directory
+model/file execution, and fixture success does not establish live-provider quality.
 
 The [collaboration guide](agent-collaboration.md) describes usage. [M16 verification](verification/m16.md)
 records the actual implementation and acceptance evidence. Git application is local and does not
