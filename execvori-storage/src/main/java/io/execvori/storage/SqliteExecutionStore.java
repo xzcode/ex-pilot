@@ -19,6 +19,8 @@ import io.execvori.control.store.IdempotencyRequest;
 import io.execvori.control.store.RunCheckpoint;
 import io.execvori.control.store.RunOperation;
 import io.execvori.control.store.RunFollowUp;
+import io.execvori.control.harness.HarnessMemory;
+import static io.execvori.control.harness.HarnessMemory.*;
 import io.execvori.control.store.WorkflowEvidence;
 import io.execvori.control.store.StoreConflictException;
 import io.execvori.control.store.StoreException;
@@ -85,6 +87,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
     private final RemoteAccessSqliteRepository access;
     private final EngineeringSqliteRepository engineering;
     private final TeamSqliteRepository teams;
+    private final HarnessMemorySqliteRepository harness;
     private final StorageMaintenance.SnapshotReceipt upgradeBackup;
     private final Object accessGate = new Object();
     private final EventCodec codec = new EventCodec();
@@ -109,6 +112,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
             connection = opened;
             upgradeBackup = beforeUpgrade;
             teams = new TeamSqliteRepository(opened);
+            harness = new HarnessMemorySqliteRepository(opened);
             remote = new RemoteSqliteRepository(opened, teams);
             access = new RemoteAccessSqliteRepository(opened, teams);
             engineering = new EngineeringSqliteRepository(opened);
@@ -711,6 +715,54 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
                 this::sessionRow, projectId, limit, offset));
     }
 
+    @Override public synchronized MemoryCatalog projectMemories(UUID projectId, int limit, long offset) {
+        return read(() -> harness.catalog(projectId, limit, offset));
+    }
+    @Override public synchronized MemoryChange createProjectMemory(UUID projectId, long revision, String title, String content, Instant now) {
+        return transaction(() -> harness.create(UUID.randomUUID(), projectId, revision, title, content, now));
+    }
+    @Override public synchronized MemoryChange updateProjectMemory(UUID projectId, UUID memoryId, long revision, String title, String content, Instant now) {
+        return transaction(() -> harness.edit(projectId, memoryId, revision, title, content, now));
+    }
+    @Override public synchronized MemoryChange deleteProjectMemory(UUID projectId, UUID memoryId, long revision, Instant now) {
+        return transaction(() -> harness.delete(projectId, memoryId, revision, now));
+    }
+    @Override public synchronized ContextReview previewHarnessContext(UUID sessionId, String prompt, List<UUID> memoryIds) {
+        return read(() -> harness.preview(one("SELECT * FROM sessions WHERE id=?", this::sessionRow, sessionId)
+                .orElseThrow(() -> new StoreNotFoundException("Session not found")), prompt, memoryIds));
+    }
+    @Override public synchronized ContextReview reviewHarnessContext(UUID sessionId, String prompt, List<UUID> memoryIds, long expectedRevision) {
+        HarnessMemory.revision(expectedRevision);
+        return read(() -> harness.preview(one("SELECT * FROM sessions WHERE id=?", this::sessionRow, sessionId)
+                .orElseThrow(() -> new StoreNotFoundException("Session not found")), prompt, memoryIds, expectedRevision));
+    }
+    @Override public synchronized ManagedRun createHarnessRun(ManagedRun managed, ContextReview context, IdempotencyRequest request) {
+        Objects.requireNonNull(managed); Objects.requireNonNull(context); Objects.requireNonNull(request);
+        if (!HarnessMemory.IDEMPOTENT_OPERATION.equals(request.operation())
+                || !request.targetId().equals(managed.run().sessionId()) || managed.previousRunId() != null
+                || !"normal".equals(managed.scenario())) throw new IllegalArgumentException("Invalid reviewed context submission");
+        return transaction(() -> {
+            var replay = idempotentRun(request);
+            if (replay.isPresent()) return replay.get();
+            Session owner = one("SELECT * FROM sessions WHERE id=?", this::sessionRow, managed.run().sessionId())
+                    .orElseThrow(() -> new StoreNotFoundException("Session not found"));
+            if ("remote".equals(owner.runtimeId()) || EngineeringProtocol.RUNTIME_ID.equals(owner.runtimeId()))
+                throw new StoreConflictException("Reviewed project memory is limited to independent local sessions");
+            harness.verifyReview(owner, context);
+            insertRun(managed);
+            harness.saveContext(managed, context);
+            rememberIdempotency(managed, request);
+            return managed;
+        });
+    }
+    @Override public synchronized Optional<ContextReceipt> findHarnessContext(UUID runId) {
+        return read(() -> {
+            ManagedRun run = requireRun(runId);
+            Session owner = one("SELECT * FROM sessions WHERE id=?", this::sessionRow, run.run().sessionId()).orElseThrow();
+            return harness.context(run, owner);
+        });
+    }
+
     @Override
     public synchronized ManagedRun createRun(ManagedRun managed) {
         return createRun(managed, null);
@@ -876,6 +928,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
                 run.id(), run.sessionId(), managed.prompt(), managed.scenario(), managed.previousRunId(),
                 run.state(), run.createdAt(), run.updatedAt());
         teams.recordAdmission(managed, owner);
+        if (managed.previousRunId() != null) harness.copyContext(requireRun(managed.previousRunId()), managed);
     }
 
     @Override

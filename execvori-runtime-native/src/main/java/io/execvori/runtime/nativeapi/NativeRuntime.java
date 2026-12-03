@@ -23,7 +23,7 @@ import java.util.function.Supplier;
 /** Native tool loop; discovery is local-only and never contacts the configured model destination. */
 public final class NativeRuntime implements AgentRuntime {
     public static final String ID = "native-api";
-    static final String VERSION = "0.6.0";
+    static final String VERSION = "0.7.0";
     private final NativeOptions options;
     private final Supplier<NativeModel> models;
     private final Supplier<String> apiKeys;
@@ -163,7 +163,8 @@ public final class NativeRuntime implements AgentRuntime {
                 restored.attachRepository(repository);
                 try (NativeToolset validation = new NativeToolset(workspace, options, repository)) {
                     for (NativeModel.Message message : restored.history)
-                        for (NativeModel.ToolCall call : message.toolCalls()) validation.validateSeed(call);
+                        for (NativeModel.ToolCall call : message.toolCalls())
+                            if (!restored.harness.isRejected(call)) validation.validateSeed(call);
                 }
             }
             NativeSession session = new NativeSession(this, options, workspace,

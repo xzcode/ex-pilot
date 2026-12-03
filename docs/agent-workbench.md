@@ -1,7 +1,8 @@
 # Agent workbench
 
-M14 introduces a local configuration workspace for EX Pilot. Application version is
-`0.14.0-SNAPSHOT`, desktop/Web version is `0.14.0`, the database schema is 10, and the channel
+M14 introduced a local configuration workspace for EX Pilot; M15 adds reviewed project memory
+and native planning/correction through the [Harness panel](harness-enhancement.md). Current application version is
+`0.15.0-SNAPSHOT`, desktop/Web version is `0.15.0`, the database schema is 11, and the channel
 remains DEVELOPMENT. Real-provider access still requires the operator's own authorized account.
 
 ## Providers and model configurations
@@ -110,7 +111,8 @@ execution through all of its archived revisions after unfinished work has been r
 
 ## Acceptance boundary
 
-Current implementation and actual test results are tracked in [M14 verification](verification/m14.md).
+The original workbench acceptance is recorded in [M14 verification](verification/m14.md); current
+source and Harness results are tracked in [M15 verification](verification/m15.md).
 Local fixtures validate configuration, model protocol, task lifecycle and UI behavior. They do not
 complete the separately deferred real-provider account gates. Packages remain unsigned, macOS
 packages remain non-notarized, and application updates remain manual.

@@ -54,7 +54,7 @@ class WorkbenchMigrationTest {
             }
         }
         try (var store = new SqliteExecutionStore(database)) {
-            assertEquals(10, store.schemaVersion());
+            assertEquals(11, store.schemaVersion());
             assertEquals(run, store.findIdempotentRun(request).orElseThrow().run().id());
             assertEquals("Original user task", store.findRun(run).orElseThrow().prompt());
             var backup = store.upgradeBackup().orElseThrow();

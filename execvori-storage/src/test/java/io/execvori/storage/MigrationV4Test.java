@@ -75,7 +75,7 @@ class MigrationV4Test {
         }
         try (var connection = DriverManager.getConnection("jdbc:sqlite:" + database); var statement = connection.createStatement();
              var rows = statement.executeQuery("PRAGMA user_version")) {
-            assertTrue(rows.next()); assertEquals(10, rows.getInt(1));
+            assertTrue(rows.next()); assertEquals(11, rows.getInt(1));
         }
     }
 

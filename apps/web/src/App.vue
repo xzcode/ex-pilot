@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { get, post, artifactText, stream, terminal, EVENT_TYPES, isDefinitiveSubmissionRejection } from './api'
 import type { Project, Session, Runtime, RuntimeDescriptor, ManagedRun, Approval, Artifact, ExecutionEvent, Grant, Guard, SystemInfo, Worktree, ManagedWorktree, CheckpointStatus, RuntimeContextView } from './api'
 import { loadSubmission, saveSubmission, clearSubmission, type RunSubmission } from './runSubmissions'
@@ -14,6 +14,9 @@ import AboutDialog from './AboutDialog.vue'
 import WorkbenchPanel from './WorkbenchPanel.vue'
 import ChatTranscript from './ChatTranscript.vue'
 import RunUsagePanel from './RunUsagePanel.vue'
+import HarnessPanel from './HarnessPanel.vue'
+import HarnessRunPanel from './HarnessRunPanel.vue'
+import { clearHarnessSubmission,loadHarnessSubmission,saveHarnessSubmission,sameMemoryIds,validContextReview,type ContextReceipt,type ContextStart,type ContextStartBody } from './harness'
 import { profileName, type WorkbenchSnapshot, type FollowupContext } from './workbench'
 import { loadFollowup, saveFollowup, clearFollowup, type FollowupResult } from './followupSubmissions'
 import './workbench.css'
@@ -25,7 +28,13 @@ const PAGE = 40
 const projects = ref<Project[]>([]), sessions = ref<Session[]>([]), runs = ref<ManagedRun[]>([])
 const runtimes = ref<Runtime[]>([]), system = ref<SystemInfo>()
 const runtimeDescriptors = ref<RuntimeDescriptor[]>([])
-const managementView = ref<'access'|'workers'|'teams'|'workbench'>()
+const managementView = ref<'access'|'workers'|'teams'|'workbench'|'harness'>()
+let managementEpoch = 0
+watch(managementView, () => { ++managementEpoch }, {flush:'sync'})
+const showHarness = computed({
+  get:() => managementView.value === 'harness',
+  set:(open:boolean) => { if (open) managementView.value = 'harness'; else if (managementView.value === 'harness') managementView.value = undefined }
+})
 const showWorkbench = computed({
   get:() => managementView.value === 'workbench',
   set:(open:boolean) => { if (open) managementView.value = 'workbench'; else if (managementView.value === 'workbench') managementView.value = undefined }
@@ -54,8 +63,10 @@ let contextEpoch = 0
 const checkpoint = ref<CheckpointStatus>(), confirmedStopped = ref(false), workspaceReviewed = ref(false)
 const pendingSubmission = ref<RunSubmission | undefined>(loadSubmission())
 const pendingFollowup = ref(loadFollowup())
+const pendingHarness = ref(loadHarnessSubmission())
+const pendingExecution = computed(() => !!pendingSubmission.value || !!pendingFollowup.value || !!pendingHarness.value)
 const followupContext = ref<FollowupContext>(), followupPrompt = ref(''), followupRuntime = ref(''), followupReviewed = ref(false)
-const switchModel = ref(false), switchRuntime = ref(''), runUserPrompt = ref<string>()
+const switchModel = ref(false), switchRuntime = ref(''), runUserPrompt = ref<string>(), harnessUserPrompt = ref<string>()
 const worktrees = ref<Worktree[] | null>(null), worktreeLoading = ref(false)
 const managedWorktrees = ref<ManagedWorktree[]>([]), showWorktree = ref(false)
 const managedOffset = ref(0), confirmedGitStopped = ref(false)
@@ -81,6 +92,8 @@ const selectedBaseRuntime = computed(() => selectedProfile.value?.baseRuntimeId 
 const canResume = computed(() => !!session.value && (selectedBaseRuntime.value==='native-api' || capabilities(session.value.runtimeId).includes('RESUME')))
 const availableLocal = computed(() => available.value.filter(r => r.id !== 'remote'))
 const conversationKinds = new Set(['native-api','codex','claude-code','opencode'])
+const harnessSupported = computed(() => !!session.value && (session.value.runtimeId === 'stub' || conversationKinds.has(selectedBaseRuntime.value ?? '')) && !isWorkflowRun.value)
+const harnessCanExecute = computed(() => harnessSupported.value && !isEngineeringSession.value && (session.value?.runtimeId === 'stub' || (!!grant.value?.authorized && !guard.value)))
 const conversationRuntimes = computed(() => availableLocal.value.filter(r=>conversationKinds.has(workbench.value?.profiles.find(p=>p.runtimeId===r.id)?.baseRuntimeId ?? r.id)))
 let projectEpoch = 0, sessionEpoch = 0, runEpoch = 0, artifactEpoch = 0, historyEpoch = 0
 let projectListEpoch = 0, sessionListEpoch = 0, runListEpoch = 0
@@ -162,7 +175,7 @@ function clearRun() {
   ++runEpoch; ++artifactEpoch; ++historyEpoch; closeStream()
   selected.value = undefined; approvals.value = []; artifacts.value = []; events.value = []; cursor.value = 0
   transcriptEvents.value = []; transcriptWindowed.value = false; transcriptCharacters = 0
-  followupContext.value = undefined; followupPrompt.value = ''; followupRuntime.value = ''; followupReviewed.value = false; switchModel.value = false; runUserPrompt.value = undefined
+  followupContext.value = undefined; followupPrompt.value = ''; followupRuntime.value = ''; followupReviewed.value = false; switchModel.value = false; runUserPrompt.value = undefined; harnessUserPrompt.value = undefined
   checkpoint.value = undefined; confirmedStopped.value = false; workspaceReviewed.value = false
   history.value = null; historyAfter.value = 0; artifact.value = undefined; content.value = ''; connection.value = 'connecting'
 }
@@ -341,7 +354,7 @@ async function submitRun() {
 }
 
 async function createSubmission(kind: RunSubmission['kind'], path: string, body: RunSubmission['body']) {
-  if (busy.value || pendingSubmission.value || pendingFollowup.value || !project.value || !session.value || isEngineeringSession.value) return
+  if (busy.value || pendingSubmission.value || pendingFollowup.value || pendingHarness.value || !project.value || !session.value || isEngineeringSession.value) return
   const request: RunSubmission = {kind, path, body, key: crypto.randomUUID(), projectId:project.value.id, sessionId:session.value.id}
   try { saveSubmission(request) } catch(e) { report(e); return }
   pendingSubmission.value = request
@@ -545,7 +558,7 @@ async function switchModelSession() {
 }
 async function prepareFollowup() {
   const id = selected.value?.run.id, epoch = runEpoch
-  if (!id || pendingSubmission.value || pendingFollowup.value || isWorkflowRun.value || isEngineeringSession.value || selected.value?.run.state !== 'SUCCEEDED' || !conversationKinds.has(selectedBaseRuntime.value ?? '')) return
+  if (!id || pendingSubmission.value || pendingFollowup.value || pendingHarness.value || isWorkflowRun.value || isEngineeringSession.value || selected.value?.run.state !== 'SUCCEEDED' || !conversationKinds.has(selectedBaseRuntime.value ?? '')) return
   const result = await action(() => get<FollowupContext>('/workbench/runs/'+encodeURIComponent(id)+'/follow-up-context'))
   if (!result || epoch !== runEpoch || id !== selected.value?.run.id) return
   followupContext.value = result; followupReviewed.value = false; followupPrompt.value = ''
@@ -553,7 +566,7 @@ async function prepareFollowup() {
 }
 async function submitFollowup() {
   const context = followupContext.value
-  if (!context || !followupReviewed.value || !followupPrompt.value.trim() || !followupRuntime.value || busy.value || pendingFollowup.value || pendingSubmission.value) return
+  if (!context || !followupReviewed.value || !followupPrompt.value.trim() || !followupRuntime.value || busy.value || pendingFollowup.value || pendingSubmission.value || pendingHarness.value) return
   const request = {key:crypto.randomUUID(),sourceRunId:context.sourceRunId,sourceSessionId:context.sourceSessionId,projectId:context.projectId,body:{runtimeId:followupRuntime.value,prompt:followupPrompt.value,contextSha256:context.sha256}}
   try { saveFollowup(request) } catch(reason) { report(reason); return }
   pendingFollowup.value = request
@@ -584,6 +597,67 @@ async function resolveFollowup() {
   }
   await chooseSession(result.session); await chooseRun(result.attempt)
   try {await Promise.all([loadSessions(0),loadRuns(0)])} catch(reason) {report(reason)}
+}
+async function startHarness(value:{projectId:string;sessionId:string;body:ContextStartBody}) {
+  if (busy.value || pendingExecution.value || !harnessCanExecute.value || value.projectId !== project.value?.id || value.sessionId !== session.value?.id) return
+  const request = {...value,key:crypto.randomUUID()}
+  try { saveHarnessSubmission(request) } catch(reason) { report(reason); return }
+  pendingHarness.value = request
+  await resolveHarness()
+}
+async function resolveHarness() {
+  const request = pendingHarness.value
+  if (!request || busy.value) return
+  const navigationVersion = () => [projectEpoch,sessionEpoch,runEpoch,managementEpoch].join(':')
+  const startedAt = navigationVersion()
+  // Selection changes before its reads finish. A later user navigation must keep ownership
+  // of the view even though the earlier submission has already been durably confirmed.
+  async function navigate(step:() => Promise<void>) {
+    const pending = step(), version = navigationVersion()
+    await pending
+    return !disposed && version === navigationVersion()
+  }
+  const result = await action(async () => {
+    try {
+      const value = await post<ContextStart>('/harness/sessions/'+encodeURIComponent(request.sessionId)+'/runs',request.body,request.key)
+      if (!value?.run?.run?.id || !validContextReview(value.context) || value.run.run.sessionId !== request.sessionId
+        || value.context.runId !== value.run.run.id || value.context.sessionId !== request.sessionId
+        || value.context.projectId !== request.projectId || value.context.prompt !== request.body.prompt
+        || value.context.memoryRevision !== request.body.memoryRevision || value.context.contextSha256 !== request.body.contextSha256
+        || value.run.prompt !== value.context.composedPrompt || !sameMemoryIds(value.context.memories.map(item=>item.id),request.body.memoryIds)) {
+        throw new Error(t('harnessInvalidResponse'))
+      }
+      clearHarnessSubmission(); pendingHarness.value = undefined
+      return value
+    } catch(reason) {
+      if (isDefinitiveSubmissionRejection(reason)) { clearHarnessSubmission(); pendingHarness.value = undefined }
+      throw reason
+    }
+  })
+  if (!result || disposed || startedAt !== navigationVersion()) return
+  if (project.value?.id !== request.projectId || session.value?.id !== request.sessionId) {
+    const version = navigationVersion()
+    const location = await action(async () => ({
+      project:await get<Project>('/projects/'+encodeURIComponent(request.projectId)),
+      session:await get<Session>('/sessions/'+encodeURIComponent(request.sessionId))
+    }))
+    if (!location || disposed || version !== navigationVersion() || location.project.id !== request.projectId
+      || location.session.id !== request.sessionId || location.session.projectId !== request.projectId) return
+    if (!await navigate(() => chooseProject(location.project)) || project.value?.id !== request.projectId) return
+    if (!await navigate(() => chooseSession(location.session)) || project.value?.id !== request.projectId
+      || session.value?.id !== request.sessionId) return
+  }
+  if (!await navigate(() => chooseRun(result.run)) || project.value?.id !== request.projectId
+    || session.value?.id !== request.sessionId || selected.value?.run.id !== result.run.run.id) return
+  acceptHarnessContext(result.context); showHarness.value = false
+  const version = navigationVersion()
+  try { await loadRuns(0) } catch(reason) { if (!disposed && version === navigationVersion()) report(reason) }
+}
+function acceptHarnessContext(value:ContextReceipt) {
+  if (disposed || value.runId !== selected.value?.run.id || value.sessionId !== session.value?.id
+    || value.projectId !== project.value?.id || value.runtimeId !== session.value?.runtimeId
+    || selected.value.run.sessionId !== value.sessionId || selected.value.prompt !== value.composedPrompt) return
+  harnessUserPrompt.value = value.prompt
 }
 function compactEvent(e:ExecutionEvent): ExecutionEvent {
   const payload = { ...e.payload }
@@ -630,6 +704,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
       <button :disabled="busy" @click="resolveSubmission">{{t('checkSubmission')}}</button>
     </section>
     <section v-if="pendingFollowup && !busy" class="notice pending-followup" role="status"><div><b>{{t('chatFollowupPending')}}</b><p>{{t('submissionNote')}}</p></div><button @click="resolveFollowup">{{t('chatFollowupCheck')}}</button></section>
+    <section v-if="pendingHarness && !busy" class="notice pending-harness" role="status"><div><b>{{t('harnessPending')}}</b><p>{{t('harnessPendingNote')}}</p></div><button @click="resolveHarness">{{t('harnessCheckPending')}}</button></section>
     <div class="layout">
       <aside class="sidebar">
         <section class="side-section">
@@ -664,6 +739,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
       </aside>
       <main id="main-content" class="workspace" tabindex="-1">
         <WorkbenchPanel v-if="showWorkbench" :parent-busy="busy" :has-project="!!project" @close="showWorkbench=false" @changed="changedWorkbench" @use="useWorkbenchProfile" />
+        <HarnessPanel v-else-if="showHarness && project" :key="project.id" :project="project" :session="session" :runtime-label="session?runtimeName(session.runtimeId):''" :supported="harnessSupported" :can-execute="harnessCanExecute" :parent-busy="busy" :pending-execution="pendingExecution" @close="showHarness=false" @start="startHarness" />
         <TeamServicesPanel v-else-if="showTeams" :project="project" :parent-busy="busy" :t="t" @close="showTeams=false" />
         <RemoteAccessPanel v-else-if="showAccess" :project="project" :parent-busy="busy" :t="t" @close="showAccess=false" />
         <RemoteWorkersPanel v-else-if="showWorkers" :project="project" :authorized="!!grant?.authorized" :parent-busy="busy" :t="t" @close="showWorkers=false" @changed="refresh" @open-run="openRemoteRun" @create-session="createRemoteSession" />
@@ -673,7 +749,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
           <div v-if="workflowReturnProject && workflowReturnProject.id!==project.id" class="workflow-return notice"><span>{{workflowContext?.projectId===workflowReturnProject.id?workflowContext.name:workflowReturnProject.name}}</span><button :disabled="busy" @click="returnToWorkflow">{{t('workflowReturn')}}</button></div>
           <section class="project-head">
             <div><h2>{{project.name}}</h2><code>{{project.workspace}}</code></div>
-            <div class="actions"><button :disabled="busy" @click="showWorkers=true">{{t('remoteManageBinding')}}</button><span :class="['pill',grant?.authorized?'success':'neutral']">{{grant?.authorized?t('authorized'):grant?t('notAuthorized'):t('unknown')}}</span>
+            <div class="actions"><button :disabled="busy" @click="showHarness=true">{{t('harnessTitle')}}</button><button :disabled="busy" @click="showWorkers=true">{{t('remoteManageBinding')}}</button><span :class="['pill',grant?.authorized?'success':'neutral']">{{grant?.authorized?t('authorized'):grant?t('notAuthorized'):t('unknown')}}</span>
               <button v-if="grant && !grant.authorized" :disabled="busy" @click="showGrant=!showGrant">{{t('authorize')}}</button>
               <button v-if="grant?.authorized" :disabled="busy" @click="revoke">{{t('revoke')}}</button>
             </div>
@@ -764,13 +840,13 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
               <p v-else class="muted">{{session.runtimeId==='stub'?t('stubNote'):selectedBaseRuntime==='codex'?t('codexNote'):selectedBaseRuntime==='native-api'?t('nativeNote'):session.runtimeId==='remote'?t('remoteNote'):t('externalNote')}}</p>
               <div v-if="selectedProfile" class="chat-profile"><b>{{selectedProfile.name}} · {{selectedProfile.model}}</b><p>{{t('workbenchPolicy')}}: {{t(selectedProfile.approvalPolicy==='AUTO_READ'?'workbenchAutoRead':selectedProfile.approvalPolicy==='READ_ONLY'?'workbenchReadOnly':'workbenchAsk')}}</p><p class="muted">{{t('chatProfileNote')}}</p><details><summary>{{t('workbenchIdentity')}}</summary><code>{{session.runtimeId}}</code></details></div>
               <div class="capabilities" :aria-label="t('capabilities')"><span v-for="c in capabilities(session.runtimeId)" :key="c" class="pill">{{capabilityLabel(c)}}</span></div>
-              <div v-if="!isEngineeringSession && session.runtimeId!=='remote'" class="actions"><button :disabled="busy || !!pendingSubmission || !!pendingFollowup" @click="switchModel=!switchModel; switchRuntime=conversationRuntimes.some(item=>item.id===session?.runtimeId)?session.runtimeId:''">{{t('chatSwitchModel')}}</button><button :disabled="busy" @click="showWorkbench=true">{{t('workbench')}}</button></div>
+              <div v-if="!isEngineeringSession && session.runtimeId!=='remote'" class="actions"><button :disabled="busy || !!pendingSubmission || !!pendingFollowup || !!pendingHarness" @click="switchModel=!switchModel; switchRuntime=conversationRuntimes.some(item=>item.id===session?.runtimeId)?session.runtimeId:''">{{t('chatSwitchModel')}}</button><button :disabled="busy" @click="showWorkbench=true">{{t('workbench')}}</button></div>
               <form v-if="switchModel" class="chat-followup form-stack" @submit.prevent="switchModelSession"><p class="muted">{{t('chatSwitchNote')}}</p><label>{{t('workbenchModel')}}<select v-model="switchRuntime" required><option value="" disabled>{{t('workbenchSelectModel')}}</option><option v-for="item in conversationRuntimes" :key="item.id" :value="item.id">{{runtimeName(item.id)}}</option></select></label><div class="actions"><button class="primary" :disabled="busy || !switchRuntime">{{t('chatCreateSession')}}</button><button type="button" @click="switchModel=false">{{t('cancel')}}</button></div></form>
               <form v-if="!isEngineeringSession" @submit.prevent="submitRun">
-                <textarea v-model="prompt" :placeholder="t('prompt')" rows="3" maxlength="16384" required :disabled="busy || !!pendingSubmission || !!pendingFollowup"></textarea>
+                <textarea v-model="prompt" :placeholder="t('prompt')" rows="3" maxlength="16384" required :disabled="busy || !!pendingSubmission || !!pendingFollowup || !!pendingHarness"></textarea>
                 <div class="composer-bottom">
                   <label v-if="session.runtimeId==='stub'" class="inline-label">{{t('scenario')}}<select v-model="scenario"><option value="normal">{{t('normal')}}</option><option value="approval">{{t('approval')}}</option><option value="wait">{{t('wait')}}</option></select></label>
-                  <button class="primary" :disabled="busy || !!pendingSubmission || !!pendingFollowup || !prompt.trim() || (session.runtimeId!=='stub' && (!grant?.authorized || !!guard))">{{t('startRun')}}</button>
+                  <button class="primary" :disabled="busy || !!pendingSubmission || !!pendingFollowup || !!pendingHarness || !prompt.trim() || (session.runtimeId!=='stub' && (!grant?.authorized || !!guard))">{{t('startRun')}}</button>
                 </div>
               </form>
             </section>
@@ -786,15 +862,16 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
               <section v-if="selected" class="run-detail">
                 <div class="section-title"><h2>{{t('runDetails')}}</h2><span :class="['pill',selected.run.state.toLowerCase()]">{{stateLabel(selected.run.state)}}</span></div>
                 <div class="detail-meta"><code>{{selected.run.id}}</code><span>{{date(selected.run.createdAt)}}</span></div>
-                <ChatTranscript v-if="!isEngineeringSession" :events="history ?? transcriptEvents" :prompt="runUserPrompt ?? selected.prompt" :state="selected.run.state" :windowed="!!history || transcriptWindowed" />
+                <ChatTranscript v-if="!isEngineeringSession" :events="history ?? transcriptEvents" :prompt="harnessUserPrompt ?? runUserPrompt ?? selected.prompt" :state="selected.run.state" :windowed="!!history || transcriptWindowed" />
                 <RunUsagePanel v-if="!isEngineeringSession" :key="selected.run.id" :run-id="selected.run.id" :state="selected.run.state" @source="openRemoteRun" @loaded="runUserPrompt=$event.userPrompt ?? undefined" />
-                <details v-if="runUserPrompt!==undefined" class="detail-section"><summary>{{t('chatFullInput')}}</summary><pre class="chat-followup-context">{{selected.prompt}}</pre></details>
+                <HarnessRunPanel v-if="!isEngineeringSession && session.runtimeId!=='remote'" :key="'harness-'+selected.run.id" :run-id="selected.run.id" :artifacts="artifacts" :native="selectedBaseRuntime==='native-api'" @context="acceptHarnessContext" />
+                <details v-if="runUserPrompt!==undefined || harnessUserPrompt!==undefined" class="detail-section"><summary>{{t('chatFullInput')}}</summary><pre class="chat-followup-context">{{selected.prompt}}</pre></details>
                 <p v-if="isWorkflowRun" class="notice">{{t('workflowRecoveryNote')}}</p>
                 <div v-if="selected.previousRunId" class="muted">↳ {{selected.previousRunId}}</div>
                 <div v-if="selected.cancellationRequestedAt && !terminal(selected.run.state)" class="notice">{{t('cancellation')}}</div>
                 <div class="actions">
                   <button :disabled="busy || terminal(selected.run.state) || !!selected.cancellationRequestedAt || (selected.run.state==='PAUSED' && guard?.runId===selected.run.id)" @click="cancelRun">{{t('cancelRun')}}</button>
-                  <button :disabled="busy || isWorkflowRun || isEngineeringSession || !!pendingSubmission || !!pendingFollowup || !['FAILED','CANCELED','PAUSED'].includes(selected.run.state) || !!guard" @click="retry">{{t('retry')}}</button>
+                  <button :disabled="busy || isWorkflowRun || isEngineeringSession || !!pendingSubmission || !!pendingFollowup || !!pendingHarness || !['FAILED','CANCELED','PAUSED'].includes(selected.run.state) || !!guard" @click="retry">{{t('retry')}}</button>
                   <button v-if="canResume" :disabled="busy || !['RUNNING','WAITING_APPROVAL'].includes(selected.run.state) || !!selected.cancellationRequestedAt || !!checkpoint?.pauseRequested" @click="pauseRun">{{t('pauseAtCheckpoint')}}</button>
                 </div>
                 <section v-if="canResume && checkpoint" class="detail-section checkpoint-panel">
@@ -811,12 +888,12 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
                   <form v-if="!isWorkflowRun && selected.run.state==='PAUSED' && !checkpoint.resumedRunId" class="form-stack checkpoint-resume" @submit.prevent="resumeRun">
                     <p class="muted">{{t('resumeNote')}}</p>
                     <label class="checkbox-label"><input v-model="workspaceReviewed" type="checkbox" :disabled="!checkpoint.recoverable || !!guard">{{t('workspaceReviewed')}}</label>
-                    <button class="primary" :disabled="busy || !!pendingSubmission || !!pendingFollowup || !checkpoint.recoverable || !!guard || !workspaceReviewed">{{t('resumeCheckpoint')}}</button>
+                    <button class="primary" :disabled="busy || !!pendingSubmission || !!pendingFollowup || !!pendingHarness || !checkpoint.recoverable || !!guard || !workspaceReviewed">{{t('resumeCheckpoint')}}</button>
                   </form>
                   <button v-if="checkpoint.resumedRunId" :disabled="busy" @click="openContinuation">{{t('openContinuation')}} · {{short(checkpoint.resumedRunId)}}</button>
                 </section>
                 <section v-if="!isEngineeringSession && !isWorkflowRun && conversationKinds.has(selectedBaseRuntime ?? '')" class="detail-section">
-                  <button :disabled="busy || !!pendingSubmission || !!pendingFollowup || selected.run.state!=='SUCCEEDED' || !!guard" @click="prepareFollowup">{{t('chatFollowup')}}</button>
+                  <button :disabled="busy || !!pendingSubmission || !!pendingFollowup || !!pendingHarness || selected.run.state!=='SUCCEEDED' || !!guard" @click="prepareFollowup">{{t('chatFollowup')}}</button>
                   <form v-if="followupContext" class="chat-followup form-stack" @submit.prevent="submitFollowup">
                     <h3>{{t('chatContext')}}</h3><p class="muted">{{t('chatContextNote')}}</p>
                     <pre class="chat-followup-context">{{followupContext.context}}</pre><span class="muted">{{followupContext.characterCount}} {{t('chatContextChars')}}</span>
@@ -824,7 +901,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
                     <label>{{t('workbenchModel')}}<select v-model="followupRuntime" required @change="followupReviewed=false" :disabled="busy || !!pendingFollowup"><option value="" disabled>{{t('workbenchSelectModel')}}</option><option v-for="item in conversationRuntimes" :key="item.id" :value="item.id">{{runtimeName(item.id)}}</option></select></label>
                     <label>{{t('chatFollowupPrompt')}}<textarea v-model="followupPrompt" rows="4" maxlength="16384" required :disabled="busy || !!pendingFollowup"></textarea></label>
                     <label class="checkbox-label"><input v-model="followupReviewed" type="checkbox" :disabled="busy || !!pendingFollowup">{{t('chatFollowupReviewed')}}</label>
-                    <div class="actions"><button class="primary" :disabled="busy || !!pendingSubmission || !!pendingFollowup || !followupReviewed || !followupPrompt.trim() || !followupRuntime">{{t('chatFollowupSend')}}</button><button type="button" :disabled="busy" @click="followupContext=undefined">{{t('cancel')}}</button></div>
+                    <div class="actions"><button class="primary" :disabled="busy || !!pendingSubmission || !!pendingFollowup || !!pendingHarness || !followupReviewed || !followupPrompt.trim() || !followupRuntime">{{t('chatFollowupSend')}}</button><button type="button" :disabled="busy" @click="followupContext=undefined">{{t('cancel')}}</button></div>
                   </form>
                 </section>
                 <section v-if="approvals.length" class="detail-section">

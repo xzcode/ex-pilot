@@ -243,7 +243,7 @@ public final class McpClient implements AutoCloseable {
     private void initialize(CancellationToken cancellation) {
         ObjectNode params = JSON.createObjectNode().put("protocolVersion", PROTOCOL_VERSION);
         params.set("capabilities", JSON.createObjectNode());
-        params.set("clientInfo", JSON.createObjectNode().put("name", "Execvori EX").put("version", "0.6.0"));
+        params.set("clientInfo", JSON.createObjectNode().put("name", "Execvori EX").put("version", NativeRuntime.VERSION));
         JsonNode result = exchange("initialize", params, cancellation);
         if (!PROTOCOL_VERSION.equals(result.path("protocolVersion").asText())
                 || !result.path("capabilities").isObject() || !result.path("capabilities").path("tools").isObject()

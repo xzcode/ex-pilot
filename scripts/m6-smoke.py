@@ -284,7 +284,7 @@ def exercise(args, jars, evidence, checks):
                 decide(approval)
                 M1.wait_state(base, run, {"PAUSED"})
                 checkpoint = successful(base, f"/api/v1/runs/{run}/checkpoint")
-                require(checkpoint["pendingOperation"] is None and checkpoint["checkpoint"]["format"] == "execvori-native-v2",
+                require(checkpoint["pendingOperation"] is None and checkpoint["checkpoint"]["format"] == "execvori-native-v3",
                         "MCP pause did not reach a versioned committed boundary")
 
             denied_start = start("denied-start")

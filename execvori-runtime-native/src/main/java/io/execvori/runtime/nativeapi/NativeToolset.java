@@ -79,6 +79,7 @@ final class NativeToolset implements AutoCloseable {
 
     List<NativeModel.ToolDefinition> definitions() {
         List<NativeModel.ToolDefinition> definitions = new ArrayList<>(local.definitions());
+        definitions.add(NativeHarness.definition());
         if (!repository.skills().isEmpty()) {
             ObjectNode schema = JSON.createObjectNode().put("type", "object").put("additionalProperties", false);
             schema.putArray("required").add("name");
@@ -93,6 +94,7 @@ final class NativeToolset implements AutoCloseable {
     }
 
     void validate(NativeModel.ToolCall call) {
+        if (call.name().equals("update_plan")) { NativeHarness.proposal(call); return; }
         if (call.name().equals("load_skill")) { skillName(call); return; }
         McpClient.Tool tool = mcpTools.get(call.name());
         if (tool != null) { clients.get(tool.serverId()).validate(tool, arguments(call)); return; }

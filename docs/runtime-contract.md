@@ -41,7 +41,7 @@ the persisted execution session and the SPI's `RuntimeSession`. It cannot open o
 | `codex`, adapter version `0.3.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Explicitly enabled, executable/version and supported login probes pass |
 | `claude-code`, adapter version `0.3.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Explicitly enabled; supported executable and local authentication probe; protocol and model access remain run-time gates |
 | `opencode`, adapter version `0.3.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION` | Explicitly enabled; reviewed CLI version and supported account/state mode; workspace/policy checks also run per attempt |
-| `native-api`, profile version `0.6.0` | `STREAMING_TEXT`, `CANCELLATION`, `RESUME`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION`, `MCP_TOOLS`, `SKILLS`, `REPOSITORY_INSTRUCTIONS` | Operator-enabled destination/model and local key/host checks; no network probe; checkpoint continuation additionally validates its policy/workspace binding |
+| `native-api`, profile version `0.7.0` | `STREAMING_TEXT`, `CANCELLATION`, `RESUME`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION`, `MCP_TOOLS`, `SKILLS`, `REPOSITORY_INSTRUCTIONS` | Operator-enabled destination/model and local key/host checks; no network probe; checkpoint continuation additionally validates its policy/workspace binding |
 | `remote`, adapter version `0.8.0` | `STREAMING_TEXT`, `CANCELLATION`, `APPROVALS`, `TOOL_EVENTS`, `WORKSPACE_EXECUTION`, `REMOTE_EXECUTION` | Remote execution is enabled and the adapter is open; each attempt still requires an authorized local anchor, explicit binding and connected Worker |
 
 An external availability version identifies the installed executable, while its descriptor version identifies the adapter. Status does not certify model access, quota or every run-specific policy check. Disabled/unavailable runtimes appear in `/api/v1/runtimes/status`; `/api/v1/runtimes` includes only currently available descriptors. Only the native adapter advertises `RESUME`, for its own committed local context images; it does not resume provider-managed threads.
@@ -263,7 +263,7 @@ configured MCP allowlists/environment names and instruction precedence. They nev
 bodies, argv or environment values, probe a model, or launch MCP. Runtime availability is not
 required for this preview; the supported secure filesystem profile still is.
 
-Native profile `0.6.0` implements `MCP_TOOLS`, `SKILLS` and `REPOSITORY_INSTRUCTIONS`. These flags
+Native profile `0.7.0` implements `MCP_TOOLS`, `SKILLS` and `REPOSITORY_INSTRUCTIONS`. These flags
 describe implemented capabilities, not enabled integrations. Explicit host settings select sources
 and fixed-argv stdio servers; request bodies cannot alter them. MCP startup is an approved journaled
 operation of kind `mcp`; tool calls use the existing `tool` intent and event vocabulary. Source and
@@ -271,12 +271,14 @@ catalog provenance is retained as bounded JSON artifacts. No new event payload o
 is needed. All calls, including tools advertising read-only/idempotent hints, require a separate
 approval containing the complete arguments and definition digest.
 
-Checkpoint format `execvori-native-v2` retains active skill identities and a frozen MCP catalog hash.
+M6 checkpoint format `execvori-native-v2` introduced active skill identities and a frozen MCP catalog hash.
+M15 v3 retains these bindings and adds persistent plan/correction state; the new runtime explicitly
+refuses earlier v1/v2 images. See [Harness enhancement](harness-enhancement.md).
 When MCP is configured, every image containing a model turn must contain a catalog hash. Resume
 locally verifies configuration and source identity; approved MCP-process startup verifies the discovered
 catalog before model or pending-tool execution. A catalog change can fail the newly created child
 without reopening its historical source. Started operations with unknown outcomes cannot be replayed.
-M5 v1 images are not upgraded or interpreted as v2. See [extensions.md](extensions.md) for the exact
+Earlier checkpoint images are not upgraded or interpreted as v3. See [extensions.md](extensions.md) for the exact
 schema subset, source limits and trust boundaries.
 
 ## M8 remote execution contract

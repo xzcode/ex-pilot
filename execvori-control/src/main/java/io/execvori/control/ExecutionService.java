@@ -8,6 +8,8 @@ import io.execvori.control.store.RunOperation;
 import io.execvori.control.store.RunFollowUp;
 import io.execvori.control.workbench.ProfileRuntime;
 import io.execvori.control.workbench.WorkbenchUsage;
+import io.execvori.control.harness.HarnessMemory;
+import static io.execvori.control.harness.HarnessMemory.*;
 import io.execvori.control.store.StoreConflictException;
 import io.execvori.control.store.StoreNotFoundException;
 import io.execvori.control.remote.RemoteRuntime;
@@ -697,6 +699,73 @@ public final class ExecutionService implements AutoCloseable {
             if (page.size() < 1000) break;
         }
         return WorkbenchUsage.session(owner, rows);
+    }
+
+    public MemoryCatalog projectMemories(UUID projectId, int limit, long offset) {
+        ensureOpen(); return store.projectMemories(projectId, limit, offset);
+    }
+    public MemoryChange createProjectMemory(UUID projectId, long revision, String title, String content) {
+        ensureOpen(); return store.createProjectMemory(projectId, revision, title, content, Instant.now());
+    }
+    public MemoryChange updateProjectMemory(UUID projectId, UUID memoryId, long revision, String title, String content) {
+        ensureOpen(); return store.updateProjectMemory(projectId, memoryId, revision, title, content, Instant.now());
+    }
+    public MemoryChange deleteProjectMemory(UUID projectId, UUID memoryId, long revision) {
+        ensureOpen(); return store.deleteProjectMemory(projectId, memoryId, revision, Instant.now());
+    }
+
+    /** Reading explicitly selected stored notes does not read the workspace or contact a provider. */
+    public ContextReview harnessContextPreview(UUID sessionId, String prompt, List<UUID> memoryIds) {
+        ensureOpen(); HarnessMemory.task(prompt);
+        List<UUID> selected = HarnessMemory.selectedIds(memoryIds);
+        Session owner = session(sessionId);
+        requireHarnessSession(owner, requiredRuntime(owner.runtimeId()));
+        return store.previewHarnessContext(sessionId, prompt, selected);
+    }
+
+    public ContextStart startHarnessRun(UUID sessionId, String prompt, List<UUID> memoryIds,
+                                        long memoryRevision, String contextSha256, String idempotencyKey) {
+        ensureOpen(); HarnessMemory.task(prompt); HarnessMemory.revision(memoryRevision);
+        List<UUID> selected = HarnessMemory.selectedIds(memoryIds);
+        if (contextSha256 == null || !contextSha256.matches("[a-f0-9]{64}") || idempotencyKey == null)
+            throw new IllegalArgumentException("Review the exact context and supply an Idempotency-Key before submission");
+        IdempotencyRequest request = IdempotencyRequest.of(HarnessMemory.IDEMPOTENT_OPERATION, sessionId, idempotencyKey,
+                prompt, selected.toString(), Long.toString(memoryRevision), contextSha256);
+        var replay = store.findIdempotentRun(request);
+        if (replay.isPresent()) return harnessStartResult(replay.get());
+        Session owner = session(sessionId);
+        AgentRuntime runtime = requiredRuntime(owner.runtimeId());
+        requireHarnessSession(owner, runtime);
+        requireAvailable(runtime);
+        synchronized (dispatchGate) {
+            ensureOpen();
+            replay = store.findIdempotentRun(request);
+            if (replay.isPresent()) return harnessStartResult(replay.get());
+            requireHarnessSession(owner, runtime);
+            if (runtime instanceof ProfileRuntime profile && !profile.enabled())
+                throw new RuntimeUnavailableException("The selected configuration is disabled");
+            ContextReview reviewed = store.reviewHarnessContext(sessionId, prompt, selected, memoryRevision);
+            if (reviewed.memoryRevision() != memoryRevision || !reviewed.contextSha256().equals(contextSha256))
+                throw new StoreConflictException("Refresh and review the changed project memory before submitting");
+            Path workspace = validateWorkspaceExecution(owner, "normal", runtime);
+            validatePrompt(runtime, owner, workspace, reviewed.composedPrompt());
+            ManagedRun queued = new ManagedRun(Run.queued(UUID.randomUUID(), sessionId, Instant.now()),
+                    reviewed.composedPrompt(), "normal", null);
+            return harnessStartResult(store.createHarnessRun(queued, reviewed, request));
+        }
+    }
+
+    public ContextReceipt harnessRunContext(UUID runId) {
+        ensureOpen();
+        return store.findHarnessContext(runId).orElseThrow(() -> new StoreNotFoundException("This run has no reviewed project-memory receipt"));
+    }
+    private ContextStart harnessStartResult(ManagedRun run) { return new ContextStart(run, harnessRunContext(run.run().id())); }
+    private void requireHarnessSession(Session owner, AgentRuntime runtime) {
+        String base = runtime instanceof ProfileRuntime profile ? profile.binding().baseRuntimeId() : runtime.descriptor().id();
+        if (!Set.of("stub", "native-api", "codex", "claude-code", "opencode").contains(base)
+                || runtime.descriptor().capabilities().contains(RuntimeCapability.REMOTE_EXECUTION)
+                || store.workflowOwnsSession(owner.id()) || store.hasActiveWorkflow(owner.projectId()))
+            throw new StoreConflictException("Reviewed project memory requires an independent local session");
     }
 
     public ManagedRun startRun(UUID sessionId, String prompt, String scenario) {

@@ -1,5 +1,6 @@
 package io.execvori.control.store;
 
+import io.execvori.control.harness.HarnessMemory.*;
 import io.execvori.domain.Approval;
 import io.execvori.domain.ManagedRun;
 import io.execvori.domain.ManagedWorktree;
@@ -54,6 +55,14 @@ public interface ExecutionStore extends AutoCloseable {
     Session createSession(Session session);
     Optional<Session> findSession(UUID id);
     List<Session> listSessions(UUID projectId, int limit, long offset);
+    MemoryCatalog projectMemories(UUID projectId, int limit, long offset);
+    MemoryChange createProjectMemory(UUID projectId, long revision, String title, String content, Instant now);
+    MemoryChange updateProjectMemory(UUID projectId, UUID memoryId, long revision, String title, String content, Instant now);
+    MemoryChange deleteProjectMemory(UUID projectId, UUID memoryId, long revision, Instant now);
+    ContextReview previewHarnessContext(UUID sessionId, String prompt, List<UUID> memoryIds);
+    ContextReview reviewHarnessContext(UUID sessionId, String prompt, List<UUID> memoryIds, long expectedRevision);
+    ManagedRun createHarnessRun(ManagedRun run, ContextReview context, IdempotencyRequest idempotency);
+    Optional<ContextReceipt> findHarnessContext(UUID runId);
     ManagedRun createRun(ManagedRun run);
     ManagedRun createRun(ManagedRun run, IdempotencyRequest idempotency);
     ManagedRun createFollowUpRun(Session session, ManagedRun run, String contextSha256, String userPrompt, IdempotencyRequest idempotency);

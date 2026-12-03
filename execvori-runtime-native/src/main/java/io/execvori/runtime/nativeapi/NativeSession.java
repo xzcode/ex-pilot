@@ -124,11 +124,15 @@ final class NativeSession implements RuntimeSession {
                 NativeToolset activeTools = new NativeToolset(workspace, options, repository);
                 tools.set(activeTools);
                 save();
+                harnessArtifact("native-task-plan.json", context.harness.planJson());
+                harnessArtifact("native-correction.json", context.harness.correctionJson());
+                if (context.harness.stopped) throw new BudgetExceeded(context.harness.reason);
                 if (context.phase != NativeContext.Phase.COMPLETE) prepareExtensions(activeTools);
                 List<NativeModel.ToolDefinition> definitions = activeTools.definitions();
                 while (true) {
                     checkStop();
                     activeTools.assertCurrent();
+                    if (context.harness.stopped) throw new BudgetExceeded(context.harness.reason);
                     if (context.phase == NativeContext.Phase.COMPLETE) {
                         result = RunState.SUCCEEDED;
                         summary = "Native model completed after " + context.modelTurns + " model turns and "
@@ -141,10 +145,32 @@ final class NativeSession implements RuntimeSession {
                         while (context.phase == NativeContext.Phase.TOOLS_READY) {
                             NativeModel.ToolCall call = batch.get(context.nextTool);
                             checkStop();
+                            if (context.harness.deniedReplay(call)) {
+                                save();
+                                harnessArtifact("native-correction.json", context.harness.correctionJson());
+                                emit(EventType.TOOL_UPDATED, new EventPayload.ToolUpdated(call.id(), call.name(), "blocked",
+                                        context.harness.reason, "", null, false));
+                                throw new BudgetExceeded(context.harness.reason);
+                            }
                             begin("tool-" + call.id(), "tool", "Native " + call.name() + " (" + call.id() + ")");
                             emit(EventType.TOOL_UPDATED, new EventPayload.ToolUpdated(call.id(), call.name(), "started",
                                     "Executing the scoped native tool request.", "", null, false));
-                            NativeTools.ToolResult outcome = activeTools.execute(call, approvals, this::stopped, this::toolEvent);
+                            AtomicBoolean denied = new AtomicBoolean();
+                            ApprovalHandler decisions = new ApprovalHandler() {
+                                @Override public boolean approve(RuntimeApproval approval, CancellationToken token) {
+                                    boolean allowed = approvals.approve(approval, token);
+                                    if (!allowed) denied.set(true);
+                                    return allowed;
+                                }
+                                @Override public boolean authorizeRead(RuntimeApproval approval, CancellationToken token) {
+                                    boolean allowed = approvals.authorizeRead(approval, token);
+                                    if (!allowed) denied.set(true);
+                                    return allowed;
+                                }
+                            };
+                            NativeTools.ToolResult outcome = call.name().equals("update_plan")
+                                    ? context.harness.updatePlan(call)
+                                    : activeTools.execute(call, decisions, this::stopped, this::toolEvent);
                             checkStop();
                             String retained = retain(outcome.content());
                             boolean truncated = outcome.truncated() || retained.length() < outcome.content().length();
@@ -155,7 +181,14 @@ final class NativeSession implements RuntimeSession {
                             context.appendToolResult(call, outcome);
                             if (call.name().equals("load_skill") && !outcome.error())
                                 context.activateSkill(activeTools.skillName(call));
+                            if (denied.get()) context.harness.denied(call);
+                            else if (outcome.error()) context.harness.failed("TOOL_FAILURE", call,
+                                    outcome.content() + "\nexitCode=" + outcome.exitCode());
                             complete("tool-" + call.id());
+                            if (call.name().equals("update_plan") && !outcome.error())
+                                harnessArtifact("native-task-plan.json", context.harness.planJson());
+                            if (outcome.error()) harnessArtifact("native-correction.json", context.harness.correctionJson());
+                            if (context.harness.stopped) throw new BudgetExceeded(context.harness.reason);
                         }
                         continue;
                     }
@@ -163,13 +196,16 @@ final class NativeSession implements RuntimeSession {
                     long remaining = options.maxReportedTokens() - context.totalTokens;
                     if (remaining <= 0) throw new BudgetExceeded("The reported-token budget is exhausted.");
                     int completion = (int) Math.min(options.maxCompletionTokens(), remaining);
+                    int beforeBytes = OpenAiChatModel.requestBytes(options, context.messages(), definitions, completion);
                     if (context.compact(options, definitions, completion)) {
                         emit(EventType.TOOL_UPDATED, new EventPayload.ToolUpdated("context-" + context.compactions, "context", "compacted",
                                 "Earlier completed exchanges were compacted locally; " + context.compactedTurns
                                         + " turns are represented as untrusted observations. Budgets and call identities are retained.", "", null, false));
                         save();
                     }
+                    harnessArtifact("native-context-budget.json", context.budgetJson(options, definitions, completion, beforeBytes));
                     int turnNumber = context.modelTurns + 1;
+                    context.harness.nextModelTurn();
                     begin("model-" + turnNumber, "model", "Native model turn " + turnNumber);
                     emit(EventType.TOOL_UPDATED, new EventPayload.ToolUpdated("model-" + turnNumber, "model", "started",
                             "Requesting native model turn " + turnNumber + ".", "", null, false));
@@ -191,6 +227,8 @@ final class NativeSession implements RuntimeSession {
                             "Received a complete accounted model turn.", "", null, false));
                     if (context.totalTokens > options.maxReportedTokens())
                         throw new BudgetExceeded("Provider-reported usage exceeded the token budget; no tools from this response were executed.");
+                    String preflightFailure = null;
+                    NativeModel.ToolCall rejectedCall = null;
                     if (turn.toolCalls().isEmpty()) {
                         if (turn.text().isBlank()) throw new NativeModelException("The model returned no final answer or tool call");
                     } else {
@@ -198,16 +236,41 @@ final class NativeSession implements RuntimeSession {
                             throw new BudgetExceeded("The model-turn budget leaves no follow-up turn; the proposed tools were not executed.");
                         if (context.totalTokens == options.maxReportedTokens() || context.outputRemaining == 0)
                             throw new BudgetExceeded("The remaining budget cannot retain a tool result and follow-up; the proposed tools were not executed.");
-                        if (turn.toolCalls().size() > options.maxToolCalls() - context.completedTools)
+                        if (turn.toolCalls().size() > 32 || turn.toolCalls().size() > options.maxToolCalls() - context.completedTools)
                             throw new BudgetExceeded("The tool-call budget would be exceeded; the proposed batch was not executed.");
                         for (NativeModel.ToolCall call : turn.toolCalls()) {
-                            if (!call.id().matches("[A-Za-z0-9_-]{1,128}") || !context.seenCallIds.add(call.id()))
+                            if (!call.id().matches("[A-Za-z0-9_-]{1,128}") || !call.name().matches("[A-Za-z0-9_-]{1,64}")
+                                    || !context.seenCallIds.add(call.id()))
                                 throw new NativeModelException("Tool call identities must be valid and unique throughout a checkpoint lineage");
-                            activeTools.validate(call);
+                            if (definitions.stream().noneMatch(definition -> definition.name().equals(call.name()))
+                                    || !NativeHarness.hasCompleteArguments(call))
+                                throw new NativeModelException("Native model returned an undeclared tool or damaged tool-argument JSON");
+                        }
+                        for (NativeModel.ToolCall call : turn.toolCalls()) {
+                            try { activeTools.validate(call); }
+                            catch (NativeTools.ToolException invalid) {
+                                preflightFailure = invalid.getMessage(); rejectedCall = call; break;
+                            }
                         }
                     }
                     context.appendModelTurn(turn);
+                    if (preflightFailure != null) {
+                        context.harness.rejected(turn.toolCalls());
+                        context.harness.failed("PREFLIGHT_REJECTED", rejectedCall, preflightFailure);
+                        String feedback = NativeHarness.PREFLIGHT_REFUSAL + preflightFailure
+                                + ". Review the declared schema and use new call identities for a corrected request; permissions are unchanged.";
+                        for (NativeModel.ToolCall call : turn.toolCalls()) {
+                            String retained = retain(feedback);
+                            if (retained.length() != feedback.length())
+                                throw new BudgetExceeded("The output budget cannot retain the complete preflight refusal.");
+                            NativeTools.ToolResult refusal = new NativeTools.ToolResult(feedback, true, null, false);
+                            context.appendToolResult(call, refusal);
+                            emit(EventType.TOOL_UPDATED, new EventPayload.ToolUpdated(call.id(), call.name(), "refused",
+                                    "The complete tool batch was refused before any execution or approval.", retained, null, false));
+                        }
+                    }
                     complete("model-" + turnNumber);
+                    if (preflightFailure != null) harnessArtifact("native-correction.json", context.harness.correctionJson());
                 }
             } catch (RuntimePauseException | RuntimeCleanupException interrupted) {
                 throw interrupted;
@@ -303,6 +366,9 @@ final class NativeSession implements RuntimeSession {
             try { journal.save(context.checkpoint(System.nanoTime() - started)); }
             catch (RuntimePauseException | RuntimeCleanupException interrupted) { throw interrupted; }
             catch (RuntimeException failure) { observerFailed = true; throw failure; }
+        }
+        private void harnessArtifact(String name, String content) {
+            emit(EventType.ARTIFACT, new EventPayload.Artifact(name, "application/json", content, false, NativeHarness.PROVENANCE));
         }
         private void begin(String id, String kind, String description) {
             checkStop();

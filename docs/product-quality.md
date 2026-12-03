@@ -1,10 +1,10 @@
 # Product quality, data protection and manual upgrades
 
-M14 uses development application **0.14.0-SNAPSHOT**, with Web/native packages at
-**0.14.0** and database schema 10, retaining the M11 package and data-protection contract. Runtime
+M15 uses development application **0.15.0-SNAPSHOT**, with Web/native packages at
+**0.15.0** and database schema 11, retaining the M11 package and data-protection contract. Runtime
 protocol profiles keep their own versions. This is an unsigned development
 candidate with manual package replacement; it has no automatic update download or installation.
-Current platform and browser results are recorded in [M14 verification](verification/m14.md).
+Current source-specific platform and browser results are recorded in [M15 verification](verification/m15.md).
 The original quality and task-contract baseline remains in [M11 verification](verification/m11.md).
 
 ## Product information
@@ -16,7 +16,7 @@ database locations, environment variables, prompts, logs, device identities or p
 The same read-only result is available through:
 
 ```sh
-java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar system info
+java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar system info
 ```
 
 The local endpoint is `GET /api/v1/system/info`. M9 remote devices do not receive this endpoint or
@@ -69,10 +69,10 @@ its link-count attribute; Windows queries an actual file handle through the narr
 These checks do not create an OS sandbox or protect against a malicious host owner.
 
 ```sh
-java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar \
   storage inspect --database /absolute/path/execvori.db
 
-java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar \
   storage backup --database /absolute/path/execvori.db \
   --output /absolute/path/backups/before-update.sqlite
 ```
@@ -113,7 +113,8 @@ When a nonempty older schema needs migration, startup first creates a verified s
 The migration and its history advance transactionally. A SQL migration failure rolls back its
 changes and retains the pre-upgrade snapshot. Reopening the same schema does not create another
 upgrade backup. M10 and M11 use schema 8; M12 adds schema 9 for team governance, and M14 adds schema
-10 for explicitly linked conversation follow-ups. Replacing an older installation with M14 creates
+10 for explicitly linked conversation follow-ups; M15 adds schema 11 for project notes and frozen
+run-context snapshots. Replacing an older installation with M15 creates
 the verified pre-upgrade snapshot before its migrations. A same-schema restart does not create a
 backup on every launch. Backups are retained until the operator removes
 them; automatic retention pruning is not implemented.
@@ -135,12 +136,12 @@ could repeat queued work or restore an older device-revocation state. M11 theref
 **restoration for offline inspection and extraction**, with no automatic reactivation:
 
 ```sh
-java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar \
   storage restore --backup /absolute/path/backups/before-update.sqlite \
   --sha256 FULL_64_CHARACTER_SNAPSHOT_SHA256 \
   --output /absolute/path/recovery/inspection-copy.sqlite
 
-java -jar execvori-cli/target/execvori-cli-0.14.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar \
   storage inspect --database /absolute/path/recovery/inspection-copy.sqlite
 ```
 
