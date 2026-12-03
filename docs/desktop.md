@@ -126,9 +126,12 @@ Set `JAVA_HOME` to the full target-platform JDK, with `cargo` on PATH. Use `mvnw
 `python` where appropriate on Windows. The final bundle type is `nsis` for Windows and `app`
 for macOS. Linux `.deb`, Windows NSIS `.exe` and macOS `.app` candidates appear under
 `apps/desktop/src-tauri/target/release/bundle/`. A macOS `.app` must retain its complete contents
-and executable permissions when transferred. The native CI artifact contains an inner
-`EX-Pilot-0.16.0-macos-arm64.tar.gz`; extract that archive to restore the complete executable `.app`.
-The internal `Execvori EX.app` directory retains its existing name for installation compatibility.
+and executable permissions when transferred. The new native download flow produces `EX-Pilot-0.16.0-macos-arm64.dmg` on Apple Silicon and
+`EX-Pilot-0.16.0-macos-x64.dmg` on Intel (`macos-15-intel`). Open the matching disk image and
+drag the app to Applications. The internal `Execvori EX.app` directory retains its existing name
+and resources for installation identity. Each native runner verifies both Mach-O launchers, mounts
+the exact DMG read-only, checks its Applications link, copies the app and exercises its actual
+lifecycle before staging release evidence. The historical preview.1 archive is unchanged.
 
 `product_metadata.py` verifies the 0.16.0 product versions across Maven, Web/desktop package files,
 locks, Cargo and Tauri. Runtime adapter/profile versions remain independent. CI passes its actual

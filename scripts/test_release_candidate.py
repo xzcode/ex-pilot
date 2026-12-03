@@ -49,6 +49,8 @@ class Fixture:
                 else:
                     name = f"Desktop / {platform['runner']}"
                     steps = [*candidate.NATIVE_STEPS, platform["nativeGate"]]
+                    if platform["os"] == "macos":
+                        steps.append("Exercise macOS DMG installation")
                 jobs.append({"id": job_id, "run_id": identifier, "run_attempt": 1, "head_sha": source,
                              "head_branch": "master", "status": "completed", "conclusion": "success",
                              "run_url": f"{candidate.API}/actions/runs/{identifier}", "name": name,
@@ -57,8 +59,8 @@ class Fixture:
                              "steps": [{"name": name, "status": "completed", "conclusion": "success"}
                                        for name in steps]})
             self.documents[f"{kind}Run"] = run
-            self.documents[f"{kind}Jobs"] = {"total_count": 3, "jobs": jobs}
-        self.documents["nativeArtifacts"] = {"total_count": 3, "artifacts": []}
+            self.documents[f"{kind}Jobs"] = {"total_count": len(candidate.PLATFORMS), "jobs": jobs}
+        self.documents["nativeArtifacts"] = {"total_count": len(candidate.PLATFORMS), "artifacts": []}
         self.entries, self.zips, self.package_bytes = [], {}, {}
         for index, platform in enumerate(candidate.PLATFORMS):
             identifier = 2001 + index
@@ -173,7 +175,7 @@ class ReleaseCandidateTest(unittest.TestCase):
             for line in (fixture.output / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
                 digest, filename = line.split("  ")
                 self.assertEqual(hashlib.sha256((fixture.output / filename).read_bytes()).hexdigest(), digest)
-            self.assertEqual(len((fixture.output / "SHA256SUMS").read_text().splitlines()), 4)
+            self.assertEqual(len((fixture.output / "SHA256SUMS").read_text().splitlines()), len(candidate.PLATFORMS) + 1)
             self.assertEqual(json.loads((fixture.output / "release-manifest.json").read_bytes()), result)
             self.assertEqual(source_zip_hashes, {identifier: hashlib.sha256(path.read_bytes()).hexdigest()
                                                 for identifier, path in fixture.zips.items()})
@@ -237,13 +239,21 @@ class ReleaseCandidateTest(unittest.TestCase):
                         job["steps"].append(copy.deepcopy(job["steps"][0]))
                     self.refused(fixture)
 
+    def test_both_macos_targets_must_pass_actual_dmg_installation(self):
+        for index in (2, 3):
+            with self.subTest(index=index), self.fixture() as fixture:
+                job = fixture.documents["nativeJobs"]["jobs"][index]
+                step = next(step for step in job["steps"] if step["name"] == "Exercise macOS DMG installation")
+                step["conclusion"] = "skipped"
+                self.refused(fixture, "Exercise macOS DMG installation")
+
     def test_allows_real_successful_jobs_carried_from_earlier_attempt(self):
         with self.fixture() as fixture:
             fixture.documents["coreRun"]["run_attempt"] = 2
             fixture.documents["coreJobs"]["jobs"][0]["run_attempt"] = 2
             result = fixture.assemble()
             self.assertEqual(result["runs"]["core"]["attempt"], 2)
-            self.assertEqual([job["attempt"] for job in result["runs"]["core"]["jobs"]], [2, 1, 1])
+            self.assertEqual([job["attempt"] for job in result["runs"]["core"]["jobs"]], [2, 1, 1, 1])
 
     def test_rejects_incomplete_or_foreign_artifact_metadata(self):
         mutations = ("missing", "duplicate", "extra", "expired", "digest", "size", "id", "url",
@@ -258,7 +268,7 @@ class ReleaseCandidateTest(unittest.TestCase):
                     document["artifacts"][1] = copy.deepcopy(artifact)
                 elif mutation == "extra":
                     document["artifacts"].append(copy.deepcopy(artifact))
-                    document["total_count"] = 4
+                    document["total_count"] = len(candidate.PLATFORMS) + 1
                 elif mutation == "expired":
                     artifact["expired"] = True
                 elif mutation == "digest":

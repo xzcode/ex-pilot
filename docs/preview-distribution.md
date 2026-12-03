@@ -226,3 +226,13 @@ Preserve the full macOS `Execvori EX.app` bundle, symlinks and executable permis
 retains its existing installation/uninstall and shortcut identity; the external EX Pilot filename
 is not an installation-identity migration. Linux retains the existing package/resource identity.
 See [branding](branding.md) and [desktop packaging](desktop.md) for those compatibility decisions.
+
+## M16 four-target DMG follow-up
+
+The historical M13 examples and M16 preview.1 are retained as evidence, not current inputs.
+The current release tooling requires Linux x64, Windows x64, macOS arm64 DMG, and macOS x64 DMG
+from one exact accepted master revision. Core and native job collections and native artifacts must
+contain all four targets; both macOS jobs must execute the DMG installation gate. The next M16
+candidate uses a new preview tag (for example `v0.16.0-preview.2`), never replacement of an existing
+draft. It has four packages and five metadata/notice assets, nine in total. Public promotion remains
+separate from the existing redistribution review.

@@ -95,7 +95,7 @@ jobs:
               --native-run "$INPUT_NATIVE_RUN" --tag "$INPUT_TAG" \
               --trusted-revision "$GITHUB_SHA" --output target/preview-inputs
           fi
-      - name: Assemble the exact three verified native downloads
+      - name: Assemble the exact four verified native downloads
         env:
           PREVIEW_SOURCE: ${{ steps.inputs.outputs.source }}
         run: |

@@ -93,7 +93,7 @@ class PreviewInputsTest(unittest.TestCase):
         api = FakeGitHub(self.fixture)
         result = self.fetch(api)
         self.assertEqual(result["publisherRevision"], "b" * 40)
-        self.assertEqual(len(api.downloads), 3)
+        self.assertEqual(len(api.downloads), len(self.fixture.zips))
         for identifier, original in self.fixture.zips.items():
             self.assertEqual((self.root / "inputs/artifacts" / f"{identifier}.zip").read_bytes(),
                              original.read_bytes())

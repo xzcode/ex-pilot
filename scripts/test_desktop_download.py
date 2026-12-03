@@ -1,8 +1,10 @@
 """Artifact handling checks using temporary fixtures, not native application acceptance."""
 import importlib.util
+from contextlib import nullcontext
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location("desktop_download", Path(__file__).with_name("stage-desktop-download.py"))
 DOWNLOAD = importlib.util.module_from_spec(SPEC)
@@ -35,6 +37,47 @@ class DesktopDownloadTest(unittest.TestCase):
             (root / "stale.exe").write_bytes(b"old package")
             with self.assertRaises(ValueError):
                 DOWNLOAD.single_candidate(root, "*.exe", source.name)
+
+    def test_macos_mach_o_architecture_rejects_wrong_or_universal_binary(self):
+        for arch, mach_o in (("aarch64", "arm64"), ("x86_64", "x86_64")):
+            with self.subTest(arch=arch), patch.object(DOWNLOAD.subprocess, "run") as run:
+                run.return_value.stdout = mach_o + "\n"
+                DOWNLOAD.verify_macos_architecture(Path("Fixture.app"), {"arch": arch})
+                self.assertEqual(run.call_count, 2)
+                run.return_value.stdout = "arm64 x86_64\n"
+                with self.assertRaises(ValueError):
+                    DOWNLOAD.verify_macos_architecture(Path("Fixture.app"), {"arch": arch})
+
+    @unittest.skipIf(DOWNLOAD.os.name == "nt", "POSIX symlink fixture requires Linux or macOS")
+    def test_dmg_installation_uses_real_path_for_mount_copy_and_launch(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve(strict=True)
+            real = root / "real"
+            real.mkdir()
+            alias = root / "alias"
+            alias.symlink_to(real, target_is_directory=True)
+            image = root / "fixture.dmg"
+            image.write_bytes(b"fixture image")
+            commands = []
+
+            def execute(argv, **kwargs):
+                commands.append(argv)
+                if argv[:2] == ["hdiutil", "attach"]:
+                    mount = Path(argv[argv.index("-mountpoint") + 1])
+                    (mount / "Applications").symlink_to("/Applications", target_is_directory=True)
+                return None
+
+            with patch.object(DOWNLOAD.tempfile, "TemporaryDirectory", return_value=nullcontext(str(alias))), \
+                 patch.object(DOWNLOAD.subprocess, "run", side_effect=execute), \
+                 patch.object(DOWNLOAD, "verify_macos"), \
+                 patch.object(DOWNLOAD, "verify_macos_architecture"):
+                DOWNLOAD.verify_dmg_installation(image, {"arch": "aarch64"})
+            mount = str(real / "mounted")
+            application = real / "Installed apps" / "Execvori EX.app"
+            self.assertIn(mount, commands[1])
+            self.assertEqual(commands[2][2], str(application))
+            self.assertEqual(commands[3], [str(application / "Contents/MacOS/execvori-desktop"), "--smoke-test"])
+            self.assertEqual(commands[4], ["hdiutil", "detach", mount])
 
     @unittest.skipIf(DOWNLOAD.os.name == "nt", "POSIX executable bits and symlinks require Linux or macOS")
     def test_mac_archive_preserves_application_name_bytes_modes_and_links(self):
