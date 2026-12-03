@@ -845,7 +845,7 @@ public final class ExecutionService implements AutoCloseable {
             grants.put(projectId, workspaceAuthorization(projectId));
             for (WorkflowNodeInput node : nodes) {
                 Session session = session(node.sessionId());
-                if (store.workflowOwnsSession(session.id())) throw new StoreConflictException("Choose a fresh session that is not already owned by workflow history");
+                if (store.workflowOwnsSession(session.id())) throw new WorktreeConflictException("Choose a fresh session that is not already owned by workflow history");
                 ManagedWorktree worktree = store.findManagedWorktreeForProject(session.projectId())
                         .orElseThrow(() -> new WorktreeConflictException("Each workflow node requires an existing managed worktree"));
                 if (!worktree.parentProjectId().equals(projectId) || worktree.state() != ManagedWorktree.State.READY

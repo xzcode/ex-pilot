@@ -264,6 +264,11 @@ class WorkbenchExecutionTest {
                         insert.setString(5, workspace.toString()); insert.setString(6, "fixture"); insert.setString(7, "a".repeat(40));
                         insert.setString(8, session.runtimeId()); insert.executeUpdate();
                     }
+                    try (var insert = connection.prepareStatement("INSERT INTO workflow_attempts(workflow_id,node_key,ordinal,run_id,session_id,project_id,runtime_id,workspace,branch,base_commit,reason,created_at) "
+                            + "SELECT workflow_id,node_key,1,run_id,session_id,project_id,runtime_id,workspace,branch,base_commit,'Historical fixture',? "
+                            + "FROM workflow_nodes WHERE workflow_id=?")) {
+                        insert.setString(1, now); insert.setString(2, graph.toString()); insert.executeUpdate();
+                    }
                 }
                 assertThrows(RecoveryConflictException.class, () -> service.followUpContext(normal.run().id()));
             }
