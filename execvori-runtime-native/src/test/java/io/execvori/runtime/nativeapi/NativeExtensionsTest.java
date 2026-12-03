@@ -78,7 +78,9 @@ class NativeExtensionsTest {
     @Test void activatedPinnedSkillSurvivesCompactionAndCheckpointContinuationWithoutReloadingItsTool() throws Exception {
         installSkill(); Files.writeString(workspace.resolve("AGENTS.md"), "Use exact local evidence.");
         Files.writeString(workspace.resolve("observations.txt"), "untrusted observed file data ".repeat(120));
-        NativeOptions options = options(true, 11000);
+        // Include the plan schema while keeping two exchanges below the proactive
+        // 90% threshold; a later exchange must still compact the completed skill call.
+        NativeOptions options = options(true, 13000);
         ScriptedModel first = new ScriptedModel(turn("Loading selected review guidance.", skill("skill-once", "review")),
                 turn("Reading first evidence.", read("read-one")), turn("Reading second evidence.", read("read-two")),
                 turn("Reading third evidence.", read("read-three")));

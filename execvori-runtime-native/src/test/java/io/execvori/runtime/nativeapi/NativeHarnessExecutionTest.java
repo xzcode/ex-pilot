@@ -116,6 +116,29 @@ class NativeHarnessExecutionTest {
         assertEquals(48, JSON.readTree(after.latest.content()).path("totalTokens").asInt());
     }
 
+    @Test void schemaErrorsCannotMaskWorkspaceBoundariesOrTheConfiguredCommandAllowlist() throws Exception {
+        Path java = Path.of(System.getProperty("java.home"), "bin", "java").toRealPath();
+        NativeOptions options = NativeHarnessTest.options(262_144, Map.of("verify", List.of(java.toString(), "-version")));
+        Files.writeString(workspace.resolve("AGENTS.md"), "Reviewed immutable instructions");
+        for (NativeModel.ToolCall forbidden : List.of(
+                new NativeModel.ToolCall("boundary", "read_file", "{\"path\":\"../outside.txt\"}"),
+                new NativeModel.ToolCall("boundary", "read_file", "{\"path\":\".git/config\",\"extra\":true}"),
+                new NativeModel.ToolCall("boundary", "write_file", "{\"path\":\"AGENTS.md\",\"content\":\"changed\",\"extra\":true}"),
+                new NativeModel.ToolCall("boundary", "run_command", "{\"name\":\"unconfigured\",\"extra\":true}"))) {
+            ScriptedModel model = new ScriptedModel(turn("", badRead("schema-first", "one"), forbidden), turn("Must not request."));
+            MemoryJournal journal = new MemoryJournal();
+            try (NativeRuntime runtime = new NativeRuntime(options, () -> model); var session = runtime.openSession(project())) {
+                assertThrows(RuntimeCleanupException.class, () -> session.execute(request(), ignored -> {}, CancellationToken.NONE,
+                        (approval, token) -> fail("A boundary refusal cannot request approval"), journal));
+            }
+            assertEquals(1, model.requests.size());
+            assertEquals(List.of("model-1"), journal.begun);
+            assertEquals("model-1", journal.pending);
+            assertEquals(0, JSON.readTree(journal.latest.content()).path("harness").path("attempts").asInt());
+            assertEquals("Reviewed immutable instructions", Files.readString(workspace.resolve("AGENTS.md")));
+        }
+    }
+
     @Test void identicalFailureWithNewCallIdentityStopsInsteadOfLooping() throws Exception {
         ScriptedModel model = new ScriptedModel(turn("", badRead("first", "same")), turn("", badRead("second", "same")),
                 turn("This request must never happen."));

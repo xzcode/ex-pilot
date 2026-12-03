@@ -248,8 +248,10 @@ final class NativeSession implements RuntimeSession {
                         }
                         for (NativeModel.ToolCall call : turn.toolCalls()) {
                             try { activeTools.validate(call); }
-                            catch (NativeTools.ToolException invalid) {
-                                preflightFailure = invalid.getMessage(); rejectedCall = call; break;
+                            catch (NativeTools.ArgumentSchemaException invalid) {
+                                // Continue checking the batch: an earlier schema mismatch must not
+                                // mask a later workspace, allowlist, source or protocol refusal.
+                                if (preflightFailure == null) { preflightFailure = invalid.getMessage(); rejectedCall = call; }
                             }
                         }
                     }

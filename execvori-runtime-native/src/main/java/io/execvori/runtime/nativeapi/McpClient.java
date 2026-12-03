@@ -203,8 +203,8 @@ public final class McpClient implements AutoCloseable {
         Objects.requireNonNull(tool, "tool");
         Tool admitted = byModelName.get(tool.modelName());
         if (admitted == null || !admitted.equals(tool)) throw invalid("MCP tool is outside the frozen allowed catalog");
-        McpSchema.validateArguments(admitted.inputSchema(), arguments);
         if (encoded(arguments).length > options.maxMessageBytes() / 2) throw invalid("MCP arguments exceed the request budget");
+        McpSchema.validateArguments(admitted.inputSchema(), arguments);
     }
 
     /** The caller records its durable operation intent and obtains a one-time approval first. */

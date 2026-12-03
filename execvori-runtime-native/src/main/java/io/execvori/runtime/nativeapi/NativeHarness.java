@@ -87,7 +87,7 @@ final class NativeHarness {
     static Plan proposal(NativeModel.ToolCall call) {
         try {
             if (call.arguments().getBytes(StandardCharsets.UTF_8).length > 32_768)
-                throw refusal("Task plan arguments exceed their byte limit");
+                throw new NativeTools.ToolException("Task plan arguments exceed their byte limit");
             JsonNode root = JSON.readTree(call.arguments());
             if (root == null || !root.isObject() || root.size() != 2 || !root.path("revision").isIntegralNumber()
                     || !root.path("revision").canConvertToInt() || root.path("revision").intValue() < 0
@@ -102,7 +102,7 @@ final class NativeHarness {
             Plan proposed = new Plan(root.path("revision").intValue(), List.copyOf(steps));
             validatePlan(proposed, false);
             return proposed;
-        } catch (java.io.IOException invalid) { throw refusal("Task plan arguments must be valid JSON"); }
+        } catch (java.io.IOException invalid) { throw new NativeTools.ToolException("Task plan arguments must be valid JSON"); }
     }
 
     /** Damaged wire JSON is not a safe schema-value correction opportunity. */
@@ -251,5 +251,5 @@ final class NativeHarness {
         catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
     }
 
-    private static NativeTools.ToolException refusal(String message) { return new NativeTools.ToolException(message); }
+    private static NativeTools.ToolException refusal(String message) { return new NativeTools.ArgumentSchemaException(message); }
 }

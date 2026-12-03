@@ -118,24 +118,30 @@ public final class NativeTools implements AutoCloseable {
         if (call.name() == null) throw new ToolException("Native tool name is required");
         switch (call.name()) {
             case "list_files" -> {
-                fields(arguments, "path"); NativeWorkspace.validatePath(string(arguments, "path"), false, true);
+                validatePathIfText(arguments, false, true); fields(arguments, "path");
             }
             case "read_file" -> {
-                fields(arguments, "path"); NativeWorkspace.validatePath(string(arguments, "path"), false, false);
+                validatePathIfText(arguments, false, false); fields(arguments, "path");
             }
             case "write_file" -> {
-                fields(arguments, "path", "content"); NativeWorkspace.validatePath(string(arguments, "path"), true, false);
-                if (NativeWorkspace.utf8(string(arguments, "content")).length > maxFileBytes)
+                validatePathIfText(arguments, true, false);
+                if (arguments.path("content").isTextual() && NativeWorkspace.utf8(string(arguments, "content")).length > maxFileBytes)
                     throw new ToolException("Proposed file content exceeds the configured byte limit");
+                fields(arguments, "path", "content");
             }
             case "run_command" -> {
-                fields(arguments, "name");
-                if (!commands.containsKey(string(arguments, "name")))
+                if (arguments.path("name").isTextual() && !commands.containsKey(string(arguments, "name")))
                     throw new ToolException("The requested command name is not configured by the operator");
+                fields(arguments, "name");
             }
             default -> throw new ToolException("The model requested an unsupported native tool");
         }
         return arguments;
+    }
+
+    /** A malformed field cannot turn an already identified path-boundary violation into repairable feedback. */
+    private static void validatePathIfText(JsonNode arguments, boolean write, boolean rootAllowed) throws IOException {
+        if (arguments.path("path").isTextual()) NativeWorkspace.validatePath(string(arguments, "path"), write, rootAllowed);
     }
 
     private ToolResult list(JsonNode arguments, CancellationToken token) throws IOException {
@@ -303,9 +309,9 @@ public final class NativeTools implements AutoCloseable {
         return node;
     }
     private static void fields(JsonNode arguments, String... expected) {
-        if (arguments.size() != expected.length) throw new ToolException("Native tool arguments contain unsupported fields");
+        if (arguments.size() != expected.length) throw new ArgumentSchemaException("Native tool arguments contain unsupported fields");
         for (String field : expected) if (!arguments.has(field) || !arguments.path(field).isTextual())
-            throw new ToolException("Native tool arguments require their exact typed fields");
+            throw new ArgumentSchemaException("Native tool arguments require their exact typed fields");
     }
     private static String string(JsonNode node, String name) { return node.path(name).textValue(); }
     private static ToolResult error(String message) { return new ToolResult(message, true, null, false); }
@@ -356,8 +362,12 @@ public final class NativeTools implements AutoCloseable {
     public record ToolResult(String content, boolean error, Integer exitCode, boolean truncated) {
         public ToolResult { Objects.requireNonNull(content); }
     }
-    public static final class ToolException extends RuntimeException {
+    public static class ToolException extends RuntimeException {
         public ToolException(String message) { super(message); }
+    }
+    /** Pure argument-field/value mismatch; never use for authority, resource or protocol failures. */
+    static final class ArgumentSchemaException extends ToolException {
+        ArgumentSchemaException(String message) { super(message); }
     }
     private static final class BoundedOutput {
         private final int limit;
