@@ -5,6 +5,7 @@ import { qualityMessages } from './qualityMessages'
 import { teamMessages } from './teamMessages'
 import { workbenchMessages } from './workbenchMessages'
 import { harnessMessages } from './harnessMessages'
+import { collaborationMessages } from './collaborationMessages'
 
 export const messages = {
   en: {
@@ -14,6 +15,7 @@ export const messages = {
     ...teamMessages.en,
     ...workbenchMessages.en,
     ...harnessMessages.en,
+    ...collaborationMessages.en,
     remoteGateway:'Worker listener', remoteGatewayDisabled:'Enable the worker listener in server configuration before enrolling a worker.', remoteGatewayListening:'Listening', remoteGatewayStopped:'Not listening', remoteCertificate:'Server certificate SHA-256', remoteListenerAddress:'Listener address', remoteWorkerLeases:'Leases for this worker', remoteThisProject:'Current project', remoteBindingReview:'Review the remote path and runtime before saving this binding.', remoteRegisterUnconfirmed:'The token response was not received. A token may have been created; it will expire. Create a new one if needed.', remoteTokenSecure:'Keep this token private; it permits one worker identity to enroll.',
     remoteWorkers:'Remote workers', remoteWorkersNote:'Connect an operator-configured worker, then bind this project to one of its authorized workspaces.',
     remoteBack:'Back to project', remoteRegister:'Register a worker', remoteWorkerName:'Worker name', remoteCreateToken:'Create enrollment token',
@@ -55,7 +57,7 @@ export const messages = {
     workflowQueued:'Waiting for an available slot', workflowBlocked:'Waiting for successful dependencies', workflowStopped:'Workflow needs attention before further execution',
     workflowProgress:'Tasks succeeded', workflowActive:'Active agents', workflowOpenNode:'Open task', workflowReturn:'Back to workflow',
     workflowReviewNote:'Finished runs still need review. Check the actual changes and verification evidence before integrating the branches.',
-    workflowRecoveryNote:'Inspect paused or failed tasks and reconcile retained guards. Workflow attempts cannot be retried or resumed independently; use an explicitly reviewed new workflow.',
+    workflowRecoveryNote:'Inspect paused or failed tasks and reconcile retained guards. Workflow attempts cannot be retried or resumed independently; use Agent collaboration to review reassignment or failure takeover.',
     workflowEvidence:'Conflict and verification evidence', workflowCaptureEvidence:'Capture evidence', workflowEvidenceNote:'Captures actual Git changes and overlapping paths from all idle task worktrees. It does not merge branches or independently run tests.',
     workflowEvidenceUnavailable:'Evidence capture becomes available when every task is finished. Paused work must be reconciled and canceled first.',
     workflowEvidenceSnapshot:'Saved snapshot · later file changes are not included', workflowNoEvidence:'No evidence snapshot has been captured.',
@@ -118,6 +120,7 @@ export const messages = {
     ...teamMessages.zh,
     ...workbenchMessages.zh,
     ...harnessMessages.zh,
+    ...collaborationMessages.zh,
     remoteGateway:'Worker 监听器', remoteGatewayDisabled:'请先在服务配置中启用 Worker 监听器，再注册 Worker。', remoteGatewayListening:'监听中', remoteGatewayStopped:'未监听', remoteCertificate:'服务端证书 SHA-256', remoteListenerAddress:'监听地址', remoteWorkerLeases:'此 Worker 的租约', remoteThisProject:'当前项目', remoteBindingReview:'保存绑定前，请核对远程目录与运行时。', remoteRegisterUnconfirmed:'尚未收到令牌响应。可能已创建的令牌会自行到期；需要时可生成新令牌。', remoteTokenSecure:'请妥善保管此令牌，它允许注册一个 Worker 身份。',
     remoteWorkers:'远程 Worker', remoteWorkersNote:'接入由主机管理员配置的 Worker，再将项目绑定到该 Worker 已授权的工作区。',
     remoteBack:'返回项目', remoteRegister:'注册 Worker', remoteWorkerName:'Worker 名称', remoteCreateToken:'生成注册令牌',
@@ -159,7 +162,7 @@ export const messages = {
     workflowQueued:'等待空闲执行名额', workflowBlocked:'等待前置任务成功', workflowStopped:'工作流需要检查后再处理',
     workflowProgress:'已成功任务', workflowActive:'正在执行', workflowOpenNode:'打开任务', workflowReturn:'返回工作流',
     workflowReviewNote:'任务执行结束后仍需验收。整合分支前，请检查实际改动和验证证据。',
-    workflowRecoveryNote:'检查暂停或失败的任务，并核对遗留占用。工作流内的尝试不能单独重试或恢复；检查后可明确创建新的工作流。',
+    workflowRecoveryNote:'检查暂停或失败的任务，并核对遗留占用。工作流内的尝试不能单独重试或恢复；请在 Agent 协作中审阅重新分配或失败接管。',
     workflowEvidence:'冲突与验证证据', workflowCaptureEvidence:'采集证据', workflowEvidenceNote:'从全部已空闲的任务工作树采集实际 Git 改动及重叠路径。此操作不合并分支，也不单独执行测试。',
     workflowEvidenceUnavailable:'所有任务结束后才能采集证据。暂停的任务须先核对占用并取消。',
     workflowEvidenceSnapshot:'已保存快照 · 不包含后续文件改动', workflowNoEvidence:'尚未采集证据快照。',

@@ -144,6 +144,11 @@ test('graph form, durable submission, dependency approval and captured overlap h
   await expect(panel.locator('.workflow-pending')).toContainText('Workflow submission unconfirmed')
   const createdId = await page.evaluate(() => (window as Window & {acceptedWorkflowId?: string}).acceptedWorkflowId ?? '')
   expect(createdId).toMatch(/^[a-f0-9-]{36}$/)
+  await page.getByRole('button',{name:'Agent collaboration',exact:true}).click()
+  await expect(page.locator('.collaboration-panel')).toContainText('Resolve the pending execution submission before starting collaboration work')
+  await expect(page.locator('.collaboration-panel').getByRole('button',{name:'Generate task plan',exact:true})).toBeDisabled()
+  await page.locator('.pending-collaboration').getByRole('button',{name:'Open workflow',exact:true}).click()
+  await expect(panel.locator('.workflow-pending')).toBeVisible()
   await page.reload()
   await page.locator('.sidebar .nav-item').filter({hasText:project.name}).first().click()
   await rejectNextSubmissionCapability(page, base + '/api/v1/workflows',

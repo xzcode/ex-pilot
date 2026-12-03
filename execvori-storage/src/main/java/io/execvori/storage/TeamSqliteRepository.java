@@ -245,6 +245,7 @@ final class TeamSqliteRepository {
     private void requireIdleProject(UUID project) throws SQLException {
         if(count("SELECT COUNT(*) FROM runs r JOIN sessions s ON s.id=r.session_id WHERE s.project_id=? AND r.state NOT IN ('SUCCEEDED','FAILED','CANCELED')",project)!=0
                 || count("SELECT COUNT(*) FROM workspace_execution_guards WHERE project_id=?",project)!=0
+                || count("SELECT COUNT(*) FROM workflow_integrations WHERE target_project_id=? AND state IN ('APPLYING','RECOVERY_REQUIRED')",project)!=0
                 || count("SELECT COUNT(*) FROM remote_leases l WHERE l.project_id=? AND "+LEASE_OWNED,project)!=0
                 || count("SELECT COUNT(*) FROM managed_worktrees WHERE project_id=? AND state NOT IN ('READY','REMOVED')",project)!=0)
             throw new StoreConflictException("Project has queued, active or unresolved work; reconcile it before team adoption");

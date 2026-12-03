@@ -1,5 +1,10 @@
 # Local multi-agent workflows (M7)
 
+M16 extends this manual DAG foundation with reviewed model-generated plans, dynamic assignment,
+explicit node takeover and local Git integration. See the [collaboration guide](agent-collaboration.md).
+The M7-specific limits described below identify the original profile; current replacement and
+integration operations use the separate M16 APIs and preserve the same ownership boundaries.
+
 M7 coordinates existing runtime sessions through a durable dependency graph. Each task gets its
 own authorized managed Git worktree and immutable run. The scheduler applies both the server-wide
 worker limit and the workflow's concurrency limit. Existing tool approvals, event replay, budgets,
@@ -167,14 +172,14 @@ stub scenarios for orchestration checks.
 ## CLI contract
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar workflows create \
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar workflows create \
   --file plan.json --idempotency-key feature-team-1
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar workflows list --project PARENT_PROJECT_UUID
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar workflows show WORKFLOW_UUID
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar workflows capture WORKFLOW_UUID
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar workflows report WORKFLOW_UUID
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar workflows history WORKFLOW_UUID
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar workflows cancel WORKFLOW_UUID
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar workflows list --project PARENT_PROJECT_UUID
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar workflows show WORKFLOW_UUID
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar workflows capture WORKFLOW_UUID
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar workflows report WORKFLOW_UUID
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar workflows history WORKFLOW_UUID
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar workflows cancel WORKFLOW_UUID
 ```
 
 CLI creation requires an explicit submission key and a valid UTF-8 file of at most 64 KiB. If the
@@ -198,4 +203,4 @@ No real provider is called. See [M7 evidence](verification/m7.md) for exact obse
 Migration V005 adds the graph, nodes, dependencies, submission identities and report history. It
 does not rewrite prior run events or checkpoints. Older binaries do not understand the scheduling
 constraints; downgrade of a database containing M7 graphs is unsupported. The application/package
-versions are `0.15.0-SNAPSHOT` / `0.15.0`, and the native runtime profile remains `0.6.0`.
+versions are `0.16.0-SNAPSHOT` / `0.16.0`, and the native runtime profile remains `0.7.0`.

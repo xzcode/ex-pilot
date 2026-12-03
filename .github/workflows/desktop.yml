@@ -124,6 +124,21 @@ jobs:
         run: python scripts/m14-smoke.py --resources apps/desktop/src-tauri/resources
       - name: Bundled Harness enhancement acceptance
         run: python scripts/m15-smoke.py --resources apps/desktop/src-tauri/resources
+      - name: Isolate Git configuration for collaboration fixtures
+        shell: bash
+        run: |
+          # Disposable acceptance repositories must not inherit the runner's Git LFS filters or hooks.
+          # Production Git policy continues to inspect and preserve the operator's configuration.
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          fixture_config = Path(os.environ['RUNNER_TEMP']) / 'execvori-collaboration-test.gitconfig'
+          fixture_config.write_text('', encoding='utf-8')
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:
+              output.write(f'GIT_CONFIG_GLOBAL={fixture_config}\nGIT_CONFIG_NOSYSTEM=1\nGIT_CONFIG_COUNT=0\n')
+          PY
+      - name: Bundled Agent collaboration acceptance
+        run: python scripts/m16-smoke.py --resources apps/desktop/src-tauri/resources
       - name: Build native package
         working-directory: apps/desktop
         run: npm run build -- --bundles ${{ matrix.bundles }}
@@ -182,7 +197,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ex-pilot-desktop-m15-${{ matrix.os }}
+          name: ex-pilot-desktop-m16-${{ matrix.os }}
           path: |
             target/desktop-downloads/EX-Pilot-*
             apps/desktop/src-tauri/resources/manifest.json
@@ -191,5 +206,6 @@ jobs:
             target/m12-desktop-smoke/
             target/m14-desktop-smoke/
             target/m15-desktop-smoke/
+            target/m16-desktop-smoke/
           if-no-files-found: warn
           retention-days: 14

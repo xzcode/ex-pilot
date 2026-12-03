@@ -47,7 +47,7 @@ class HarnessMemoryMigrationTest {
             insert(db,"INSERT INTO run_idempotency VALUES('follow-up',?,?,?,?,?)",source,oldKey.key(),oldKey.fingerprint(),child,now);
         }
         try(var store=new SqliteExecutionStore(database)) {
-            assertEquals(11,store.schemaVersion());
+            assertEquals(12, store.schemaVersion());
             assertEquals(child,store.findIdempotentRun(oldKey).orElseThrow().run().id());
             assertEquals(source,store.findFollowUp(child).orElseThrow().sourceRunId());
             assertEquals("Old task",store.findFollowUp(child).orElseThrow().userPrompt());

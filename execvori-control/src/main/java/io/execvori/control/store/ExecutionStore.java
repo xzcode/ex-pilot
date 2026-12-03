@@ -10,6 +10,8 @@ import io.execvori.domain.Session;
 import io.execvori.domain.WorkspaceAuthorization;
 import io.execvori.domain.WorkspaceExecutionGuard;
 import io.execvori.domain.Workflow;
+import io.execvori.domain.WorkflowNode;
+import io.execvori.domain.WorkflowAttempt;
 import io.execvori.runtime.spi.EventPayload;
 import io.execvori.runtime.spi.EventType;
 import io.execvori.runtime.spi.RuntimeEvent;
@@ -26,12 +28,21 @@ public interface ExecutionStore extends AutoCloseable {
     Optional<Project> findProject(UUID id);
     List<Project> listProjects(int limit, long offset);
     Workflow createWorkflow(Workflow workflow, List<ManagedRun> runs, String idempotencyKey, String fingerprint);
+    Workflow createWorkflow(Workflow workflow, List<ManagedRun> runs, String idempotencyKey, String fingerprint, WorkflowPlanSource source);
+    Optional<WorkflowPlanSource> findWorkflowPlanSource(UUID workflowId);
+    List<WorkflowAttempt> workflowAttempts(UUID workflowId, int limit, long offset);
+    Optional<Workflow> findIdempotentWorkflowReplacement(UUID workflowId, String idempotencyKey, String fingerprint);
+    Workflow replaceWorkflowNode(UUID workflowId, String nodeKey, UUID expectedRunId, WorkflowNode replacement,
+                                 ManagedRun attempt, String reason, String idempotencyKey, String fingerprint);
+    long unfinishedRuntimeCount(String runtimeId);
+    void validateWorkflowCandidate(UUID sessionId);
     Optional<Workflow> findIdempotentWorkflow(UUID projectId, String idempotencyKey, String fingerprint);
     Optional<Workflow> findWorkflow(UUID id);
     List<Workflow> listWorkflows(UUID projectId, int limit, long offset);
     Optional<UUID> workflowForRun(UUID runId);
     boolean workflowOwnsSession(UUID sessionId);
     boolean hasActiveWorkflow(UUID projectId);
+    boolean workflowOwnsProject(UUID workflowId, UUID projectId);
     Workflow requestWorkflowCancellation(UUID workflowId, Instant now);
     WorkflowEvidence saveWorkflowEvidence(UUID workflowId, String content, String sha256, Instant now);
     Optional<WorkflowEvidence> findWorkflowEvidence(UUID workflowId);
@@ -47,6 +58,7 @@ public interface ExecutionStore extends AutoCloseable {
     boolean hasUnfinishedRuntime(String runtimeId);
     /** Includes canonical-path aliases, retained guards and active workflow reservations. */
     boolean hasUnfinishedWorkspaceWork(String canonicalWorkspace);
+    boolean hasUnfinishedWorkspaceWork(String canonicalWorkspace, UUID ignoredIntegrationId);
     Optional<WorkspaceAuthorization> findWorkspaceAuthorization(UUID projectId);
     WorkspaceAuthorization saveWorkspaceAuthorization(WorkspaceAuthorization authorization);
     Optional<WorkspaceExecutionGuard> findWorkspaceGuard(UUID projectId);

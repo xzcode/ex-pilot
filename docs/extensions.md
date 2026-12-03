@@ -2,8 +2,8 @@
 
 M6 extends `native-api` with explicitly configured local MCP tools, pinned Skill sources and
 scoped `AGENTS.md` guidance. These features are disabled by default and do not change the
-Codex/Claude/OpenCode adapters. The native runtime profile is `0.6.0`; application/package versions
-are `0.15.0-SNAPSHOT` / `0.15.0`. Acceptance results and remaining gates belong in
+Codex/Claude/OpenCode adapters. The native runtime profile is `0.7.0`; application/package versions
+are `0.16.0-SNAPSHOT` / `0.16.0`. Acceptance results and remaining gates belong in
 [M6 verification](verification/m6.md), not in protocol compatibility claims.
 
 The existing workspace grant, per-operation approvals, cumulative budgets, durable operation
@@ -90,18 +90,18 @@ execvori:
 ```
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.15.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.16.0-SNAPSHOT.jar \
   --spring.config.additional-location=file:/absolute/operator/ex-m6.yml
 ```
 
 Register and authorize the existing workspace, then inspect the configured sources:
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar projects create \
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar projects create \
   --name "Local extension fixture" --workspace /absolute/path/to/workspace
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar projects authorize PROJECT_ID \
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar projects authorize PROJECT_ID \
   --workspace /absolute/path/to/workspace
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar projects context PROJECT_ID \
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar projects context PROJECT_ID \
   --runtime native-api
 ```
 

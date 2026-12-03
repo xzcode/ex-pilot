@@ -4,7 +4,7 @@ import { isDefinitiveSubmissionRejection, get, post, terminal } from './api'
 import type { Grant, ManagedWorktree, Project, Session, Workflow, WorkflowEvidence, WorkflowInput, WorkflowNode } from './api'
 import { formatDate as date, type MessageKey } from './preferences'
 import { clearWorkflowDraft, loadWorkflowDraft, saveWorkflowDraft, type DraftNode } from './workflowDrafts'
-import { clearWorkflowSubmission, loadWorkflowSubmission, saveWorkflowSubmission, type WorkflowSubmission } from './workflowSubmissions'
+import { clearWorkflowSubmission, workflowSubmission, saveWorkflowSubmission } from './workflowSubmissions'
 
 const props = defineProps<{ project: Project; authorized: boolean; parentBusy: boolean; focusId?: string; t: (key: MessageKey) => string }>()
 const emit = defineEmits<{
@@ -18,7 +18,7 @@ const evidenceHistory = ref<WorkflowEvidence[]>([]), historyOffset = ref(0), sho
 const evidence = ref<WorkflowEvidence | null>(null), error = ref(''), copied = ref(false)
 const loading = ref(false), busy = ref(false), loadingAssignments = ref(false), showForm = ref(false)
 const name = ref(''), concurrency = ref(2), drafts = ref<DraftNode[]>([]), assignments = ref<Assignment[]>([])
-const pending = ref<WorkflowSubmission | undefined>(loadWorkflowSubmission())
+const pending = workflowSubmission
 let epoch = 0, detailEpoch = 0, listEpoch = 0, assignmentsEpoch = 0, evidenceEpoch = 0, draftSequence = 0
 let disposed = false, polling = false, abort = new AbortController()
 const disabled = computed(() => props.parentBusy || busy.value)
@@ -153,7 +153,6 @@ async function submit() {
   }
   const request = {key:crypto.randomUUID(), body}
   try { saveWorkflowSubmission(request) } catch(e) { error.value = message(e); return }
-  pending.value = request
   await resolveSubmission()
 }
 async function resolveSubmission() {
@@ -165,9 +164,8 @@ async function resolveSubmission() {
     if (!workflow?.id || workflow.projectId !== request.body.projectId || !Array.isArray(workflow.nodes)) {
       throw new Error(props.t('workflowSubmissionUnconfirmed'))
     }
-    clearWorkflowSubmission()
+    clearWorkflowSubmission(request.key)
     if (!current(version)) return
-    pending.value = undefined
     if (workflow.projectId !== props.project.id) { emit('openWorkflow', workflow); return }
     clearWorkflowDraft(props.project.id)
     showForm.value = false; name.value = ''; drafts.value = []; concurrency.value = 2
@@ -175,8 +173,7 @@ async function resolveSubmission() {
     if (current(version)) await chooseWorkflow(workflow.id)
   } catch(e) {
     if (isDefinitiveSubmissionRejection(e)) {
-      clearWorkflowSubmission()
-      if (current(version)) pending.value = undefined
+      clearWorkflowSubmission(request.key)
     }
     if (current(version)) error.value = message(e)
   } finally { if (current(version)) busy.value = false }

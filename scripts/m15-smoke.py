@@ -140,7 +140,7 @@ def exercise(args, jars, evidence, checks, facts, secrets_used):
 
     product = jar_information(jars["server"])
     require(product == cli_information(jars["cli"]), "CLI/server product identity differs")
-    require(product["milestone"] == "M15" and product["version"] == "0.15.0-SNAPSHOT", "Wrong package identity")
+    require(product["milestone"] == "M16" and product["version"] == "0.16.0-SNAPSHOT", "Wrong package identity")
     if os.environ.get("GITHUB_SHA"):
         require(product["buildRevision"] == os.environ["GITHUB_SHA"], "Package does not identify its actual CI source")
     facts.update(product=product, runtimeMode="BUNDLED" if args.resources else "HOST_JDK",
@@ -208,7 +208,7 @@ def exercise(args, jars, evidence, checks, facts, secrets_used):
         try:
             controller, base = start("initial")
             info = call("/api/v1/system/info")
-            require(info["database"]["schemaVersion"] == 11, "Harness migration was not applied")
+            require(info["database"]["schemaVersion"] == 12, "Harness migration was not applied")
             project = call("/api/v1/projects", {"name": "M15 memory fixture", "workspace": str(workspace)})
             other_dir = task / "other"
             other_dir.mkdir()
@@ -225,7 +225,7 @@ def exercise(args, jars, evidence, checks, facts, secrets_used):
             call(memory_path(pid), {"revision": 0, "title": "Stale", "content": "refuse"}, expected=409)
             call(memory_path(pid), {"revision": 2, "title": "Unknown", "content": "refuse", "authority": "admin"}, expected=400)
             require(catalog(pid)["revision"] == 2, "Rejected memory mutation changed revision")
-            passed("Schema 11 identity, project-isolated memory CRUD, pagination and strict CAS/field rejection")
+            passed("Schema 12 identity, project-isolated memory CRUD, pagination and strict CAS/field rejection")
 
             session = call("/api/v1/sessions", {"projectId": pid, "runtimeId": "stub"})
             reviewed = review(session, [note["id"]], "Use the reviewed project choice.")

@@ -181,7 +181,7 @@ def exercise(args, jars, evidence, checks):
             servers.append(first)
             base = first.start()
             system = successful(base, "/api/v1/system")
-            require(system["milestone"] in {"M1", "M2", "M3 candidate", "M4 implementation candidate", "M5 implementation candidate", "M6 implementation candidate", "M7 implementation candidate", "M8 implementation candidate", "M9 implementation candidate", "M10 implementation candidate", "M11 implementation candidate", "M12 implementation candidate", "M14 implementation candidate", "M15 implementation candidate"} and system["storageMode"] == "SQLITE", f"Wrong persistent system status: {system}")
+            require(system["milestone"] in {"M1", "M2", "M3 candidate", "M4 implementation candidate", "M5 implementation candidate", "M6 implementation candidate", "M7 implementation candidate", "M8 implementation candidate", "M9 implementation candidate", "M10 implementation candidate", "M11 implementation candidate", "M12 implementation candidate", "M14 implementation candidate", "M15 implementation candidate", "M16 implementation candidate"} and system["storageMode"] == "SQLITE", f"Wrong persistent system status: {system}")
             require(system["externalRuntimesAvailable"] is False, "Fixture must not advertise real providers")
             project = successful(base, "/api/v1/projects", {"name": "M1 smoke 项目", "workspace": str(workspace)})
             session = successful(base, "/api/v1/sessions", {"projectId": project["id"], "runtimeId": "stub"})

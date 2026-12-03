@@ -444,3 +444,27 @@ M15 does not imply live-provider quality or public distribution. The historical 
 assets remain unchanged. Model-owned plans are progress reports; separately verified task results
 remain distinct. Unsupported native Windows/macOS execution is not counted as passed; portable
 memory and actual desktop lifecycle acceptance still run on each platform.
+
+
+## M16 implementation and scoped acceptance
+
+M16 extends the agreed four directions: automatic task decomposition, dynamic assignment,
+branch integration and failure takeover. The checklist below defines this delivery's concrete
+scope. Earlier development-format compatibility is not a requirement; current-version recovery
+and execution/permission invariants remain requirements.
+
+- [x] M16.1: strict completed-run TextDelta decomposition, bounded JSON/DAG validation and source identity.
+- [x] M16.2: deterministic allocation from explicitly selected, authorized, available, admitted sessions at a common base.
+- [x] M16.3: immutable graph review and atomic graph/source/attempt/idempotency receipts.
+- [x] M16.4: explicit queued reassignment with current-attempt comparison and dependency preservation.
+- [x] M16.5: fully stopped failure takeover using a fresh worktree, append-only attempt history and historical ownership.
+- [x] M16.6: private-index snapshots of actual committed/uncommitted output and real Git conflict computation.
+- [x] M16.7: exact reviewed target application, durable integration intent/reservation and observation-only recovery retirement.
+- [x] M16.8: current-version restart, common admission/team/workspace gates and uncertain-request deduplication.
+- [x] M16.9: English/Chinese Collaboration UI, pagination, mobile/four-theme behavior and original-request recovery.
+- [ ] M16.10: final-source three-platform core/native gates, rendered browser evidence, merge and independent master acceptance.
+
+The [collaboration guide](agent-collaboration.md) describes usage. [M16 verification](verification/m16.md)
+records the actual implementation and acceptance evidence. Git application is local and does not
+push or establish independent test success. User-machine and real-provider acceptance remain
+separate; no M16 Release publication is included.

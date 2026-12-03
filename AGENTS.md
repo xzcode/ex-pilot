@@ -2,6 +2,11 @@
 
 ## Current scope
 
+The application is in development and has not undergone user-machine acceptance. Do not add
+historical v1/v2 checkpoint adapters or other development-version compatibility work unless the
+user later requests it. Preserve current-version persistence, exact ownership and uncertainty
+handling. Runner fixtures and package lifecycles are not real-provider or user-machine acceptance.
+
 Read `docs/roadmap.md` and `docs/handoff.md` before extending the application. M1 provides local
 SQLite persistence, durable event replay, approvals, cancellation and recovery. M2 adds an optional,
 disabled-by-default Codex app-server adapter and explicitly authorized local execution. Its real
@@ -134,6 +139,23 @@ starting MCP or any other effect. Compaction retains original/latest context, pl
 and every cumulative budget. Budget artifacts describe the exact request before sending, while
 final observed usage remains separately reported.
 
+M16 adds reviewed model-generated local collaboration plans, deterministic allocation among
+operator-selected eligible sessions, and explicit queued reassignment or stopped-node takeover.
+Only completed run TextDelta output may supply graph text; model output never supplies workspace,
+session or runtime authority. Revalidate the exact source and plan hash, and atomically save the
+source receipt with the DAG, initial attempts and idempotency receipt. Replay an existing receipt
+before current eligibility checks. Preserve every prior attempt's run/session/workspace ownership;
+replacing the current node must not enable generic retry/resume, bypass team quotas or release a
+retained guard. Manual new attempts have no arbitrary lifetime-count limit; history is paginated.
+
+Git integration uses an independently authorized idle target managed worktree. Bind each preview
+to current node attempts, source identities, HEADs and actual tracked/untracked file contents.
+Create source snapshots with private indexes; never alter workers' real index, files or branches.
+Compute actual Git merge results and refuse conflicts. Apply only the reviewed result after exact
+source/target revalidation, with a durable intent and target reservation before effects. An unknown
+outcome preserves recovery state and never triggers automatic replay/reset. Successful integration
+is a local Git result, not a push, test pass or independent verification of model-written code.
+
 ## Architecture
 
 - Use Java 21 and the checked-in Maven Wrapper. Keep dependency and plugin versions in the parent POM.
@@ -223,3 +245,10 @@ For M15, run `python3 scripts/m15-smoke.py` against freshly packaged application
 native path. Exercise project isolation/CAS, exact review, atomic frozen receipts, restart/idempotency,
 actual planning/schema correction/file reads and repeated-error/refusal stopping. Inspect actual
 new Harness desktop/mobile browser screenshots. Keep platform refusal and real-provider gates explicit.
+
+For M16, run `python3 scripts/m16-smoke.py` against the fresh packaged server/CLI and the bundled
+native runtime. Exercise strict plan provenance, admission, atomic receipts, queued reassignment,
+failed-node takeover, dependency freeze, historical ownership and restart. Use real temporary Git
+repositories for private-index snapshots, clean integration, conflicts, stale-review refusal and
+uncertain-apply recovery. Distinguish fixture-authored changes from model-authored work. Inspect
+actual Collaboration desktop/mobile browser evidence and preserve all platform limitations.

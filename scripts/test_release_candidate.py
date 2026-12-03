@@ -66,7 +66,7 @@ class Fixture:
             package = (platform["os"].encode("ascii") + b"\x00\xff fixture package\n") * 31
             self.package_bytes[filename] = package
             suffix = ".exe" if platform["os"] == "windows" else ""
-            resources = ["LICENSE", "NOTICE", "DATA-AND-UPGRADES.md", "TEAMS-AND-USAGE.md", "AGENT-WORKBENCH.md", "HARNESS-GUIDE.md",
+            resources = ["LICENSE", "NOTICE", "DATA-AND-UPGRADES.md", "TEAMS-AND-USAGE.md", "AGENT-WORKBENCH.md", "HARNESS-GUIDE.md", "COLLABORATION-GUIDE.md",
                          "notices/java/index.json", "third-party/index.json", "server/execvori-server.jar",
                          "cli/execvori-cli.jar", f"runtime/bin/java{suffix}", "runtime/legal/java.base/LICENSE"]
             inventory = {"formatVersion": 1, "product": self.product["product"],
@@ -298,7 +298,7 @@ class ReleaseCandidateTest(unittest.TestCase):
                 fixture.change_inventory(0, lambda data: data.update({field: value}))
                 self.refused(fixture, "Native inventory")
         for resource in ("LICENSE", "NOTICE", "DATA-AND-UPGRADES.md", "TEAMS-AND-USAGE.md",
-                         "AGENT-WORKBENCH.md", "HARNESS-GUIDE.md",
+                         "AGENT-WORKBENCH.md", "HARNESS-GUIDE.md", "COLLABORATION-GUIDE.md",
                          "notices/java/index.json", "third-party/index.json", "runtime/legal/java.base/LICENSE"):
             with self.subTest(resource=resource), self.fixture() as fixture:
                 fixture.change_inventory(0, lambda data: data.update(files=[entry for entry in data["files"]

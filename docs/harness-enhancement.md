@@ -1,9 +1,9 @@
 # Harness enhancement: memory, context, plans and correction
 
 M15 extends EX Pilot's local Agent workbench. Current application artifacts are
-`0.15.0-SNAPSHOT`, Web/native packages are `0.15.0`, the database schema is 11, and the
-release channel remains DEVELOPMENT. [M15 acceptance](verification/m15.md) records the
-actual source and executed gates. The native runtime protocol is independently versioned 0.7.0.
+`0.16.0-SNAPSHOT`, Web/native packages are `0.16.0`, the database schema is 12, and the
+release channel remains DEVELOPMENT. [M15 acceptance](verification/m15.md) records its
+original delivery; [M16 acceptance](verification/m16.md) records the current package and gates. The native runtime protocol is independently versioned 0.7.0.
 
 ## Project memory
 

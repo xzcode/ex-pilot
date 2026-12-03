@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-/** A graph node is permanently attached to one immutable attempt and independently owned checkout. */
+/** Current node assignment. Every replaced immutable attempt remains in append-only workflow history. */
 public record WorkflowNode(String key, UUID sessionId, UUID projectId, UUID runId, List<String> dependsOn,
                            String workspace, String branch, String baseCommit, RunState runState, String runtimeId) {
     public WorkflowNode {

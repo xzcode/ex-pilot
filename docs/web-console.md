@@ -18,7 +18,7 @@ Use Node.js 24 (at least 22.12) and JDK 21. From the repository root:
     npm run build
     cd ../..
     ./mvnw -B -ntp clean verify
-    java -jar execvori-server/target/execvori-server-0.15.0-SNAPSHOT.jar
+    java -jar execvori-server/target/execvori-server-0.16.0-SNAPSHOT.jar
 
 On Windows use mvnw.cmd. Open http://127.0.0.1:7820/ directly in a modern browser. Use the
 actual loopback port if overridden. Maven copies the locally built apps/web/dist into the
@@ -241,3 +241,18 @@ English/Chinese and existing themes apply to this panel. The engineering browser
 the real packaged service and actual child commands, including lost-response submission recovery,
 manual review, milestone acceptance and a separately approved HTTP CI receipt. M9 remote human
 roles retain read scope but cannot approve, cancel or administer engineering operations.
+
+
+## M16 Agent collaboration
+
+The project **Collaboration** view starts a planner from a written objective, previews allocation
+within selected Agent sessions and requires an exact graph review. The task board shows current
+states, dependency blocking, runtime names and append-only attempt history. Queued reassignment
+and stopped-failure takeover use fresh reviewed worktrees. Separate integration controls show
+actual Git snapshots/conflicts and bind apply to the reviewed target and source identities.
+
+Pending execution requests are retained with their exact bodies and original keys. Navigation
+and reload preserve the recovery action, while ordinary task, Harness, workflow, engineering and
+collaboration starts remain blocked until the uncertain request is resolved. Displaying an earlier
+successful attempt does not permit it to bypass workflow ownership. The panel supports English,
+Chinese, mobile layouts and all four themes. See [Agent collaboration](agent-collaboration.md).
