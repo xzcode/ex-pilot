@@ -59,7 +59,7 @@ the team list, member invitations and audit before submitting another operation.
 
 | Policy | Enforced meaning |
 | --- | --- |
-| `allowedRuntimeIds` | Explicit nonempty list from `stub`, `codex`, `claude-code`, `opencode`, `native-api`, `remote`, `engineering` |
+| `allowedRuntimeIds` | Explicit nonempty list of built-in IDs (`stub`, `codex`, `claude-code`, `opencode`, `native-api`, `remote`, `engineering`) and/or exact `workbench-...` IDs for saved Agent configurations |
 | `maxActiveRuns` | Optional team scheduling limit; `0` adds no team limit. The existing global execution limit still applies. |
 | `remoteOperatorAllowed` | Whether a member/device already granted OPERATOR may perform the existing M9 non-engineering actions |
 | `maxSessionSeconds` | Maximum new team-device session lifetime, from 60 through 604800 seconds |
@@ -67,6 +67,9 @@ the team list, member invitations and audit before submitting another operation.
 
 Adding a runtime to the team allowlist does not enable that runtime or grant a workspace. Its
 existing host configuration, availability, approvals and mandatory policies remain required.
+A configured Agent requires its exact immutable `workbench-...` runtime identity; allowing only
+its base adapter (such as `native-api`) does not admit that configuration. Editing a model or
+template creates a new identity that needs explicit allowance when selected for new team work.
 `remote` is the controller runtime; a remote binding's actual `stub` or `native-api` runtime must
 also be allowed. Team scheduling limits do not set lifetime project, member or task-count quotas.
 

@@ -93,7 +93,7 @@ test.beforeAll(async()=>{
       if(body.stream!==true||!Array.isArray(body.messages))throw new Error('Expected native streamed request')
       requests.push(body)
       const prompt=body.messages.filter((item:{role:string})=>item.role==='user').map((item:{content?:string})=>item.content??'').join('\n')
-      let content='',call:{id:string;path:string;content:string}|undefined
+      let content='',call:{id:string;name:'read_file'|'write_file';arguments:Record<string,string>}|undefined
       if(body.model==='m16-planner-fixture'){
         const recovery=prompt.includes('M16_RECOVERY_OBJECTIVE')
         content=JSON.stringify({name:recovery?'Reviewed recovery collaboration':'Reviewed delivery collaboration',nodes:recovery?[
@@ -106,17 +106,20 @@ test.beforeAll(async()=>{
         ]})
       }else if(body.model==='m16-failed-fixture'){
         if(!prompt.includes('M16_RECOVERY_BUILD'))throw new Error('Failure fixture was assigned to an unexpected task')
-        response.writeHead(400,{'Content-Type':'application/json'}).end(JSON.stringify({error:{message:'Deliberate definite fixture failure before any tool execution'}}));return
+        // Complete both model operations. Identical schema refusals then stop the harness;
+        // the extra field is rejected before any tool execution or approval, as in NativeHarnessExecutionTest.
+        const attempt=requests.filter(request=>request.model==='m16-failed-fixture').length
+        call={id:'refused-read-'+attempt,name:'read_file',arguments:{path:'fixture.txt',extra:'same'}}
       }else if(['m16-worker-fixture','m16-second-worker-fixture'].includes(body.model)){
         if(!body.messages.some((item:{role:string})=>item.role==='tool')){
-          if(prompt.includes('M16_DELIVERY_ALPHA'))call={id:'alpha-write',path:'alpha.txt',content:alphaText}
-          else if(prompt.includes('M16_DELIVERY_BETA'))call={id:'beta-write',path:'beta.txt',content:betaText}
-          else if(prompt.includes('M16_RECOVERY_BUILD'))call={id:'recovery-write',path:'recovery.txt',content:recoveryText}
+          if(prompt.includes('M16_DELIVERY_ALPHA'))call={id:'alpha-write',name:'write_file',arguments:{path:'alpha.txt',content:alphaText}}
+          else if(prompt.includes('M16_DELIVERY_BETA'))call={id:'beta-write',name:'write_file',arguments:{path:'beta.txt',content:betaText}}
+          else if(prompt.includes('M16_RECOVERY_BUILD'))call={id:'recovery-write',name:'write_file',arguments:{path:'recovery.txt',content:recoveryText}}
         }
         content='The local collaboration fixture task completed. This text is not independent verification.'
       }else throw new Error('Unexpected model '+body.model)
       const common={id:'m16-fixture-'+requests.length,object:'chat.completion.chunk',created:1,model:body.model}
-      const delta=call?{role:'assistant',tool_calls:[{index:0,id:call.id,type:'function',function:{name:'write_file',arguments:JSON.stringify({path:call.path,content:call.content})}}]}:{role:'assistant',content}
+      const delta=call?{role:'assistant',tool_calls:[{index:0,id:call.id,type:'function',function:{name:call.name,arguments:JSON.stringify(call.arguments)}}]}:{role:'assistant',content}
       response.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'})
       response.write('data: '+JSON.stringify({...common,choices:[{index:0,delta,finish_reason:null}]})+'\n\n')
       response.write('data: '+JSON.stringify({...common,choices:[{index:0,delta:{},finish_reason:call?'tool_calls':'stop'}]})+'\n\n')
@@ -215,7 +218,7 @@ test('failure takeover keeps history, recovers the exact lost submission and ref
   const before=await api<Workflow>('/workflows/'+id),oldRun=before.nodes.find(node=>node.key==='build')!.runId,dependent=before.nodes.find(node=>node.key==='verify')!.runId
   await build.getByRole('button',{name:'Reassign or take over',exact:true}).click()
   await build.getByLabel('Replacement worktree session',{exact:true}).selectOption(worktrees[2]!.sessionId)
-  await build.getByLabel('Reason for reassignment or takeover',{exact:true}).fill('The local fixture failed before any tool ran; use the reviewed spare worktree.')
+  await build.getByLabel('Reason for reassignment or takeover',{exact:true}).fill('The fixture stopped after two confirmed schema refusals before tool execution; use the reviewed spare worktree.')
   await build.getByLabel('I reviewed the previous attempt and the replacement workspace before starting a fresh attempt.',{exact:true}).check()
   const replacementRequests:{key:string|undefined;body:string|null}[]=[]
   page.on('request',request=>{if(request.method()==='POST'&&request.url().endsWith('/workflows/'+id+'/nodes/build/replace'))replacementRequests.push({key:request.headers()['idempotency-key'],body:request.postData()})})
@@ -281,7 +284,7 @@ test('failure takeover keeps history, recovers the exact lost submission and ref
   await expect(review).toHaveAttribute('data-state','APPLIED')
   expect(await readFile(join(target.workspace,'recovery.txt'),'utf8')).toBe(changedText)
   expect((await api<WorkflowAttempt[]>('/workflows/'+id+'/attempts?limit=100&offset=0')).length).toBe(3)
-  expect(requests.filter(request=>request.model==='m16-failed-fixture')).toHaveLength(1)
+  expect(requests.filter(request=>request.model==='m16-failed-fixture')).toHaveLength(2)
   await panel.locator('.collaboration-attempt-history>summary').click()
   await panel.locator('.collaboration-attempt-history').screenshot({path:testInfo.outputPath('m16-failure-takeover-history.png')})
   expect(fixtureErrors).toEqual([]);expect(errors).toEqual([])

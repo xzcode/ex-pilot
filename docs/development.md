@@ -22,7 +22,7 @@ On Windows use `mvnw.cmd`. First use downloads Maven, plugins and dependencies. 
 Build from the repository root. For targeted development use `-pl <module> -am`; full reactor verification remains the acceptance command. Do not commit private Maven settings or package credentials.
 
 The Maven application version is `0.16.0-SNAPSHOT`; Web/native package versions are `0.16.0`.
-The current database schema is 11.
+The current database schema is 12.
 `scripts/product_metadata.py` checks Maven parent versions, package/lock roots and Cargo/Tauri
 metadata together. Adapter and runtime-profile versions have their own contracts and are not
 advanced with the product version. CI records its actual checkout through

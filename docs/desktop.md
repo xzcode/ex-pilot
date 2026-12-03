@@ -70,7 +70,7 @@ complete application package while preserving its per-user data directory. Do no
 shell with another package's resources. The retained local origin keeps language/theme preferences
 stable; a conflicting listener still causes an explicit startup failure.
 
-The current database schema is 11.
+The current database schema is 12.
 The store validates data compatibility before opening for writes. When an older schema needs
 migration, it first creates a verified snapshot in `<database>.backups/`; the migration and its
 history advance transactionally. M10 and M11 both use schema 8, so replacing M10 with M11 at that
