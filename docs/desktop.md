@@ -127,10 +127,10 @@ Set `JAVA_HOME` to the full target-platform JDK, with `cargo` on PATH. Use `mvnw
 for macOS. Linux `.deb`, Windows NSIS `.exe` and macOS `.app` candidates appear under
 `apps/desktop/src-tauri/target/release/bundle/`. A macOS `.app` must retain its complete contents
 and executable permissions when transferred. The native CI artifact contains an inner
-`EX-Pilot-0.15.0-macos-arm64.tar.gz`; extract that archive to restore the complete executable `.app`.
+`EX-Pilot-0.16.0-macos-arm64.tar.gz`; extract that archive to restore the complete executable `.app`.
 The internal `Execvori EX.app` directory retains its existing name for installation compatibility.
 
-`product_metadata.py` verifies the 0.15.0 product versions across Maven, Web/desktop package files,
+`product_metadata.py` verifies the 0.16.0 product versions across Maven, Web/desktop package files,
 locks, Cargo and Tauri. Runtime adapter/profile versions remain independent. CI passes its actual
 checkout SHA as Maven's `execvori.build.revision` and Rust's `EXECVORI_BUILD_REVISION`; the staged
 service/CLI metadata and native shell must agree. Ordinary local builds leave both at `unknown`.
@@ -181,3 +181,10 @@ real provider call. Adapter task evaluation runs separately in core CI.
 Actual M11 platform/browser results belong in [M11 verification](verification/m11.md); historical
 M3 package observations remain in its own record. The commands and workflow define acceptance
 gates and do not establish that a pending run has passed.
+
+
+M16 adds the bundled `COLLABORATION-GUIDE.md` and
+`python3 scripts/m16-smoke.py --resources apps/desktop/src-tauri/resources` on every platform.
+This verifies portable plan/assignment/replacement and actual Git integration with the bundled
+Java/server/CLI. Native file-tool support remains separately reported; portable protocol checks
+are not native-model execution. [M16 verification](verification/m16.md) binds current package results.

@@ -124,6 +124,8 @@ jobs:
         run: python scripts/m14-smoke.py --resources apps/desktop/src-tauri/resources
       - name: Bundled Harness enhancement acceptance
         run: python scripts/m15-smoke.py --resources apps/desktop/src-tauri/resources
+      - name: Bundled Agent collaboration acceptance
+        run: python scripts/m16-smoke.py --resources apps/desktop/src-tauri/resources
       - name: Build native package
         working-directory: apps/desktop
         run: npm run build -- --bundles ${{ matrix.bundles }}
@@ -182,7 +184,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ex-pilot-desktop-m15-${{ matrix.os }}
+          name: ex-pilot-desktop-m16-${{ matrix.os }}
           path: |
             target/desktop-downloads/EX-Pilot-*
             apps/desktop/src-tauri/resources/manifest.json
@@ -191,5 +193,6 @@ jobs:
             target/m12-desktop-smoke/
             target/m14-desktop-smoke/
             target/m15-desktop-smoke/
+            target/m16-desktop-smoke/
           if-no-files-found: warn
           retention-days: 14

@@ -1,4 +1,5 @@
 import type { WorkflowInput } from './api'
+import { shallowRef } from 'vue'
 
 /** Retain the exact reviewed graph until the server confirms this one submission. */
 export interface WorkflowSubmission { key: string; body: WorkflowInput }
@@ -50,5 +51,10 @@ export function loadWorkflowSubmission(): WorkflowSubmission | undefined {
 export function saveWorkflowSubmission(request: WorkflowSubmission) {
   if (!valid(request)) throw new Error('Invalid workflow submission')
   sessionStorage.setItem(STORAGE, JSON.stringify(request))
+  workflowSubmission.value = request
 }
-export function clearWorkflowSubmission() { sessionStorage.removeItem(STORAGE) }
+export function clearWorkflowSubmission(key: string) {
+  if (workflowSubmission.value?.key !== key) return
+  sessionStorage.removeItem(STORAGE); workflowSubmission.value = undefined
+}
+export const workflowSubmission = shallowRef<WorkflowSubmission | undefined>(loadWorkflowSubmission())

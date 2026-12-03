@@ -38,7 +38,7 @@ retention policies.
 
 ```bash
 # EX_NATIVE_API_KEY must already be supplied by the host's credential mechanism.
-java -jar execvori-server/target/execvori-server-0.15.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.16.0-SNAPSHOT.jar \
   --execvori.native-api.enabled=true \
   --execvori.native-api.endpoint=https://api.openai.com/v1/chat/completions \
   --execvori.native-api.model=YOUR_SUPPORTED_MODEL \

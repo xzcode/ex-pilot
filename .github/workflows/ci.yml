@@ -104,6 +104,7 @@ jobs:
           python3 scripts/m12-smoke.py
           python3 scripts/m14-smoke.py
           python3 scripts/m15-smoke.py
+          python3 scripts/m16-smoke.py
       - name: Packaged application smoke (Windows)
         if: runner.os == 'Windows'
         run: |
@@ -135,6 +136,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/m15-smoke.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/m16-smoke.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Install browser for local console acceptance
         if: runner.os == 'Linux'
         working-directory: apps/web
@@ -147,7 +150,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ex-pilot-m15-harness-evidence-${{ matrix.os }}
+          name: ex-pilot-m16-collaboration-evidence-${{ matrix.os }}
           path: |
             **/target/surefire-reports/
             target/smoke/
@@ -164,6 +167,7 @@ jobs:
             target/m12-smoke/
             target/m14-smoke/
             target/m15-smoke/
+            target/m16-smoke/
             apps/web/test-results/
           if-no-files-found: ignore
           retention-days: 7
@@ -171,14 +175,15 @@ jobs:
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ex-pilot-m15-harness-candidate-java21
+          name: ex-pilot-m16-collaboration-candidate-java21
           path: |
-            execvori-server/target/execvori-server-0.15.0-SNAPSHOT.jar
-            execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar
+            execvori-server/target/execvori-server-0.16.0-SNAPSHOT.jar
+            execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar
             docs/product-quality.md
             docs/team-services.md
             docs/agent-workbench.md
             docs/harness-enhancement.md
+            docs/agent-collaboration.md
             LICENSE
             NOTICE
           if-no-files-found: error

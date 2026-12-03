@@ -17,7 +17,7 @@ final class SchemaMigrator {
     private static final List<String> NAMES = List.of("V001__execution_store.sql", "V002__workspace_execution.sql",
             "V003__managed_worktrees.sql", "V004__native_checkpoints.sql", "V005__workflows.sql", "V006__remote_workers.sql",
             "V007__remote_access.sql", "V008__engineering.sql", "V009__team_governance.sql", "V010__workbench_followups.sql",
-            "V011__harness_project_memory.sql");
+            "V011__harness_project_memory.sql", "V012__workflow_collaboration.sql");
 
     private SchemaMigrator() { }
 

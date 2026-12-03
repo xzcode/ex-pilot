@@ -1,7 +1,7 @@
 # Teams, Worker resources and usage evaluation
 
-M12 adds a **single-deployment team governance foundation**. The current M15 application version is
-`0.15.0-SNAPSHOT`, with Web/native version `0.15.0` and database schema 11. The foundation gives the
+M12 adds a **single-deployment team governance foundation**. The current M16 application version is
+`0.16.0-SNAPSHOT`, with Web/native version `0.16.0` and database schema 12. The foundation gives the
 local administrator explicit team/project/Worker ownership, scoped members, enforceable policies,
 usage reports and an append-only governance audit. It does not offer a paid cloud service, purchase
 machines, collect payments or expose the local management listener as a public multi-tenant API.
@@ -43,11 +43,11 @@ Open **Teams & resources** in the local console, or use the online CLI with an e
 ```
 
 ```sh
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar \
   teams create --file team.json
 
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar teams list
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar teams show TEAM_UUID
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar teams list
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar teams show TEAM_UUID
 ```
 
 A team starts `ACTIVE` at revision 1. Policy and ownership changes require the exact current
@@ -92,7 +92,7 @@ team's current revision:
 ```
 
 ```sh
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar \
   teams assign-project TEAM_UUID --file assignment.json
 ```
 
@@ -137,9 +137,9 @@ account or SSO assertion. Each paired device still authenticates through M9's pr
 ```
 
 ```sh
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar \
   teams member-add TEAM_UUID --file member.json
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar \
   teams members TEAM_UUID
 ```
 
@@ -150,7 +150,7 @@ Issue a one-use invitation from that member, supplying only a device label and l
 ```
 
 ```sh
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar \
   teams invite TEAM_UUID MEMBER_UUID --file invitation.json
 ```
 
@@ -179,7 +179,7 @@ created. Pre-assignment history is not backfilled into a team, and repeated idem
 do not create additional usage records. A retry/continuation is its own attempt and keeps that identity.
 
 ```sh
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar \
   teams usage TEAM_UUID --from 2026-12-01T00:00:00Z --to 2027-01-01T00:00:00Z \
   --limit 100 --offset 0
 ```

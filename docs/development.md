@@ -16,12 +16,12 @@ On Windows use `mvnw.cmd`. First use downloads Maven, plugins and dependencies. 
 
 | Artifact | Use |
 | --- | --- |
-| `execvori-server/target/execvori-server-0.15.0-SNAPSHOT.jar` | Persistent local HTTP/SSE controller, optional separate Worker TLS and human HTTPS listeners, or standalone `worker --config FILE` process |
-| `execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar` | Diagnostics, standalone demo, HTTP control and explicit offline storage maintenance |
+| `execvori-server/target/execvori-server-0.16.0-SNAPSHOT.jar` | Persistent local HTTP/SSE controller, optional separate Worker TLS and human HTTPS listeners, or standalone `worker --config FILE` process |
+| `execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar` | Diagnostics, standalone demo, HTTP control and explicit offline storage maintenance |
 
 Build from the repository root. For targeted development use `-pl <module> -am`; full reactor verification remains the acceptance command. Do not commit private Maven settings or package credentials.
 
-The Maven application version is `0.15.0-SNAPSHOT`; Web/native package versions are `0.15.0`.
+The Maven application version is `0.16.0-SNAPSHOT`; Web/native package versions are `0.16.0`.
 The current database schema is 11.
 `scripts/product_metadata.py` checks Maven parent versions, package/lock roots and Cargo/Tauri
 metadata together. Adapter and runtime-profile versions have their own contracts and are not
@@ -50,7 +50,7 @@ are tracked in [M11 verification](verification/m11.md) and described in
 ## Server and database configuration
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.15.0-SNAPSHOT.jar
+java -jar execvori-server/target/execvori-server-0.16.0-SNAPSHOT.jar
 ```
 
 | Setting | Default | Meaning |
@@ -71,7 +71,7 @@ java -jar execvori-server/target/execvori-server-0.15.0-SNAPSHOT.jar
 Override properties using command-line arguments, for example:
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.15.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.16.0-SNAPSHOT.jar \
   --execvori.database.path=/absolute/local/path/execvori.db \
   --execvori.execution.max-concurrency=2 \
   --server.port=7830
@@ -95,7 +95,7 @@ The complete settings, local pairing flow and role boundaries are in [remote-acc
 Install Git and Codex separately. Authenticate using Codex's supported CLI, then enable the adapter:
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.15.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.16.0-SNAPSHOT.jar \
   --execvori.codex.enabled=true \
   --execvori.codex.executable=/absolute/path/to/codex
 ```
@@ -282,7 +282,7 @@ Queued runs can be scheduled after restart if no retained workspace guard blocks
 Orderly shutdown stops accepting provider events while the controller closes. It conservatively pauses any active external attempt and retains its workspace guard, including when process cleanup finishes. Crash recovery and unconfirmed cleanup use the same retained-guard boundary. After any interrupted external attempt, its project is excluded from dispatch and new execution/retry is refused until explicit reconciliation. The guard also prevents canceling its paused owner merely to clear uncertainty. Inspect `projects guard PROJECT_ID` and verify that the original provider and all child tools have stopped. Then run:
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar projects reconcile PROJECT_ID \
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar projects reconcile PROJECT_ID \
   --run PAUSED_RUN_ID --confirm-stopped
 ```
 
@@ -409,8 +409,8 @@ The new browser context flow uses actual files and verifies metadata inspection 
 side effect. Raw output stays under ignored build/test directories.
 
 M6 originally introduced `execvori-native-v2`, profile `0.6.0`, without a database migration.
-M15 now uses checkpoint v3 and native profile `0.7.0`; application/package versions are
-`0.15.0-SNAPSHOT`/`0.15.0` with schema 11. Earlier v1/v2 checkpoints remain historical and cannot be
+The current runtime retains M15 checkpoint v3 and native profile `0.7.0`; M16 application/package versions are
+`0.16.0-SNAPSHOT`/`0.16.0` with schema 12. Earlier v1/v2 checkpoints remain historical and cannot be
 continued by the new profile. See [Harness enhancement](harness-enhancement.md). Windows/macOS continue to
 run generic control/storage and the standalone stdio protocol tests; the native execution/source
 profile explicitly refuses unsupported Java 21 secure-directory filesystems. Exact accepted
@@ -536,3 +536,24 @@ four themes and the local About dialog's keyboard, metadata-copy and retry behav
 integrity checks, bundled data checks, rendered browser checks and live-provider tasks are separate
 gates. Record their actual source, commands, platform results and artifacts in
 [M11 verification](verification/m11.md); pending workflows are not passes.
+
+
+## M16 collaboration development
+
+Read [Agent collaboration](agent-collaboration.md) before changing decomposition, assignment,
+replacement history or integration. `WorkflowController` exposes plan preview/submit and node
+replacement; `WorkflowIntegrationController` exposes the separate preview/apply/reconcile path.
+V012 stores immutable plan provenance, append-only node attempts and integration intents. Common
+admission and claiming retain team policy, historical workflow ownership and target reservations.
+The model proposes task text and dependencies; the operator-selected pool supplies authority.
+
+Run `python3 scripts/m16-smoke.py` after the normal frontend/Maven package build. The native gate
+also runs it with `--resources apps/desktop/src-tauri/resources`. This portable fixture uses the
+real Codex protocol adapter, stub execution, SQLite, current-version restart and actual Git
+worktrees. It labels its controlled planner output and fixture-authored edits explicitly. The
+browser collaboration cases separately exercise a loopback native model with actual approved
+file writes, review/application, loss of accepted responses and stale-input refusal.
+
+The development stage does not require old checkpoint adapters or additional historical-version
+compatibility. Preserve current-version receipts and recovery. Only actually executed Runner
+checks establish the automated gate; none establish live-provider or user-machine acceptance.

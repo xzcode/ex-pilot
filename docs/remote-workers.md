@@ -30,7 +30,7 @@ profile rejects `remote` nodes because its local worktree checks do not verify a
 ## 1. Configure the controller's TLS listener
 
 Use Java 21 and the built server/CLI JARs. Examples use the development filenames
-`execvori-server-0.15.0-SNAPSHOT.jar` and `execvori-cli-0.15.0-SNAPSHOT.jar`; adjust the paths to your
+`execvori-server-0.16.0-SNAPSHOT.jar` and `execvori-cli-0.16.0-SNAPSHOT.jar`; adjust the paths to your
 actual build. Replace example addresses, paths and identifiers before running commands.
 
 The gateway requires a PKCS12 key store containing exactly one private-key certificate identity,
@@ -74,7 +74,7 @@ Start the controller with the separate listener enabled. `192.0.2.10` below is a
 address; use the actual numeric IP of the controller interface that Workers should reach.
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.15.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.16.0-SNAPSHOT.jar \
   --execvori.database.path=/srv/execvori-controller/controller.db \
   --execvori.remote.enabled=true \
   --execvori.remote.address=192.0.2.10 \
@@ -92,7 +92,7 @@ and a narrow JSON protocol. It does not expose CORS, cookies, UI content or mana
 Read the effective listener status and its certificate digest **locally on the controller**:
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar workers gateway
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar workers gateway
 ```
 
 The JSON includes `enabled`, `listening`, `address`, `port`, `tls`, `certificateSha256` and
@@ -110,7 +110,7 @@ HTTP origin. This cannot enable plaintext transport to another host.
 On the controller, use the Workers page or the local CLI:
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar \
   workers enroll --name 'build-linux-01' --ttl-seconds 600
 ```
 
@@ -223,7 +223,7 @@ arguments; see the native guide for executable/hash checks and the host-permissi
 Start the Worker with the **same server JAR**, using its separate Worker entry point:
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.15.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.16.0-SNAPSHOT.jar \
   worker run --config /srv/execvori-worker/private/worker.json
 ```
 
@@ -245,21 +245,21 @@ register and authorize it. These commands use the controller's loopback API:
 ```bash
 mkdir -p /srv/controller-scopes/demo
 
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar \
   projects create --name 'Remote demo' --workspace /srv/controller-scopes/demo
 
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar \
   projects authorize PROJECT_ID --workspace /srv/controller-scopes/demo
 
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar workers list
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar workers list
 
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar \
   workers bind --project PROJECT_ID --worker WORKER_ID --workspace demo --runtime stub
 
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar \
   sessions create --project PROJECT_ID --runtime remote
 
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar \
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar \
   runs start --session SESSION_ID --prompt 'Check this remote connection.' \
   --idempotency-key remote-demo-001
 ```
@@ -290,12 +290,12 @@ proof that a Worker is currently connected. Idle polling refreshes this timestam
 Remote output uses the existing durable Run views and CLI commands:
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar runs watch RUN_ID
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar approvals list --run RUN_ID
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar approvals approve APPROVAL_ID
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar runs artifacts RUN_ID
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar workers leases --worker WORKER_ID
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar workers lease LEASE_ID
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar runs watch RUN_ID
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar approvals list --run RUN_ID
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar approvals approve APPROVAL_ID
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar runs artifacts RUN_ID
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar workers leases --worker WORKER_ID
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar workers lease LEASE_ID
 ```
 
 Use `approvals deny APPROVAL_ID` to refuse an operation. Native file writes and named commands
@@ -328,7 +328,7 @@ historical; a later Worker revocation or boot change does not turn that history 
 Request cancellation through the local Run API or CLI:
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar runs cancel RUN_ID
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar runs cancel RUN_ID
 ```
 
 The controller records cancellation before sending it to the Worker. A response can still show
@@ -362,7 +362,7 @@ fixed session and idempotency identity; it never calls `startRun` to recover it.
 2. On that same Worker host, retain the original configuration and state and inspect its journals:
 
    ```bash
-   java -jar execvori-server/target/execvori-server-0.15.0-SNAPSHOT.jar \
+   java -jar execvori-server/target/execvori-server-0.16.0-SNAPSHOT.jar \
      worker inspect --config /srv/execvori-worker/private/worker.json
    ```
 
@@ -373,7 +373,7 @@ fixed session and idempotency identity; it never calls `startRun` to recover it.
    specific lease locally:
 
    ```bash
-   java -jar execvori-server/target/execvori-server-0.15.0-SNAPSHOT.jar \
+   java -jar execvori-server/target/execvori-server-0.16.0-SNAPSHOT.jar \
      worker reconcile --config /srv/execvori-worker/private/worker.json \
      --lease LEASE_ID --confirm-stopped
    ```
@@ -383,7 +383,7 @@ fixed session and idempotency identity; it never calls `startRun` to recover it.
 4. On the controller, reconcile the **same lease** after reviewing the remote workspace:
 
    ```bash
-   java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar \
+   java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar \
      workers reconcile LEASE_ID --confirm-stopped
    ```
 
@@ -408,7 +408,7 @@ running under the same host account, not arbitrary unrelated applications or oth
 Revoke a Worker from the local Workers page or with:
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.15.0-SNAPSHOT.jar workers revoke WORKER_ID
+java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar workers revoke WORKER_ID
 ```
 
 Revocation is durable before further authorization. It prevents new delivery, renewal and

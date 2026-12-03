@@ -1,5 +1,20 @@
 # EX Pilot delivery handoff
 
+## M16 Agent collaboration delivery in progress
+
+M16 implements reviewed model-generated graphs, dynamic allocation and queued reassignment,
+explicit stopped-node takeover, and reviewed local Git integration with durable recovery.
+Current application/package versions are `0.16.0-SNAPSHOT` / `0.16.0`, schema 12; native protocol
+0.7.0/checkpoint v3 is unchanged. Development-version compatibility is outside this milestone.
+
+The baseline is the accepted M15 closeout `959ce4eafc9e1227695eac4491e108f0a5b4e857`.
+Current source passes local production compilation, nine packaged collaboration groups and
+39 preview-tooling contracts. These are local feedback; full Maven/JUnit, browser and three-platform
+package acceptance remain to be recorded in [M16 verification](verification/m16.md).
+The [collaboration guide](agent-collaboration.md) is shipped as `COLLABORATION-GUIDE.md`.
+
+## Historical M15 delivery
+
 ## M15 Harness enhancement delivery
 
 **M15.1–M15.10 implementation and all scoped account-independent acceptance gates are complete**,

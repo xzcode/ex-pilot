@@ -55,7 +55,7 @@ class PreviewInputsTest(unittest.TestCase):
         self.request = {"formatVersion": 1, "mode": "draft-preview", "sourceSha": "a" * 40,
                         "coreRunId": self.fixture.documents["coreRun"]["id"],
                         "nativeRunId": self.fixture.documents["nativeRun"]["id"],
-                        "tag": "v0.15.0-preview.1"}
+                        "tag": "v0.16.0-preview.1"}
 
     def tearDown(self):
         self.temporary.cleanup()
@@ -68,16 +68,16 @@ class PreviewInputsTest(unittest.TestCase):
     def test_refuses_public_mode_ambiguous_ids_and_injected_parameters(self):
         invalid = [("mode", "publish"), ("formatVersion", True), ("coreRunId", True),
                    ("nativeRunId", -1), ("sourceSha", "a" * 40 + "\necho unsafe"),
-                   ("tag", "v0.15.0"), ("tag", "v0.13.0-preview.1"),
-                   ("tag", "v0.15.0-preview.1; echo unsafe")]
+                   ("tag", "v0.16.0"), ("tag", "v0.13.0-preview.1"),
+                   ("tag", "v0.16.0-preview.1; echo unsafe")]
         for key, value in invalid:
             request = {**self.request, key: value}
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
-                preview.validate_request(request, "0.15.0")
+                preview.validate_request(request, "0.16.0")
         with self.assertRaises(ValueError):
-            preview.validate_request({**self.request, "allowUnverified": True}, "0.15.0")
+            preview.validate_request({**self.request, "allowUnverified": True}, "0.16.0")
         with self.assertRaises(ValueError):
-            preview.validate_request({**self.request, "nativeRunId": self.request["coreRunId"]}, "0.15.0")
+            preview.validate_request({**self.request, "nativeRunId": self.request["coreRunId"]}, "0.16.0")
 
     def test_ancestry_and_git_errors_refuse_untrusted_source(self):
         command = Mock(return_value=subprocess.CompletedProcess([], 1))
