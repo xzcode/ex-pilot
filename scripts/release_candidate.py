@@ -35,7 +35,7 @@ MAX_MEMBERS = 10000
 CHUNK_BYTES = 1024 * 1024
 PLATFORMS = (
     {"os": "linux", "arch": "x86_64", "suffix": "linux-x64.deb", "runner": "ubuntu-24.04",
-     "coreRunner": "ubuntu-latest", "nativeGate": "Extract and exercise Linux package"},
+     "coreRunner": "ubuntu-24.04", "nativeGate": "Extract and exercise Linux package"},
     {"os": "windows", "arch": "x86_64", "suffix": "windows-x64.exe", "runner": "windows-latest",
      "coreRunner": "windows-latest", "nativeGate": "Exercise Windows packaged resources"},
     {"os": "macos", "arch": "aarch64", "suffix": "macos-arm64.dmg", "runner": "macos-latest",
