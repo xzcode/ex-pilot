@@ -50,8 +50,12 @@ All 28 Linux browser cases passed (25 rendered page flows and three client-state
 seven final-source CI screenshots were individually inspected.
 The earlier `0321ad3…` candidate was not accepted after a browser navigation assertion read
 retained hidden task details. The correction and original failure remain in
-[M17 verification](docs/verification/m17.md). A separate `v0.17.0-preview.1` request is the next
-delivery step; no M17 draft creation or public release is claimed here.
+[M17 verification](docs/verification/m17.md). The verified
+[v0.17.0-preview.1 draft](https://github.com/xzcode/ex-pilot/releases/tag/untagged-1e3961d4e5dd5edc462c)
+was prepared by [workflow 47280175278](https://github.com/xzcode/ex-pilot/actions/runs/47280175278)
+on attempt 1. All nine assets are uploaded; the four package SHA-256 values match the accepted
+native artifacts. It remains `draft: true`, `prerelease: true`, `published_at: null`; public
+publication is still pending.
 The current development application/package versions are **0.17.0-SNAPSHOT / 0.17.0**, with
 milestone **M17**, schema **12** and native protocol **0.7.0 / checkpoint v3**. The separately
 prepared M16 preview.3 retains its original 0.16 source and assets. The

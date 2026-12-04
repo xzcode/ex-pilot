@@ -39,8 +39,11 @@ not add Developer ID signing or notarization. [M17 verification](verification/m1
 local observations, final-source CI acceptance and pending user-machine checks; the [workspace guide](m17-workspace.md)
 describes the implemented navigation.
 
-Next prepare the separate `v0.17.0-preview.1` request from these accepted packages; no draft
-creation or public release is recorded yet. Keep the M16 preview.3 source, request and assets separate.
+The verified [v0.17.0-preview.1 draft](https://github.com/xzcode/ex-pilot/releases/tag/untagged-1e3961d4e5dd5edc462c)
+was prepared by [workflow 47280175278](https://github.com/xzcode/ex-pilot/actions/runs/47280175278)
+on attempt 1 with nine uploaded assets; the four package SHA-256 values match the accepted native
+artifacts. It remains a draft prerelease with `published_at: null`; public publication is pending.
+Keep the M16 preview.3 source, request and assets separate.
 The next product work is prioritized as follows; none is implemented by this UI slice:
 
 1. **Workspace files and diff review:** provide a scoped file API and a file/change view so the

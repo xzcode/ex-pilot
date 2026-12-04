@@ -86,9 +86,16 @@ framing observation. All four verified native packages embed `e3042df5…`; thei
 lifecycles and package evidence remain distinct from real-provider and user-machine acceptance.
 The final ARM64 DMG has been supplied for installation review, not recorded as user-Mac acceptance.
 
-1. Prepare the separate `v0.17.0-preview.1` request using this accepted source, its successful
-   runs and the [0.17 preview notes](releases/0.17.0-preview.md). Preserve original package bytes
-   and verify any resulting draft assets; no draft creation or public publication is recorded yet.
+The verified [v0.17.0-preview.1 draft](https://github.com/xzcode/ex-pilot/releases/tag/untagged-1e3961d4e5dd5edc462c)
+is Release ID `468765306`, targeting accepted source `e3042df5be723540256df40cb693120043c8341d`.
+[Preparation 47280175278](https://github.com/xzcode/ex-pilot/actions/runs/47280175278) passed on
+attempt 1 with all three jobs successful at publisher revision
+`dbef2a4ec2f6d3db703615a7414d2345e97e8c15`. All nine assets are uploaded, and the four package
+SHA-256 values match the final native artifacts. The observed state is `draft: true`,
+`prerelease: true`, `published_at: null`; the publisher does not replace the embedded package source.
+
+1. Public promotion of this verified draft remains pending. Preserve its source and package bytes,
+   and record any publication outcome separately from the completed draft preparation.
 2. Install the selected Mac package and observe Dock framing, title-bar dragging, window buttons
    and Gatekeeper behavior. Runner lifecycle success does not replace these user-machine checks.
 3. Keep the first-slice acceptance and independent M16 preview.3 source/request/assets separate;

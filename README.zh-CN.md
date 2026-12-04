@@ -44,8 +44,11 @@ macOS 图标导出移除既有品牌图形外侧的额外内缩；原生窗口�
 Linux 全部 28 项浏览器用例通过，其中 25 项为实际页面流程、3 项为客户端状态检查；
 七张最终源码的 CI 截图已逐张检查。前一候选
 `0321ad3…` 因浏览器导航断言读取隐藏的旧任务详情而未获验收；修正与原始失败保留在
-[M17 验证记录](docs/verification/m17.md)。下一步单独准备 `v0.17.0-preview.1` 请求，
-当前尚未声明 M17 草稿已创建或已公开发布。
+[M17 验证记录](docs/verification/m17.md)。已核对的
+[v0.17.0-preview.1 草稿](https://github.com/xzcode/ex-pilot/releases/tag/untagged-1e3961d4e5dd5edc462c)
+由[准备工作流 47280175278](https://github.com/xzcode/ex-pilot/actions/runs/47280175278)首次尝试成功创建。
+九个附件均已上传，四个平台软件包的 SHA-256 与已验收原生工件一致。当前仍为
+`draft: true`、`prerelease: true`、`published_at: null`，公开发布尚待完成。
 当前开发应用／软件包版本为 **0.17.0-SNAPSHOT／0.17.0**，里程碑为 **M17**，数据库保留
 **schema 12**，原生协议仍为 **0.7.0／检查点 v3**。独立准备的 M16 preview.3 保留其原始
 0.16 源码与附件；[0.17 预览说明](docs/releases/0.17.0-preview.md)记录本次首批范围与待验收项。
