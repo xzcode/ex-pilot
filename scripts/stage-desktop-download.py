@@ -16,11 +16,13 @@ import tarfile
 import tempfile
 
 from product_metadata import check_versions
+from macos_signing import verify_runtime_signatures
 
 ROOT = Path(__file__).resolve().parents[1]
 TAURI = ROOT / "apps/desktop/src-tauri"
 IDENTITY = "Execvori EX"
 DISPLAY_NAME = "EX Pilot"
+MACOS_APP_NAME = f"{DISPLAY_NAME}.app"
 ARCHITECTURES = {"x86_64": "x64", "aarch64": "arm64"}
 
 
@@ -81,6 +83,8 @@ def verify_linux(package, installed, manifest):
 
 
 def verify_macos(application, manifest):
+    if application.name != MACOS_APP_NAME:
+        raise ValueError(f"macOS application must be named {MACOS_APP_NAME}")
     if application.is_symlink() or not application.is_dir():
         raise ValueError("The complete macOS application bundle is missing")
     with (application / "Contents/Info.plist").open("rb") as source:
@@ -104,6 +108,34 @@ def verify_macos_architecture(application, manifest):
                                 text=True, capture_output=True).stdout.split()
         if actual != [expected]:
             raise ValueError(f"Wrong Mach-O architecture for {name}: {actual}; expected {expected}")
+
+
+def verify_macos_signature(application):
+    subprocess.run(["codesign", "--verify", "--deep", "--strict", "--verbose=2", str(application)],
+                   check=True, timeout=180)
+    verify_runtime_signatures(application / "Contents/Resources/resources/runtime")
+
+
+def seal_macos_application(application, manifest):
+    verify_macos(application, manifest)
+    verify_macos_architecture(application, manifest)
+    # Nested runtime Mach-O signatures were checked before inventory hashing.
+    # Sign the outer app last, without changing those recorded resource bytes.
+    verify_runtime_signatures(application / "Contents/Resources/resources/runtime")
+    subprocess.run(["codesign", "--force", "--sign", "-", "--timestamp=none", str(application)],
+                   check=True, timeout=180)
+    verify_macos_signature(application)
+
+
+def report_gatekeeper(application):
+    # Ad-hoc signatures prove local integrity, not Developer ID or notarization.
+    # Report the actual system assessment separately; never disable Gatekeeper.
+    result = subprocess.run(["spctl", "--assess", "--type", "execute", "--verbose=4", str(application)],
+                            capture_output=True, text=True, timeout=120)
+    print(json.dumps({"gatekeeperAccepted": result.returncode == 0,
+                      "gatekeeperExitCode": result.returncode,
+                      "gatekeeperDetails": (result.stdout + result.stderr).strip(),
+                      "developerIdSigned": False, "notarized": False}, indent=2))
 
 
 def make_dmg(application, destination):
@@ -142,14 +174,17 @@ def verify_dmg_installation(image, manifest):
             shortcut = mount / "Applications"
             if not shortcut.is_symlink() or os.readlink(shortcut) != "/Applications":
                 raise ValueError("DMG must provide the Applications drag-install shortcut")
-            application = mount / f"{IDENTITY}.app"
+            application = mount / MACOS_APP_NAME
             verify_macos(application, manifest)
             verify_macos_architecture(application, manifest)
+            verify_macos_signature(application)
             installed = root / "Installed apps" / application.name
             installed.parent.mkdir()
             subprocess.run(["ditto", str(application), str(installed)], check=True)
             verify_macos(installed, manifest)
             verify_macos_architecture(installed, manifest)
+            verify_macos_signature(installed)
+            report_gatekeeper(installed)
             subprocess.run([str(installed / "Contents/MacOS/execvori-desktop"), "--smoke-test"],
                            check=True, timeout=180)
         finally:
@@ -200,7 +235,9 @@ def main():
     parser.add_argument("--bundles", type=Path, default=TAURI / "target/release/bundle")
     parser.add_argument("--linux-installed", type=Path, default=ROOT / "target/desktop-installed")
     parser.add_argument("--output", type=Path, default=ROOT / "target/desktop-downloads")
-    parser.add_argument("--verify-dmg", action="store_true", help="Mount and exercise the staged macOS DMG")
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--verify-dmg", action="store_true", help="Mount and exercise the staged macOS DMG")
+    actions.add_argument("--sign-macos", action="store_true", help="Ad-hoc seal the assembled macOS application")
     args = parser.parse_args()
     version = check_versions()["releaseVersion"]
     config = json.loads((TAURI / "tauri.conf.json").read_text(encoding="utf-8"))
@@ -208,6 +245,15 @@ def main():
         raise ValueError("Download branding must not change the native installation identity")
     manifest = json.loads((args.resources / "manifest.json").read_text(encoding="utf-8"))
     basename = validate_identity(manifest, version, host_target(), os.environ.get("GITHUB_SHA"))
+    if manifest["os"] == "macos":
+        override = json.loads((TAURI / "tauri.macos.conf.json").read_text(encoding="utf-8"))
+        if override != {"productName": DISPLAY_NAME}:
+            raise ValueError("The macOS application must use the EX Pilot product name and retained bundle identifier")
+    if args.sign_macos:
+        if manifest["os"] != "macos":
+            raise ValueError("macOS signing requires a native macOS host")
+        seal_macos_application(args.bundles / "macos" / MACOS_APP_NAME, manifest)
+        return
     if args.verify_dmg:
         if manifest["os"] != "macos":
             raise ValueError("DMG installation verification requires a native macOS host")
@@ -223,9 +269,10 @@ def main():
         source = single_candidate(args.bundles / "nsis", "*.exe", f"{IDENTITY}_{version}_{arch}-setup.exe")
         receipt = publish(source, args.output / f"{basename}.exe")
     else:
-        source = args.bundles / f"macos/{IDENTITY}.app"
+        source = args.bundles / "macos" / MACOS_APP_NAME
         verify_macos(source, manifest)
         verify_macos_architecture(source, manifest)
+        verify_macos_signature(source)
         receipt = make_dmg(source, args.output / f"{basename}.dmg")
     print(json.dumps({"displayName": DISPLAY_NAME, "installationIdentity": IDENTITY,
                       "buildRevision": manifest["buildRevision"], **receipt}, indent=2))

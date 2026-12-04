@@ -165,9 +165,12 @@ jobs:
           dpkg-deb -x apps/desktop/src-tauri/target/release/bundle/deb/*.deb target/desktop-installed
           target/desktop-installed/usr/bin/execvori-desktop --smoke-test
           xvfb-run -a target/desktop-installed/usr/bin/execvori-desktop --ui-smoke-test
+      - name: Seal macOS application
+        if: runner.os == 'macOS'
+        run: python scripts/stage-desktop-download.py --sign-macos
       - name: Exercise macOS application bundle
         if: runner.os == 'macOS'
-        run: '"apps/desktop/src-tauri/target/release/bundle/macos/Execvori EX.app/Contents/MacOS/execvori-desktop" --smoke-test'
+        run: '"apps/desktop/src-tauri/target/release/bundle/macos/EX Pilot.app/Contents/MacOS/execvori-desktop" --smoke-test'
       - name: Exercise Windows packaged resources
         if: runner.os == 'Windows'
         run: |

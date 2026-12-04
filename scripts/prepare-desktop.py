@@ -17,6 +17,8 @@ import zipfile
 from windows_jvm_manifest import enable_utf8_manifest
 from product_metadata import check_versions, jar_information, cli_information, product_version
 
+from macos_signing import repair_runtime_signatures
+
 ROOT = Path(__file__).resolve().parents[1]
 TAURI = ROOT / "apps/desktop/src-tauri"
 VERSION = product_version()
@@ -101,6 +103,8 @@ def main():
         run([str(jlink), "--add-modules", "java.se,jdk.unsupported,jdk.crypto.ec,jdk.zipfs,jdk.charsets,jdk.httpserver",
              "--strip-debug", "--no-header-files", "--no-man-pages", "--compress=zip-6",
              "--output", str(stage / "runtime")])
+        if platform.system() == "Darwin":
+            repair_runtime_signatures(stage / "runtime")
         if os.name == "nt":
             enable_utf8_manifest(stage / "runtime/bin/java.exe", stage / "runtime-notices/windows-java-launcher")
         (stage / "server").mkdir()
