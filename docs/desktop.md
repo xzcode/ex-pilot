@@ -128,10 +128,13 @@ for macOS. Linux `.deb`, Windows NSIS `.exe` and macOS `.app` candidates appear 
 `apps/desktop/src-tauri/target/release/bundle/`. A macOS `.app` must retain its complete contents
 and executable permissions when transferred. The new native download flow produces `EX-Pilot-0.16.0-macos-arm64.dmg` on Apple Silicon and
 `EX-Pilot-0.16.0-macos-x64.dmg` on Intel (`macos-15-intel`). Open the matching disk image and
-drag the app to Applications. The internal `Execvori EX.app` directory retains its existing name
-and resources for installation identity. Each native runner verifies both Mach-O launchers, mounts
-the exact DMG read-only, checks its Applications link, copies the app and exercises its actual
-lifecycle before staging release evidence. The historical preview.1 archive is unchanged.
+drag `EX Pilot.app` to Applications. Its bundle identifier and data locations are unchanged.
+Each native runner checks and, if needed, ad-hoc signs runtime Mach-O files before hashing the
+resource inventory, then ad-hoc seals the assembled app. It verifies the recursive signature,
+mounts the exact DMG read-only, checks its Applications link, copies the app, verifies signatures
+again and exercises the actual lifecycle before staging release evidence. Gatekeeper assessment
+is logged separately: ad-hoc signing does not establish Developer ID trust or notarization.
+The historical preview.1 archive and preview.2 DMGs are unchanged.
 
 `product_metadata.py` verifies the 0.16.0 product versions across Maven, Web/desktop package files,
 locks, Cargo and Tauri. Runtime adapter/profile versions remain independent. CI passes its actual
