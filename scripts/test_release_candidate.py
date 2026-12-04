@@ -50,7 +50,7 @@ class Fixture:
                     name = f"Desktop / {platform['runner']}"
                     steps = [*candidate.NATIVE_STEPS, platform["nativeGate"]]
                     if platform["os"] == "macos":
-                        steps.append("Exercise macOS DMG installation")
+                        steps.extend(("Seal macOS application", "Exercise macOS DMG installation"))
                 jobs.append({"id": job_id, "run_id": identifier, "run_attempt": 1, "head_sha": source,
                              "head_branch": "master", "status": "completed", "conclusion": "success",
                              "run_url": f"{candidate.API}/actions/runs/{identifier}", "name": name,

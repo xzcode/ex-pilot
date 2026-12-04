@@ -48,6 +48,25 @@ class DesktopDownloadTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     DOWNLOAD.verify_macos_architecture(Path("Fixture.app"), {"arch": arch})
 
+    def test_macos_old_bundle_name_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            application = Path(temporary) / "Execvori EX.app"
+            application.mkdir()
+            with self.assertRaisesRegex(ValueError, "EX Pilot.app"):
+                DOWNLOAD.verify_macos(application, {})
+
+    def test_macos_signing_is_inside_out_without_deep_resigning(self):
+        app = Path("EX Pilot.app")
+        with patch.object(DOWNLOAD, "verify_macos"), \
+             patch.object(DOWNLOAD, "verify_macos_architecture"), \
+             patch.object(DOWNLOAD, "verify_runtime_signatures") as runtime, \
+             patch.object(DOWNLOAD, "verify_macos_signature") as verify, \
+             patch.object(DOWNLOAD.subprocess, "run") as run:
+            DOWNLOAD.seal_macos_application(app, {})
+            runtime.assert_called_once_with(app / "Contents/Resources/resources/runtime")
+            run.assert_called_once_with(["codesign", "--force", "--sign", "-", "--timestamp=none", str(app)], check=True, timeout=180)
+            verify.assert_called_once_with(app)
+
     @unittest.skipIf(DOWNLOAD.os.name == "nt", "POSIX symlink fixture requires Linux or macOS")
     def test_dmg_installation_uses_real_path_for_mount_copy_and_launch(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -70,10 +89,12 @@ class DesktopDownloadTest(unittest.TestCase):
             with patch.object(DOWNLOAD.tempfile, "TemporaryDirectory", return_value=nullcontext(str(alias))), \
                  patch.object(DOWNLOAD.subprocess, "run", side_effect=execute), \
                  patch.object(DOWNLOAD, "verify_macos"), \
-                 patch.object(DOWNLOAD, "verify_macos_architecture"):
+                 patch.object(DOWNLOAD, "verify_macos_architecture"), \
+                 patch.object(DOWNLOAD, "verify_macos_signature"), \
+                 patch.object(DOWNLOAD, "report_gatekeeper"):
                 DOWNLOAD.verify_dmg_installation(image, {"arch": "aarch64"})
             mount = str(real / "mounted")
-            application = real / "Installed apps" / "Execvori EX.app"
+            application = real / "Installed apps" / "EX Pilot.app"
             self.assertIn(mount, commands[1])
             self.assertEqual(commands[2][2], str(application))
             self.assertEqual(commands[3], [str(application / "Contents/MacOS/execvori-desktop"), "--smoke-test"])

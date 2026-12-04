@@ -188,7 +188,7 @@ def validate_jobs(payload, run, kind):
         else:
             required = [*NATIVE_STEPS, platform["nativeGate"]]
             if platform["os"] == "macos":
-                required.append("Exercise macOS DMG installation")
+                required.extend(("Seal macOS application", "Exercise macOS DMG installation"))
         for required_step in required:
             require(seen.get(required_step) == "success", f"{name} did not pass: {required_step}")
         results[name] = {"id": identifier, "name": name, "attempt": attempt, "url": url,
