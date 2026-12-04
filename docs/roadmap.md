@@ -1,37 +1,54 @@
 # Development roadmap
 
-## Current M17 workspace UI redesign — first slice in progress
+## Current M17 workspace UI redesign — first slice scoped gates passed
 
 The user approved starting M17 on 2026-12-04 after installing the desktop preview, and also
 requested correction of the inset macOS Dock icon. The first slice implements a clearer workspace
 over the existing execution APIs. It does not mark the whole proposed M17.1–M17.10 scope complete.
+The first implementation is merged through [PR #22](https://github.com/xzcode/ex-pilot/pull/22).
+The accepted first-slice package source and embedded revision are
+[`e3042df5be723540256df40cb693120043c8341d`](https://github.com/xzcode/ex-pilot/commit/e3042df5be723540256df40cb693120043c8341d),
+with independent [core/browser](https://github.com/xzcode/ex-pilot/actions/runs/47276601671) and
+[native](https://github.com/xzcode/ex-pilot/actions/runs/47276601882) push-to-master runs passing on
+attempt 1 with fresh execution on all four targets. All 28 Linux browser cases passed (25 rendered
+page flows and three client-state checks), and seven final-source CI screenshots were inspected.
+**The first slice's scoped account-independent gates have passed; the full M17 scope is not complete.** Earlier candidate
+`0321ad3…` was not accepted after a hidden-DOM browser assertion race; the follow-up changes only
+that test's navigation postconditions. [M17 verification](verification/m17.md) retains the failure
+and correction. M17 preview preparation and user-Mac acceptance remain separate next steps.
 Current development versions are `0.17.0-SNAPSHOT` / `0.17.0`, milestone M17, with schema 12 and
 native protocol 0.7.0/checkpoint v3 unchanged. M16 preview.3 was prepared from its separate 0.16
 source; this version change does not retarget those packages or their release evidence.
 
-| M17 area | First-slice implementation | Remaining acceptance or work |
+| M17 area | First-slice implementation | Acceptance evidence / remaining work |
 | --- | --- | --- |
-| M17.1 Design system | Shared workspace spacing, typography, navigation controls, empty states and theme surfaces | Inspect the integrated app in all four themes |
-| M17.2 Desktop frame | Project sidebar, conversation, optional execution inspector, pointer/keyboard pane resizing; macOS hidden title text with native controls retained | Final-source native builds and real macOS title-bar/drag checks |
-| M17.3 Project/session navigation | Welcome states, paginated project filtering, session tabs, in-page drafts and reading-position restoration | Integrated navigation, pending-submission and rapid-switch regressions |
-| M17.4 Chat | Streamed Markdown/tool presentation, explicit run states, message/code copying and code wrapping | Integrated event replay, approvals and long-response visual acceptance |
+| M17.1 Design system | Shared workspace spacing, typography, navigation controls, empty states and theme surfaces | Final-source screenshots inspected in all four themes; user-machine appearance remains separate |
+| M17.2 Desktop frame | Project sidebar, conversation, optional execution inspector, pointer/keyboard pane resizing; macOS hidden title text with native controls retained | Four-target native gates passed; real Mac Dock, title-bar and Gatekeeper checks remain |
+| M17.3 Project/session navigation | Welcome states, paginated project filtering, session tabs, in-page drafts and reading-position restoration | Final-source workspace/navigation tests passed; document reload still clears local tab snapshots |
+| M17.4 Chat | Streamed Markdown/tool presentation, explicit run states, message/code copying and code wrapping | Final-source browser checks and chat screenshots passed review; live-provider quality remains separate |
 | M17.5 Composer | Existing model/session selection and approval policy displayed with the task input; Cmd/Ctrl+Enter | Attachment API and attachment review are not implemented |
 | M17.6 Files and changes | Existing recorded artifacts remain available in the inspector | Workspace file tree, scoped file API and full diff editor are not implemented |
 | M17.7 Execution details | Overview, activity and output views reuse approvals, checkpoint recovery, usage and plan evidence | Interactive PTY terminal is not implemented; activity remains event/log viewing |
 | M17.8 Collaboration | Existing M16 collaboration and M7 workflow controls have dedicated navigation | Further task/dependency visualization remains subsequent work |
-| M17.9 Settings and adaptation | Settings navigation, English/Chinese, system preferences, four themes and responsive layout | Whole-app mobile, keyboard and focus acceptance |
-| M17.10 Acceptance | Local build/client-state/component checks, an earlier three-case real-backend browser iteration and full-App fixture layout review recorded | Latest 28-case browser run, scroll recheck, exact implementation revision, core/native gates and user-machine acceptance remain pending |
+| M17.9 Settings and adaptation | Settings navigation, English/Chinese, system preferences, four themes and responsive layout | Final-source theme/mobile/pane navigation checks passed; user-machine behavior remains separate |
+| M17.10 Acceptance | Independent master core/native passed on all four targets; 28 Linux browser cases and seven inspected CI screenshots | First-slice scoped account-independent acceptance passed; user-Mac acceptance and the unimplemented product features remain open |
 
 The macOS icon export removes extra padding around the retained brand mark; its source-level
 checks and remaining Dock review are described in [macOS icon framing](macos-icon.md). This does
 not add Developer ID signing or notarization. [M17 verification](verification/m17.md) separates
-local observations from pending integrated acceptance; the [workspace guide](m17-workspace.md)
+local observations, final-source CI acceptance and pending user-machine checks; the [workspace guide](m17-workspace.md)
 describes the implemented navigation.
 
-Next, close this slice's integrated visual and lifecycle checks and bind them to the final source.
-Keep any M17 preview preparation separate from the completed M16 draft assembly. Then select the next scoped M17 work from
-attachments, workspace files/diff and terminal support, with their actual APIs and ownership
-rules. These items are not scheduled as completed backend features by the UI redesign.
+Next prepare the separate `v0.17.0-preview.1` request from these accepted packages; no draft
+creation or public release is recorded yet. Keep the M16 preview.3 source, request and assets separate.
+The next product work is prioritized as follows; none is implemented by this UI slice:
+
+1. **Workspace files and diff review:** provide a scoped file API and a file/change view so the
+   operator can inspect what an Agent changed before applying or accepting the result.
+2. **Attachments with input review:** add actual upload and task-input handling for screenshots
+   and documents, with a reviewable selection before submission.
+3. **Interactive PTY terminal:** add command input and observable process start/stop, preserving
+   workspace authority and process ownership. Its lifecycle work follows the two review/input features.
 
 ## Accepted M16 Agent collaboration
 
@@ -123,7 +140,7 @@ Milestones are acceptance gates, not delivery-date promises. Status: **M1 comple
 | M14 — implementation/scoped account-independent gates passed | Agent workbench | Persisted graphical provider/model/template configuration, audited native policies, reviewed model-switching follow-ups, observed usage and streamed chat; three-platform core/native acceptance and 21 Linux browser cases |
 | M15 — implementation/scoped account-independent gates passed | Harness enhancement | Project memory and frozen reviewed context; bounded native compaction, persistent plans and confirmed-error correction; independent three-platform master core/native acceptance and 23 Linux browser cases |
 | M16 — implementation/scoped account-independent gates passed | Agent collaboration | Reviewed task decomposition and allocation, queued reassignment, stopped-node takeover, retained history and explicit local Git integration; independent three-platform master core/native acceptance and 25 Linux browser-suite cases |
-| M17 — first UI slice in progress | Conversation workspace, session tabs, settings, execution inspector and macOS icon framing | Final-source browser/core/native and real macOS UI gates pending; attachment, file/diff and PTY work remains separate |
+| M17 — first UI slice scoped account-independent gates passed | Conversation workspace, session tabs, settings, execution inspector and macOS icon framing | Four-target independent master core/native, 28 Linux browser cases and seven inspected CI screenshots; real Mac checks and file/diff, attachment and PTY work remain open |
 
 Security, observability, accessibility and validation are continuous requirements, not deferred until late milestones. Do not claim a stage complete if critical real-world acceptance is missing.
 

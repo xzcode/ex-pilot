@@ -3,8 +3,10 @@
 ## Current M17 workspace UI first slice
 
 The user approved starting the interface redesign and correcting the inset Dock icon on
-2026-12-04. The current slice has implementation in the working tree, with final-source
-integration and acceptance still pending. **Do not label M17.1–M17.10 complete.**
+2026-12-04. The first slice is merged through [PR #22](https://github.com/xzcode/ex-pilot/pull/22).
+Its scoped account-independent acceptance gates have passed at package source and embedded revision
+[`e3042df5be723540256df40cb693120043c8341d`](https://github.com/xzcode/ex-pilot/commit/e3042df5be723540256df40cb693120043c8341d).
+**Do not label M17.1–M17.10 complete or infer an M17 release from scoped CI acceptance.**
 
 The workspace now separates project/session navigation, the conversation and an optional
 execution inspector. Session tabs preserve draft text, selected task, transcript cursor,
@@ -27,8 +29,13 @@ acceptance. See [macOS icon framing](macos-icon.md).
 | Selected M16 master core | [47262040974](https://github.com/xzcode/ex-pilot/actions/runs/47262040974), attempt 1 success; separate from M17 |
 | Selected M16 master native | [47262041002](https://github.com/xzcode/ex-pilot/actions/runs/47262041002), attempt 1 success; separate from M17 |
 | M16 preview.3 publisher / preparation | `a1c4eeea527680480755d94b6a6c6d0282e1974c`; [47265353850](https://github.com/xzcode/ex-pilot/actions/runs/47265353850), attempt 1 success with nine verified assets |
-| M17 implementation revision / PR | Pending final source recording |
-| M17 final-source browser/core/native | Pending; M16 results do not cover this UI/icon change |
+| Earlier M17 master / implementation PR | `0321ad3418ebdbcd60fd3779350658a9f77aa806`, [PR #22](https://github.com/xzcode/ex-pilot/pull/22); not accepted |
+| Earlier M17 master core/browser | [47271795265](https://github.com/xzcode/ex-pilot/actions/runs/47271795265); Linux initially hit Maven HTTP 429, then recorded 27/28 browser passes on attempt 2 |
+| Earlier M17 master native | [47271795317](https://github.com/xzcode/ex-pilot/actions/runs/47271795317); attempt 1 succeeded on all four targets; does not replace the missing core acceptance |
+| Accepted M17 first-slice package source / embedded revision | `e3042df5be723540256df40cb693120043c8341d`; test-only navigation assertion correction |
+| Accepted M17 first-slice tree | `69691f4e394d7a2b2d50d641e1465a38a8211ceb` |
+| Independent master core/browser | [47276601671](https://github.com/xzcode/ex-pilot/actions/runs/47276601671); push/master, attempt 1 success, all four targets freshly executed |
+| Independent master native | [47276601882](https://github.com/xzcode/ex-pilot/actions/runs/47276601882); push/master, attempt 1 success, all four targets freshly executed |
 | Current application/package versions | `0.17.0-SNAPSHOT` / `0.17.0`, milestone M17; schema 12 and native protocol/checkpoint unchanged |
 
 The authorized `v0.16.0-preview.3` request completed using the exact successful M16 master source
@@ -45,24 +52,57 @@ Developer ID trust or notarization.
 Local `npm run build`, `vue-tsc --noEmit`, focused App client-state diagnostics and isolated
 chat-component Chromium checks have passed within their recorded scope. The diagnostic checks
 cover replay after a cached terminal status, fresh review confirmations, pending tab navigation,
-closed-tab behavior and historical workflow ownership. They do not establish the complete
-packaged browser suite or native installation. An earlier iteration of the three new workspace
-browser flows passed against a real local Java backend, and full-App fixture layout checks
-passed. The expanded scroll restoration checks and latest 28-case browser run are pending;
-M17 core/native CI is also pending. [M17 verification](verification/m17.md) records the exact
-limits and pending source identities.
+closed-tab behavior and historical workflow ownership. Three packaged workspace browser flows
+passed against the local Java backend after the scroll correction. Full-App fixture checks passed
+13 layout scenarios and four settings/session reading-position paths, including restoration at
+the bottom. These fixtures do not establish native installation acceptance.
 
-1. Finish integrated desktop/mobile/theme visual review and the navigation/approval/recovery
-   browser flows against the final packaged application. Keep newer user navigation authoritative
-   while recovering an earlier submission, and retain its original request key.
-2. Record the final implementation SHA and its actual PR and master core/native runs. Validate
-   all four native targets, then separately check the new icon in the Mac Dock and title-bar
-   dragging/window buttons after installation.
-3. Retain the independent M16 preview.3 evidence and prepare any M17 preview only from its own
-   successful exact-source runs, using the [0.17 preview notes](releases/0.17.0-preview.md).
-4. Continue with scoped attachment handling, workspace file tree/full diff editing and PTY
-   terminal work. None is implemented by moving the current panels; output artifacts and
-   activity events remain their existing APIs.
+The earlier complete 28-case local browser run recorded 27 passes and one resize-helper race;
+the four-case Quality subset passed after that helper correction. Subset passes do not turn the
+earlier full run green. Separately, master `0321ad3…` remains unaccepted: its Linux attempt 2
+passed 27 of 28 browser cases, but the remote-worker case read a retained hidden `Succeeded`
+detail before navigation completed. The next settings click never dispatched before detachment.
+The four-line test correction waits for visible task details and the exact run ID, retaining all
+existing assertions and leaving production source and the navigation helper unchanged.
+
+That corrected test passed once against the local packaged Java backend. Its focused pass was
+not combined with the earlier 27 passes into a full-suite claim. The new source `e3042df5…`
+subsequently passed its own complete independent core/browser and four-target native runs on
+attempt 1, with fresh executed jobs throughout. [M17 verification](verification/m17.md) retains
+the original trace and retry history separately from this accepted source.
+
+| Accepted core platform | Java passed | Explicit Java skips | Packaged smoke groups passed |
+| --- | ---: | ---: | ---: |
+| Linux x64 | 438 | 0 | 119 |
+| Windows x64 | 381 | 57 | 85 |
+| macOS ARM64 | 383 | 55 | 85 |
+| macOS Intel | 383 | 55 | 85 |
+
+The complete Linux browser suite passed all 28 cases in 2.8 minutes: 25 rendered page flows and
+three client-state checks. Seven actual final-source CI screenshots were individually inspected,
+covering the four workspace themes, Chinese mobile workspace/conversation and Agent templates.
+The partially clipped Projects heading in the desktop screenshots is retained as a non-blocking
+framing observation. All four verified native packages embed `e3042df5…`; their successful
+lifecycles and package evidence remain distinct from real-provider and user-machine acceptance.
+The final ARM64 DMG has been supplied for installation review, not recorded as user-Mac acceptance.
+
+1. Prepare the separate `v0.17.0-preview.1` request using this accepted source, its successful
+   runs and the [0.17 preview notes](releases/0.17.0-preview.md). Preserve original package bytes
+   and verify any resulting draft assets; no draft creation or public publication is recorded yet.
+2. Install the selected Mac package and observe Dock framing, title-bar dragging, window buttons
+   and Gatekeeper behavior. Runner lifecycle success does not replace these user-machine checks.
+3. Keep the first-slice acceptance and independent M16 preview.3 source/request/assets separate;
+   continue the unimplemented M17 product work below without claiming the full milestone complete.
+
+### Next product priorities
+
+1. **Workspace file tree and diff review:** make actual Agent file changes inspectable through a
+   scoped file service before result review or application.
+2. **Attachment upload and input review:** carry selected screenshots/documents into a task with
+   a reviewable input boundary before submission.
+3. **Interactive PTY terminal:** add command input and observable process lifecycle while retaining
+   workspace permission and process ownership. Activity events remain logs; recorded artifacts
+   remain task output until the separate file service exists.
 
 Operation is documented in the [workspace guide](m17-workspace.md). Existing execution grants,
 immutable model bindings, workflow attempt ownership, pending-request recovery and uncertainty

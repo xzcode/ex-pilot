@@ -19,22 +19,39 @@ identifiers and data paths remain compatible; internal installer names may still
 
 ## Current M17: first workspace UI slice
 
-M17 is in progress. Its first implementation slice reorganizes the existing local console into
+M17's first workspace slice is merged through [PR #22](https://github.com/xzcode/ex-pilot/pull/22),
+and **its scoped account-independent acceptance gates have passed**. It reorganizes the existing local console into
 project/session navigation, a conversation workspace and an optional execution inspector. Session
 tabs retain drafts and reading position within the current page; the side panes can be resized.
 Workflows, engineering delivery, context and memory have dedicated entries, while settings groups
 appearance, providers/models, Workers, remote access and teams. Chat adds clearer execution states,
 tool output, message/code copying and code wrapping, with English/Chinese and the existing four themes.
 
+Open the top-right **Settings → Agent workbench** to configure **Providers, Models and Agent
+templates**. Select a saved configuration when creating a session; existing sessions keep their
+original model binding. See the [workspace guide](docs/m17-workspace.md).
+
 The macOS icon export removes the extra inset around the existing brand artwork. The native
 window hides its title text while retaining the system title-bar drag surface and window buttons.
-Actual Dock appearance and title-bar interaction still need macOS installation acceptance.
+Actual Dock appearance, title-bar interaction and Gatekeeper behavior still need acceptance on the user's Mac.
 
 This is an initial UI delivery, **not completion of M17.1–M17.10**. Attachment upload, a workspace
 file tree/full diff editor and an interactive PTY terminal are not implemented. Output files remain
-recorded task artifacts, and the activity view shows execution events. Final-source integrated
-browser, core and native-package acceptance is pending; local checks are recorded separately in
-[M17 verification](docs/verification/m17.md). See the [workspace guide](docs/m17-workspace.md).
+recorded task artifacts, and the activity view shows execution events. The next product priorities
+are workspace files/diff review, reviewed attachments and interactive terminal support; see the
+[roadmap](docs/roadmap.md).
+
+The accepted first-slice package source and embedded revision are
+[`e3042df5be723540256df40cb693120043c8341d`](https://github.com/xzcode/ex-pilot/commit/e3042df5be723540256df40cb693120043c8341d).
+Its independent [core/browser](https://github.com/xzcode/ex-pilot/actions/runs/47276601671) and
+[native-package](https://github.com/xzcode/ex-pilot/actions/runs/47276601882) push-to-master runs both
+passed on attempt 1, with fresh executions on Linux x64, Windows x64, macOS ARM64 and macOS Intel.
+All 28 Linux browser cases passed (25 rendered page flows and three client-state checks), and
+seven final-source CI screenshots were individually inspected.
+The earlier `0321ad3…` candidate was not accepted after a browser navigation assertion read
+retained hidden task details. The correction and original failure remain in
+[M17 verification](docs/verification/m17.md). A separate `v0.17.0-preview.1` request is the next
+delivery step; no M17 draft creation or public release is claimed here.
 The current development application/package versions are **0.17.0-SNAPSHOT / 0.17.0**, with
 milestone **M17**, schema **12** and native protocol **0.7.0 / checkpoint v3**. The separately
 prepared M16 preview.3 retains its original 0.16 source and assets. The
