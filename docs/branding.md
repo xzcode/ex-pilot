@@ -19,12 +19,14 @@ The native CI exports these public filenames from the verified package version a
 | --- | --- |
 | Linux x64 | `EX-Pilot-0.16.0-linux-x64.deb` |
 | Windows x64 | `EX-Pilot-0.16.0-windows-x64.exe` |
-| macOS ARM64 | `EX-Pilot-0.16.0-macos-arm64.tar.gz` |
+| macOS ARM64 | `EX-Pilot-0.16.0-macos-arm64.dmg` |
+| macOS Intel | `EX-Pilot-0.16.0-macos-x64.dmg` |
 
-The Debian and NSIS downloads retain the built package bytes. The macOS archive retains the full
-application directory and executable permissions. Native CI still exercises the actual installed
-or extracted application before publishing its candidate. These are unsigned development artifacts,
-not a signed release or an automatic updater.
+The Debian and NSIS downloads retain the built package bytes. The macOS DMG retains the full
+`EX Pilot.app` directory and executable permissions. Native CI exercises the actual installed
+or extracted application before publishing its candidate. macOS development bundles are ad-hoc
+sealed and checked for integrity, not Developer ID signed or notarized; this is not a trusted
+public release or an automatic updater.
 
 ## Installation and data compatibility
 
@@ -32,12 +34,11 @@ The Tauri `productName` remains `Execvori EX`. It is an installation identity as
 metadata: the pinned Tauri NSIS template derives its uninstall/remembered-install registry keys,
 default installation location and shortcuts from it; Debian derives its package name and resource
 layout from it. Changing only the bundle identifier would not preserve these installation records.
-Installer dialogs, Windows installed-program entries and the internal macOS `Execvori EX.app`
-directory can therefore retain the legacy name in this stage.
-
-Linux desktop-menu and macOS bundle display metadata use EX Pilot independently of those internal
-keys. A complete installation-identity migration requires its own old-to-new upgrade acceptance;
-the external filename change does not claim to implement that migration.
+Installer dialogs and Windows installed-program entries can retain the legacy name in this stage.
+The macOS-specific configuration overrides `productName` to `EX Pilot`, giving the actual bundle
+and Finder entry the name `EX Pilot.app`, while retaining `io.execvori.desktop` and the data path.
+Linux desktop-menu metadata also uses EX Pilot. This is not a Windows/Linux installation-identity
+migration, and it does not remove existing application data or the old macOS application.
 
 The following compatibility identities also remain unchanged:
 
