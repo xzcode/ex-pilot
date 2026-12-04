@@ -1,3 +1,4 @@
+import { setPreferences, openProjectTool } from './support/navigation'
 import { serverJar } from './support/server'
 import { rejectNextSubmissionCapability } from './support/submissions'
 import { test, expect } from '@playwright/test'
@@ -80,9 +81,10 @@ test('graph form, durable submission, dependency approval and captured overlap h
   const pageErrors: string[] = []
   page.on('pageerror', error => pageErrors.push(error.message))
   await page.goto(base)
-  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('en')
-  await page.getByRole('combobox',{name:/^(Theme|主题)$/}).selectOption('gray')
+  await setPreferences(page, { language: 'en' })
+  await setPreferences(page, { theme: 'gray' })
   await page.locator('.sidebar .nav-item').filter({hasText:project.name}).first().click()
+  await openProjectTool(page, 'workflows')
   const panel = page.locator('.workflow-panel')
   await panel.getByRole('button', {name:'New workflow',exact:true}).click()
   await panel.getByLabel('Workflow name', {exact:true}).fill('Three agent delivery')
@@ -103,7 +105,8 @@ test('graph form, durable submission, dependency approval and captured overlap h
   await drafts.nth(2).getByLabel('docs',{exact:true}).check()
   await expect(panel.getByRole('button',{name:'Create and run',exact:true})).toBeDisabled()
   await drafts.nth(0).getByRole('button',{name:'Open workspace to authorize',exact:true}).click()
-  await expect(page.locator('.project-head')).toContainText('Not authorized')
+  await expect(page.locator('.conversation-head')).toContainText('Not authorized')
+  await openProjectTool(page, 'workspace')
   await page.getByRole('button',{name:'Authorize workspace',exact:true}).click()
   await page.locator('form.notice input').fill(worktrees[0].workspace)
   await page.locator('form.notice').getByRole('button',{name:'Authorize workspace',exact:true}).click()
@@ -151,6 +154,7 @@ test('graph form, durable submission, dependency approval and captured overlap h
   await expect(panel.locator('.workflow-pending')).toBeVisible()
   await page.reload()
   await page.locator('.sidebar .nav-item').filter({hasText:project.name}).first().click()
+  await openProjectTool(page, 'workflows')
   await rejectNextSubmissionCapability(page, base + '/api/v1/workflows',
     () => panel.getByRole('button',{name:'Check submission',exact:true}).click())
   await expect(panel.locator('.workflow-pending')).toContainText('Workflow submission unconfirmed')
@@ -190,7 +194,7 @@ test('graph form, durable submission, dependency approval and captured overlap h
   await expect(panel.locator('.workflow-history-item')).toHaveCount(2)
   await panel.locator('.workflow-history-item').filter({hasText:firstDigest.slice(0,16)}).click()
   await expect(panel.locator('.workflow-report')).toHaveText(firstReport!)
-  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('zh')
+  await setPreferences(page, { language: 'zh' })
   await expect(panel.getByRole('heading',{name:'多 Agent 工作流',exact:true})).toBeVisible()
   await expect(panel).toContainText('已保存快照')
   await page.screenshot({path:test.info().outputPath('m7-workflow-evidence-zh.png'),fullPage:true})
@@ -204,8 +208,9 @@ test('canceling a real workflow keeps dependent tasks from starting and remains 
     {key:'after',sessionId:worktrees[1].sessionId,prompt:'Must never start',scenario:'normal',dependsOn:['waiting']}
   ]})
   await page.goto(base)
-  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('en')
+  await setPreferences(page, { language: 'en' })
   await page.locator('.sidebar .nav-item').filter({hasText:project.name}).first().click()
+  await openProjectTool(page, 'workflows')
   const panel = page.locator('.workflow-panel')
   await panel.locator('.workflow-list-item').filter({hasText:graph.name}).click()
   await expect(panel.locator('.workflow-node[data-node="waiting"]')).toHaveAttribute('data-state','RUNNING')
@@ -214,6 +219,7 @@ test('canceling a real workflow keeps dependent tasks from starting and remains 
   await expect(panel.locator('.workflow-detail')).toHaveAttribute('data-state','CANCELED')
   await page.reload()
   await page.locator('.sidebar .nav-item').filter({hasText:project.name}).first().click()
+  await openProjectTool(page, 'workflows')
   await panel.locator('.workflow-list-item').filter({hasText:graph.name}).click()
   await expect(panel.locator('.workflow-detail')).toHaveAttribute('data-state','CANCELED')
   const after = graph.nodes.find(node => node.key === 'after')!

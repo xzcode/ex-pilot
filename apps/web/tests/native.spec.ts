@@ -1,3 +1,4 @@
+import { setPreferences, openProjectTool, showInspector, showRuntimeDetails } from './support/navigation'
 import { serverJar } from './support/server'
 import { rejectNextSubmissionCapability } from './support/submissions'
 import { test, expect } from '@playwright/test'
@@ -112,18 +113,21 @@ test('native browser pauses after an approved write, resumes once after a lost r
   const pageErrors: string[] = []
   page.on('pageerror', error => pageErrors.push(error.message))
   await page.goto(base)
-  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('en')
+  await setPreferences(page, { language: 'en' })
+  await page.locator('.runtimes > summary').click()
   await expect(page.locator('.runtime-row').filter({hasText: 'native-api'})).toContainText(endpoint)
   await page.getByRole('button', {name: 'New project', exact: true}).first().click()
   await page.getByLabel('Project name').fill('Native browser acceptance')
   await page.getByLabel('Absolute workspace path').fill(workspace)
   await page.getByRole('button', {name: 'Create', exact: true}).click()
+  await openProjectTool(page, 'workspace')
   await page.getByRole('button', {name: 'Authorize workspace', exact: true}).click()
   await page.locator('form.notice input').fill(workspace)
   await page.locator('form.notice').getByRole('button', {name: 'Authorize workspace', exact: true}).click()
   await page.getByRole('button', {name: 'New session', exact: true}).first().click()
   await page.locator('.form-stack').getByRole('combobox').selectOption('native-api')
   await page.getByRole('button', {name: 'Create', exact: true}).click()
+  await showRuntimeDetails(page)
   await expect(page.locator('.composer')).toContainText('sends your prompt and tool results')
   await page.getByPlaceholder('What should the agent do?').fill('Write the synthetic native browser result')
   await page.getByRole('button', {name: 'Start run', exact: true}).click()
@@ -131,7 +135,8 @@ test('native browser pauses after an approved write, resumes once after a lost r
   await expect(page.locator('.approval')).toContainText('native-result.txt')
   await expect(page.locator('.approval')).toContainText(resultText.trim())
   await expect(readFile(join(workspace, 'native-result.txt'), 'utf8')).rejects.toThrow()
-  const sourceRunId = (await page.locator('.run-detail>.detail-meta code').textContent())!
+  await showInspector(page)
+  const sourceRunId = (await page.locator('.run-detail .inspector-overview > .detail-meta code').textContent())!
   await page.getByRole('button', {name: 'Pause at checkpoint', exact: true}).click()
   await expect(page.locator('.checkpoint-panel')).toContainText('Pause requested')
   await expect(page.getByRole('button', {name: 'Pause at checkpoint', exact: true})).toBeDisabled()
@@ -191,7 +196,8 @@ test('native browser pauses after an approved write, resumes once after a lost r
   await page.getByRole('button', {name: 'Check submission', exact: true}).click()
   await expect(page.locator('.pending-submission')).toHaveCount(0)
   await expect(page.locator('.run-detail .section-title').first()).toContainText('Succeeded', {timeout: 15_000})
-  await expect(page.locator('.run-detail>.detail-meta code')).toHaveText(resumedRunId)
+  await expect(page.locator('.run-detail .inspector-overview > .detail-meta code')).toHaveText(resumedRunId)
+  await showInspector(page, 'activity')
   await expect(page.locator('.event').filter({hasText: 'MODEL_USAGE'})).toHaveCount(1)
   await expect(page.locator('.event').filter({hasText: 'MODEL_USAGE'})).toContainText('"cumulativeTokens": 60')
   await expect(page.locator('.event').filter({hasText: 'RUN_RESUMED'})).toHaveCount(1)
@@ -217,6 +223,7 @@ test('native browser pauses after an approved write, resumes once after a lost r
   await page.getByRole('button', {name: /native-api ·/}).click()
   await page.locator('.run-item').filter({hasText:resumedRunId.slice(0,8)}).click()
   await expect(page.locator('.run-detail .section-title').first()).toContainText('Succeeded')
+  await showInspector(page, 'activity')
   await expect(page.locator('.event').filter({hasText: 'MODEL_USAGE'})).toHaveCount(1)
   await page.screenshot({path: test.info().outputPath('native-checkpoint-resume-result.png'), fullPage: true})
   expect(pageErrors).toEqual([])

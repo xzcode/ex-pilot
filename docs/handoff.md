@@ -1,12 +1,81 @@
 # EX Pilot delivery handoff
 
+## Current M17 workspace UI first slice
+
+The user approved starting the interface redesign and correcting the inset Dock icon on
+2026-12-04. The current slice has implementation in the working tree, with final-source
+integration and acceptance still pending. **Do not label M17.1–M17.10 complete.**
+
+The workspace now separates project/session navigation, the conversation and an optional
+execution inspector. Session tabs preserve draft text, selected task, transcript cursor,
+inspector view and reading position within the current document. Pane widths are preferences;
+execution authority and review confirmations are not cached as tab state. Settings groups the
+existing appearance, provider/model/template, Worker, remote-access and team controls. Workflows,
+engineering delivery, context, memory and collaboration retain their existing service contracts
+behind separate navigation entries. Chat states, tool output and copy/wrap controls are updated.
+
+The macOS export fills its canvas using the retained brand image. The native window hides its
+title text while retaining the system title bar and controls, without opening a JavaScript IPC
+capability for dragging. Source/export checks do not establish real Dock or native interaction
+acceptance. See [macOS icon framing](macos-icon.md).
+
+### Source and version separation
+
+| Track | Source / state |
+| --- | --- |
+| M16 name/signature correction | [PR #21](https://github.com/xzcode/ex-pilot/pull/21), merged as `b20f0387f5d474ff0e63916004afae5b51f6e3f1` |
+| Selected M16 master core | [47262040974](https://github.com/xzcode/ex-pilot/actions/runs/47262040974), attempt 1 success; separate from M17 |
+| Selected M16 master native | [47262041002](https://github.com/xzcode/ex-pilot/actions/runs/47262041002), attempt 1 success; separate from M17 |
+| M16 preview.3 publisher / preparation | `a1c4eeea527680480755d94b6a6c6d0282e1974c`; [47265353850](https://github.com/xzcode/ex-pilot/actions/runs/47265353850), attempt 1 success with nine verified assets |
+| M17 implementation revision / PR | Pending final source recording |
+| M17 final-source browser/core/native | Pending; M16 results do not cover this UI/icon change |
+| Current application/package versions | `0.17.0-SNAPSHOT` / `0.17.0`, milestone M17; schema 12 and native protocol/checkpoint unchanged |
+
+The authorized `v0.16.0-preview.3` request completed using the exact successful M16 master source
+and all four platform gates. Its fixed publisher revision created release ID `468683656` as a
+draft and verified all nine server asset digests. Its packages do not contain M17 changes.
+The 0.17 version advance is now applied to the current development source, not to those assets.
+Public promotion has its own observed outcome; draft preparation alone is not publication.
+Keep the historical request and release-note source when integrating M17, and use a separately
+reviewed exact 0.17 source for any later preview. Ad-hoc Mac sealing still does not supply
+Developer ID trust or notarization.
+
+### Verification and next actions
+
+Local `npm run build`, `vue-tsc --noEmit`, focused App client-state diagnostics and isolated
+chat-component Chromium checks have passed within their recorded scope. The diagnostic checks
+cover replay after a cached terminal status, fresh review confirmations, pending tab navigation,
+closed-tab behavior and historical workflow ownership. They do not establish the complete
+packaged browser suite or native installation. An earlier iteration of the three new workspace
+browser flows passed against a real local Java backend, and full-App fixture layout checks
+passed. The expanded scroll restoration checks and latest 28-case browser run are pending;
+M17 core/native CI is also pending. [M17 verification](verification/m17.md) records the exact
+limits and pending source identities.
+
+1. Finish integrated desktop/mobile/theme visual review and the navigation/approval/recovery
+   browser flows against the final packaged application. Keep newer user navigation authoritative
+   while recovering an earlier submission, and retain its original request key.
+2. Record the final implementation SHA and its actual PR and master core/native runs. Validate
+   all four native targets, then separately check the new icon in the Mac Dock and title-bar
+   dragging/window buttons after installation.
+3. Retain the independent M16 preview.3 evidence and prepare any M17 preview only from its own
+   successful exact-source runs, using the [0.17 preview notes](releases/0.17.0-preview.md).
+4. Continue with scoped attachment handling, workspace file tree/full diff editing and PTY
+   terminal work. None is implemented by moving the current panels; output artifacts and
+   activity events remain their existing APIs.
+
+Operation is documented in the [workspace guide](m17-workspace.md). Existing execution grants,
+immutable model bindings, workflow attempt ownership, pending-request recovery and uncertainty
+handling remain required. Current tabs/drafts do not survive a document reload; server execution
+history and the existing pending-request recovery store keep their separate contracts.
+
 ## M16 Agent collaboration delivery
 
 **M16.1–M16.10 implementation and all scoped account-independent acceptance gates are complete.**
 
 M16 implements reviewed model-generated graphs, dynamic allocation and queued reassignment,
 explicit stopped-node takeover, and reviewed local Git integration with durable recovery.
-Current application/package versions are `0.16.0-SNAPSHOT` / `0.16.0`, schema 12; native protocol
+Accepted M16 application/package versions are `0.16.0-SNAPSHOT` / `0.16.0`, schema 12; native protocol
 0.7.0/checkpoint v3 is unchanged. Development-version compatibility is outside this milestone.
 
 Implementation is merged through [PR #17](https://github.com/xzcode/ex-pilot/pull/17) on

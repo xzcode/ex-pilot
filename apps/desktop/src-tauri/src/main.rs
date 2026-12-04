@@ -111,7 +111,21 @@ fn main() {
             let loaded_state = setup_state.clone();
             let title_state = setup_state.clone();
             let smoke_script = native_smoke_script(&data.to_string_lossy());
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
+            // Keep the native drag surface and traffic lights. Overlay would require a
+            // JavaScript drag capability for the local HTTP page; appearance grants no IPC.
+            #[cfg(target_os = "macos")]
+            let window = window
+                .title_bar_style(tauri::TitleBarStyle::Transparent)
+                .hidden_title(true)
+                .initialization_script(r#"
+                    if (window === window.top) {
+                        const markNativePlatform = () => document.documentElement?.setAttribute('data-native-platform', 'macos');
+                        markNativePlatform();
+                        document.addEventListener('DOMContentLoaded', markNativePlatform, { once: true });
+                    }
+                "#);
+            window
                 .title("EX Pilot")
                 .inner_size(1280.0, 850.0)
                 .min_inner_size(820.0, 580.0)

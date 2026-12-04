@@ -7,7 +7,7 @@
   "current_asset_id": "ex-pilot",
   "native_sha256": "39ed452eb5c42b369425922e8d80c89c046ee33de0973c16cf2b4c4a9c86e983",
   "source_sha256": "0a3028501d6851d090c43685c58d5b462df37ac0144d13a4818e3acfa541b7b9",
-  "quality": "Verified approved raster source, transparent platform exports; larger sizes interpolated.",
+  "quality": "Verified approved raster source. macOS uses an opaque full-bleed frame; other exports retain transparency. Larger sizes interpolated.",
   "files": {
     "assets/ex-brand/icon.png": {
       "sha256": "39ed452eb5c42b369425922e8d80c89c046ee33de0973c16cf2b4c4a9c86e983",
@@ -26,8 +26,8 @@
       "source": "design/v2.0/rollout/v2.4/icons/ex-pilot/32.png"
     },
     "apps/desktop/src-tauri/icons/icon.icns": {
-      "sha256": "b5be698d895dcf69320e29379987e38719299ce269b9bdf58db585199fa91daa",
-      "source": "design/v2.0/rollout/v2.4/icons/ex-pilot/icon.icns"
+      "sha256": "0ad56fb233a4343a112471846cab0d5e53cef0c00dcbeaf1122716b57f996e2a",
+      "source": "assets/ex-brand/macos-icon.svg"
     },
     "apps/desktop/src-tauri/icons/icon.ico": {
       "sha256": "458505777f520d22d2694f42498729d75d5b9e89f0e1923ccb4cea7631186650",
@@ -36,7 +36,36 @@
     "assets/ex-brand/master.svg": {
       "sha256": "debd81bc1b41fe710497bf665d211496a0e503957664a639429bc6971b52256c",
       "source": "SVG wrapper of design/v2.0/rollout/v2.4/icons/ex-pilot/native.png"
+    },
+    "assets/ex-brand/macos-icon.svg": {
+      "sha256": "8a02c4473f8f52791911faacaa2bda2567ef0cba1d56c059f93e9a5a0653f9ec",
+      "source": "assets/ex-brand/icon.png"
+    },
+    "assets/ex-brand/macos-icon.png": {
+      "sha256": "a280317f9248ad642e544e3102a41970146780026fc418dadba085b49341932c",
+      "source": "assets/ex-brand/macos-icon.svg"
     }
   },
-  "notes": "Existing status/tray glyphs and application identifiers are unchanged. Mobile builds and native shell appearance still require platform verification."
+  "notes": "Approved icon.png/master.svg and Windows/Linux exports retain their upstream bytes. The macOS ICNS is a deterministic platform-frame export; see docs/macos-icon.md. Dock rendering still requires macOS appearance acceptance.",
+  "platform_exports": {
+    "macos": {
+      "source": "assets/ex-brand/icon.png",
+      "source_sha256": "39ed452eb5c42b369425922e8d80c89c046ee33de0973c16cf2b4c4a9c86e983",
+      "canvas": [
+        1024,
+        1024
+      ],
+      "view_box": [
+        60,
+        60,
+        264,
+        264
+      ],
+      "background": "#0d2d72",
+      "generator": "@tauri-apps/cli 2.13.0: tauri icon",
+      "command": "node scripts/generate-macos-icon.mjs",
+      "framing": "Full-bleed opaque square; platform supplies the rounded mask. Only source canvas/edge chrome is cropped. No redraw, recoloring, or nonuniform scaling of the star and orbit.",
+      "quality": "264px crop of the approved raster, interpolated for larger exports; not native-HD artwork."
+    }
+  }
 }

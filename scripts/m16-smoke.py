@@ -47,7 +47,7 @@ def exercise(args, jars, evidence, checks, facts):
 
     product = jar_information(jars["server"])
     require(product == cli_information(jars["cli"]), "Packaged CLI/server identities differ")
-    require(product["milestone"] == "M16" and product["version"] == "0.16.0-SNAPSHOT", "Wrong M16 package identity")
+    require(product["milestone"] == "M17" and product["version"] == "0.17.0-SNAPSHOT", "Wrong current package identity for the M16 regression gate")
     if os.environ.get("GITHUB_SHA"):
         require(product["buildRevision"] == os.environ["GITHUB_SHA"], "Package source differs from the executing CI checkout")
     facts.update(product=product, runtimeMode="BUNDLED" if args.resources else "HOST_JDK",
@@ -122,7 +122,7 @@ def exercise(args, jars, evidence, checks, facts):
         try:
             controller, base = start("initial")
             info = call("/api/v1/system/info")
-            require(info["database"]["schemaVersion"] == 12 and info["milestone"] == "M16", "Wrong schema/product metadata")
+            require(info["database"]["schemaVersion"] == 12 and info["milestone"] == "M17", "Wrong schema/product metadata")
             parent = call("/api/v1/projects", {"name": "M16 packaged collaboration", "workspace": str(source)})
             M2.authorize(base, parent, source)
             planning = call("/api/v1/sessions", {"projectId": parent["id"], "runtimeId": "codex"})

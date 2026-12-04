@@ -17,10 +17,10 @@ The native CI exports these public filenames from the verified package version a
 
 | Platform | Current candidate filename |
 | --- | --- |
-| Linux x64 | `EX-Pilot-0.16.0-linux-x64.deb` |
-| Windows x64 | `EX-Pilot-0.16.0-windows-x64.exe` |
-| macOS ARM64 | `EX-Pilot-0.16.0-macos-arm64.dmg` |
-| macOS Intel | `EX-Pilot-0.16.0-macos-x64.dmg` |
+| Linux x64 | `EX-Pilot-0.17.0-linux-x64.deb` |
+| Windows x64 | `EX-Pilot-0.17.0-windows-x64.exe` |
+| macOS ARM64 | `EX-Pilot-0.17.0-macos-arm64.dmg` |
+| macOS Intel | `EX-Pilot-0.17.0-macos-x64.dmg` |
 
 The Debian and NSIS downloads retain the built package bytes. The macOS DMG retains the full
 `EX Pilot.app` directory and executable permissions. Native CI exercises the actual installed
@@ -46,7 +46,11 @@ The following compatibility identities also remain unchanged:
 - Database/user-data locations, CLI commands, configuration/environment keys and process arguments.
 - Browser/Worker/MCP protocol identities, headers, cookie names and managed-worktree lock prefixes.
 - Package inventory `product: "Execvori EX"`, validated consistently by the Python packager and Rust shell.
-- Existing icon bytes, brand provenance, NOTICE copyright attribution and historical verification names.
+- Approved brand source bytes, non-macOS icon exports, NOTICE copyright attribution and historical verification names.
+
+M17 changes only the macOS icon framing/export around the retained mark, as described in
+[macOS icon framing](macos-icon.md). The new ICNS bytes have their own provenance and pending
+native Dock acceptance; they are not claimed to match the older exported ICNS byte for byte.
 
 ## Verification
 

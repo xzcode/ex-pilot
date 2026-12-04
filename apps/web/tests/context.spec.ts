@@ -1,3 +1,4 @@
+import { setPreferences, openProjectTool } from './support/navigation'
 import { serverJar } from './support/server'
 import { test, expect } from '@playwright/test'
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -71,16 +72,18 @@ test('authorized context preview displays pinned sources without starting MCP an
   page.on('pageerror', error => pageErrors.push(error.message))
   page.on('request', request => { if (request.url().includes('/runtime-context')) requests.push(request.method()) })
   await page.goto(base)
-  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('en')
+  await setPreferences(page, { language: 'en' })
   await page.getByRole('button', {name: 'New project', exact: true}).first().click()
   await page.getByLabel('Project name').fill('M6 source inspection')
   await page.getByLabel('Absolute workspace path').fill(workspace)
   await page.getByRole('button', {name: 'Create', exact: true}).click()
   await expect(page.locator('.context-panel')).toHaveCount(0)
   expect(requests).toEqual([])
+  await openProjectTool(page, 'workspace')
   await page.getByRole('button', {name: 'Authorize workspace', exact: true}).click()
   await page.locator('form.notice input').fill(workspace)
   await page.locator('form.notice').getByRole('button', {name: 'Authorize workspace', exact: true}).click()
+  await openProjectTool(page, 'context')
   const panel = page.locator('.context-panel')
   await expect(panel).toBeVisible()
   expect(requests).toEqual([])
@@ -101,10 +104,11 @@ test('authorized context preview displays pinned sources without starting MCP an
   await expect(panel.locator('.context-snapshot code')).not.toHaveText(digest!)
   await expect(panel.locator('.context-snapshot code')).toHaveText(/^[a-f0-9]{64}$/)
   expect(requests).toEqual(['GET', 'GET'])
-  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('zh')
+  await setPreferences(page, { language: 'zh' })
   await expect(panel).toContainText('仓库指令、技能与 MCP')
   await expect(panel).toContainText('用户明确提出的任务')
   await page.screenshot({path: testInfo.outputPath('m6-context-preview-zh.png'), fullPage: true})
+  await openProjectTool(page, 'workspace')
   page.once('dialog', dialog => dialog.accept())
   await page.getByRole('button', {name: '撤销授权', exact: true}).click()
   await expect(panel).toHaveCount(0)

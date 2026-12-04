@@ -126,8 +126,8 @@ Set `JAVA_HOME` to the full target-platform JDK, with `cargo` on PATH. Use `mvnw
 `python` where appropriate on Windows. The final bundle type is `nsis` for Windows and `app`
 for macOS. Linux `.deb`, Windows NSIS `.exe` and macOS `.app` candidates appear under
 `apps/desktop/src-tauri/target/release/bundle/`. A macOS `.app` must retain its complete contents
-and executable permissions when transferred. The new native download flow produces `EX-Pilot-0.16.0-macos-arm64.dmg` on Apple Silicon and
-`EX-Pilot-0.16.0-macos-x64.dmg` on Intel (`macos-15-intel`). Open the matching disk image and
+and executable permissions when transferred. The new native download flow produces `EX-Pilot-0.17.0-macos-arm64.dmg` on Apple Silicon and
+`EX-Pilot-0.17.0-macos-x64.dmg` on Intel (`macos-15-intel`). Open the matching disk image and
 drag `EX Pilot.app` to Applications. Its bundle identifier and data locations are unchanged.
 Each native runner checks and, if needed, ad-hoc signs runtime Mach-O files before hashing the
 resource inventory, then ad-hoc seals the assembled app. It verifies the recursive signature,
@@ -136,7 +136,7 @@ again and exercises the actual lifecycle before staging release evidence. Gateke
 is logged separately: ad-hoc signing does not establish Developer ID trust or notarization.
 The historical preview.1 archive and preview.2 DMGs are unchanged.
 
-`product_metadata.py` verifies the 0.16.0 product versions across Maven, Web/desktop package files,
+`product_metadata.py` verifies the 0.17.0 product versions across Maven, Web/desktop package files,
 locks, Cargo and Tauri. Runtime adapter/profile versions remain independent. CI passes its actual
 checkout SHA as Maven's `execvori.build.revision` and Rust's `EXECVORI_BUILD_REVISION`; the staged
 service/CLI metadata and native shell must agree. Ordinary local builds leave both at `unknown`.
@@ -193,4 +193,7 @@ M16 adds the bundled `COLLABORATION-GUIDE.md` and
 `python3 scripts/m16-smoke.py --resources apps/desktop/src-tauri/resources` on every platform.
 This verifies portable plan/assignment/replacement and actual Git integration with the bundled
 Java/server/CLI. Native file-tool support remains separately reported; portable protocol checks
-are not native-model execution. [M16 verification](verification/m16.md) binds current package results.
+are not native-model execution. [M16 verification](verification/m16.md) binds the original
+collaboration package results. The current M17 UI/icon source uses version 0.17.0 and requires its
+own core/native gates, tracked as pending in [M17 verification](verification/m17.md). The revised
+Mac icon and hidden title text also require real Dock/title-bar interaction review after installation.

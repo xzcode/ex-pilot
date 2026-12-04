@@ -1,3 +1,4 @@
+import { setPreferences, openProjectTool, showRuntimeDetails } from './support/navigation'
 import { serverJar } from './support/server'
 import { rejectNextSubmissionCapability } from './support/submissions'
 import { test, expect } from '@playwright/test'
@@ -115,9 +116,10 @@ test('real engineering commands require each approval, retain a lost submission,
     if (request.method() === 'POST' && request.url().endsWith('/api/v1/engineering/executions')) submissions.push({key:request.headers()['idempotency-key'],body:request.postData()})
   })
   await page.goto(base)
-  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('en')
-  await page.getByRole('combobox',{name:/^(Theme|主题)$/}).selectOption('gray')
+  await setPreferences(page, { language: 'en' })
+  await setPreferences(page, { theme: 'gray' })
   await page.locator('.sidebar .nav-item').filter({hasText:project.name}).first().click()
+  await openProjectTool(page, 'engineering')
   const panel = page.locator('.engineering-panel')
   await panel.getByRole('button',{name:'New pipeline',exact:true}).click()
   await panel.getByLabel('Execution name',{exact:true}).fill('Browser verified delivery')
@@ -145,6 +147,7 @@ test('real engineering commands require each approval, retain a lost submission,
   expect(await completedStages()).toEqual([])
   await page.reload()
   await page.locator('.sidebar .nav-item').filter({hasText:project.name}).first().click()
+  await openProjectTool(page, 'engineering')
   await rejectNextSubmissionCapability(page, base + '/api/v1/engineering/executions',
     () => panel.getByRole('button',{name:'Check submission',exact:true}).click())
   await expect(panel.locator('.engineering-pending')).toContainText('Engineering submission unconfirmed')
@@ -207,6 +210,7 @@ test('real engineering commands require each approval, retain a lost submission,
 
   await page.reload()
   await page.locator('.sidebar .nav-item').filter({hasText:project.name}).first().click()
+  await openProjectTool(page, 'engineering')
   await panel.locator('.engineering-list-item').filter({hasText:'Browser verified delivery'}).click()
   await expect(detail).toHaveAttribute('data-state','ACCEPTED')
   await expect(milestone).toHaveAttribute('data-state','ACCEPTED')
@@ -233,16 +237,19 @@ test('real engineering commands require each approval, retain a lost submission,
 
   await page.reload()
   await page.locator('.sidebar .nav-item').filter({hasText:project.name}).first().click()
+  await openProjectTool(page, 'engineering')
   await panel.locator('.engineering-list-item').filter({hasText:'Browser explicit CI'}).click()
   await expect(detail).toHaveAttribute('data-state','REVIEW_REQUIRED')
   expect(ciRequests).toHaveLength(1)
   expect(await completedStages()).toEqual(['BUILD','TEST','REVIEW'])
   await page.locator('.sidebar .side-section').nth(1).locator('.nav-item').filter({hasText:'engineering'}).first().click()
+  await showRuntimeDetails(page)
   await expect(page.locator('.engineering-session-note')).toContainText('Open engineering controls')
   await expect(page.locator('.composer form')).toHaveCount(0)
   await page.setViewportSize({width:390,height:844})
-  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('zh')
-  await page.getByRole('combobox',{name:/^(Theme|主题)$/}).selectOption('soft')
+  await setPreferences(page, { language: 'zh' })
+  await setPreferences(page, { theme: 'soft' })
+  await openProjectTool(page, 'engineering')
   await expect(panel).toContainText('工程自动化')
   await expect(panel).toContainText('不代表远程任务通过或部署运行健康')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

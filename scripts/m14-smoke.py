@@ -135,7 +135,7 @@ def exercise(args, jars, evidence, checks, facts, secret_values):
 
     product = jar_information(jars["server"])
     require(cli_information(jars["cli"]) == product, "Packaged server and CLI metadata differ")
-    require(product["milestone"] == "M16" and product["version"] == "0.16.0-SNAPSHOT", "Wrong current package identity for the M14 regression gate")
+    require(product["milestone"] == "M17" and product["version"] == "0.17.0-SNAPSHOT", "Wrong current package identity for the M14 regression gate")
     if os.environ.get("GITHUB_SHA"):
         require(product["buildRevision"] == os.environ["GITHUB_SHA"], "Packages do not identify the actual CI checkout")
     facts.update(product=product, runtimeMode="BUNDLED" if args.resources else "HOST_JDK",
@@ -208,7 +208,7 @@ def exercise(args, jars, evidence, checks, facts, secret_values):
         try:
             controller, base = start("controller-initial")
             info = call("/api/v1/system/info")
-            require(info["milestone"] == "M16" and info["database"]["schemaVersion"] == 12, "Product/schema identity differs")
+            require(info["milestone"] == "M17" and info["database"]["schemaVersion"] == 12, "Product/schema identity differs")
             initial = snapshot()
             require(initial["revision"] == 0 and not initial["providers"] and not initial["profiles"], "New workbench is not empty")
             require({item["kind"] for item in initial["discovery"]} == {"codex", "claude-code", "opencode"}, "CLI discovery is incomplete")

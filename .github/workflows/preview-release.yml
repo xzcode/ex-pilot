@@ -157,4 +157,4 @@ jobs:
         run: |
           python3 scripts/publish_preview.py \
             --candidate target/preview-candidate --source "$PREVIEW_SOURCE" \
-            --tag "$PREVIEW_TAG" --notes docs/releases/0.16.0-preview.md
+            --tag "$PREVIEW_TAG" --notes docs/releases/0.17.0-preview.md
