@@ -131,6 +131,10 @@ test('worker enrollment, project binding, real worker execution and revocation s
   await expect(lease).toHaveAttribute('data-state','FINISHED')
   await expect(lease).toContainText('Stopped processes confirmed')
   await lease.getByRole('button',{name:'Open run',exact:true}).click()
+  // Settings retain the hidden workspace DOM; its old status is not navigation completion.
+  const openedRun = page.locator('.run-detail')
+  await expect(openedRun).toBeVisible()
+  await expect(openedRun.locator('.detail-meta>code').first()).toHaveText(runId)
   await expect(page.locator('.run-detail>.section-title').first()).toContainText('Succeeded')
   await openSettings(page, 'workers')
   page.once('dialog', dialog => dialog.accept())
