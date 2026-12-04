@@ -6,7 +6,7 @@
   <parent>
     <groupId>io.execvori</groupId>
     <artifactId>execvori-ex</artifactId>
-    <version>0.16.0-SNAPSHOT</version>
+    <version>0.17.0-SNAPSHOT</version>
   </parent>
   <artifactId>execvori-server</artifactId>
   <name>EX Pilot local control server</name>

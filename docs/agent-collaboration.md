@@ -1,7 +1,7 @@
 # Agent collaboration: plans, assignment, takeover and integration
 
 M16 extends the local [multi-agent workflow](multi-agent.md) foundation. The current application
-is `0.16.0-SNAPSHOT`, Web/native packages are `0.16.0`, and the database is schema 12. The channel
+is `0.17.0-SNAPSHOT`, Web/native packages are `0.17.0`, and the database is schema 12. The channel
 remains DEVELOPMENT. The native runtime protocol remains 0.7.0 with current checkpoint v3;
 historical development-format compatibility is outside this milestone's scope.
 
@@ -115,6 +115,7 @@ credential and immutable-binding rules. Collaboration does not add remote-device
 remote Worker DAG scheduling or automatic replay of uncertain operations.
 
 [M16 verification](verification/m16.md) records the exact implementation source, executed checks,
-platform limitations and package evidence. Loopback model/protocol fixtures exercise orchestration;
+platform limitations and package evidence for that delivery. Current UI/package checks are tracked
+separately in [M17 verification](verification/m17.md). Loopback model/protocol fixtures exercise orchestration;
 fixture-authored Git changes exercise integration. They do not establish real-provider quality or
 user-machine acceptance. The existing real-provider account gates remain separately deferred.

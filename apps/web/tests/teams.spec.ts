@@ -1,3 +1,4 @@
+import { hideSidebar, setPreferences, openSettings } from './support/navigation'
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
 import { mkdtemp, mkdir, rm, writeFile, chmod } from 'node:fs/promises'
@@ -43,9 +44,9 @@ async function privateStorage(page:Page,token:string) {
 }
 async function openTeams(page:Page) {
   await page.goto(base)
-  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('en')
-  await page.getByRole('combobox',{name:'Theme',exact:true}).selectOption('gray')
-  await page.getByRole('button',{name:'Teams & resources',exact:true}).click()
+  await setPreferences(page, { language: 'en' })
+  await setPreferences(page, { theme: 'gray' })
+  await openSettings(page, 'teams')
   await expect(page.locator('.teams-panel')).toBeVisible()
   await expect(page.locator('.access-panel')).toHaveCount(0)
   await expect(page.locator('.remote-panel')).toHaveCount(0)
@@ -190,9 +191,10 @@ test('real team management scopes paired devices, retains observed usage, and re
   await expect(panel.locator('.teams-audit-list')).toContainText('Team status changed')
   await expect(page.getByRole('alert')).toHaveCount(0)
   await page.screenshot({path:testInfo.outputPath('m12-team-en-gray.png'),fullPage:true})
-  await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('zh')
-  await page.getByRole('combobox',{name:'主题',exact:true}).selectOption('soft')
+  await setPreferences(page, { language: 'zh' })
+  await setPreferences(page, { theme: 'soft' })
   await page.setViewportSize({width:390,height:844})
+  await hideSidebar(page)
   await expect(panel.getByRole('heading',{name:'执行与访问策略',exact:true})).toBeVisible()
   await expect(panel.getByLabel('选择项目',{exact:true})).toHaveAccessibleName('选择项目')
   await expect(panel.getByLabel('选择已登记 Worker',{exact:true})).toHaveAccessibleName('选择已登记 Worker')

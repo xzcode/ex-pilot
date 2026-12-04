@@ -140,7 +140,7 @@ def exercise(args, jars, evidence, checks, facts, secrets_used):
 
     product = jar_information(jars["server"])
     require(product == cli_information(jars["cli"]), "CLI/server product identity differs")
-    require(product["milestone"] == "M16" and product["version"] == "0.16.0-SNAPSHOT", "Wrong package identity")
+    require(product["milestone"] == "M17" and product["version"] == "0.17.0-SNAPSHOT", "Wrong package identity")
     if os.environ.get("GITHUB_SHA"):
         require(product["buildRevision"] == os.environ["GITHUB_SHA"], "Package does not identify its actual CI source")
     facts.update(product=product, runtimeMode="BUNDLED" if args.resources else "HOST_JDK",

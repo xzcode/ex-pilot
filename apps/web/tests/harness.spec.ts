@@ -1,3 +1,4 @@
+import { setPreferences, openProjectTool, showInspector, showSidebar } from './support/navigation'
 import { test,expect,type Page } from '@playwright/test'
 import { spawn,execFileSync,type ChildProcess } from 'node:child_process'
 import { mkdtemp,mkdir,writeFile,rm } from 'node:fs/promises'
@@ -28,10 +29,11 @@ async function api<T>(path:string,body?:unknown):Promise<T>{
   return response.json()
 }
 async function openHarness(page:Page){
-  await page.getByRole('button',{name:'Project memory & context',exact:true}).click()
+  await openProjectTool(page, 'harness')
   await expect(page.getByRole('heading',{name:'Project memory & context',exact:true})).toBeVisible()
 }
 async function chooseProject(page:Page,name='Harness project'){
+  await showSidebar(page)
   await page.locator('.sidebar .nav-item').filter({hasText:name}).click()
 }
 test.beforeAll(async()=>{
@@ -165,6 +167,7 @@ test('project memories persist, stale edits require reload and context reviews s
 test('reviewed memory admission survives a lost receipt and renders actual native plan, context budget and bounded correction',async({page})=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message))
   await page.goto(base);await chooseProject(page)
+  await openProjectTool(page, 'workspace')
   await page.getByRole('button',{name:'Authorize workspace',exact:true}).click()
   await page.getByLabel('Enter the exact registered workspace path to grant execution',{exact:false}).fill(workspace)
   await page.locator('form.notice').getByRole('button',{name:'Authorize workspace',exact:true}).click()
@@ -230,9 +233,9 @@ test('reviewed memory admission survives a lost receipt and renders actual nativ
   await expect(page.locator('.sidebar .nav-item.active')).toContainText('Other project memory')
   await expect(page.locator('.run-detail')).toHaveCount(0)
   await chooseProject(page);await page.locator('.sidebar .nav-item').filter({hasText:'Harness fixture agent ·'}).click()
-  await page.getByRole('button',{name:'Back to project',exact:true}).click()
+  await openProjectTool(page, 'conversation')
   await page.locator('.run-item').filter({hasText:accepted.run.run.id.slice(0,8)}).click()
-  await expect(page.locator('.run-detail>.detail-meta code')).toHaveText(accepted.run.run.id)
+  await expect(page.locator('.run-detail .inspector-overview > .detail-meta code')).toHaveText(accepted.run.run.id)
   await expect(page.locator('.run-detail>.section-title')).toContainText('Succeeded')
   await expect(page.locator('.chat-user-text')).toHaveText(task)
   await expect(page.locator('.chat-markdown')).toContainText('Harness result')
@@ -255,13 +258,14 @@ test('reviewed memory admission survives a lost receipt and renders actual nativ
   expect(approvals).toHaveLength(1);expect(approvals[0]!.status).toBe('APPROVED')
   await page.screenshot({path:test.info().outputPath('m15-harness-state-en.png'),fullPage:true})
   for(const theme of ['black','gray','soft','white']){
-    await page.getByRole('combobox',{name:'Theme',exact:true}).selectOption(theme)
+    await setPreferences(page, { theme: theme })
     await expect(page.locator('html')).toHaveAttribute('data-theme',theme)
     expect(await panel.evaluate(node=>getComputedStyle(node).color)).not.toBe('rgba(0, 0, 0, 0)')
   }
-  await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('zh')
-  await page.getByRole('combobox',{name:'主题',exact:true}).selectOption('black')
+  await setPreferences(page, { language: 'zh' })
+  await setPreferences(page, { theme: 'black' })
   await page.setViewportSize({width:390,height:844})
+  await showInspector(page)
   await expect(panel.getByRole('heading',{name:'任务计划',exact:true})).toBeVisible()
   await expect(panel).toContainText('模型报告完成')
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true)

@@ -16,12 +16,13 @@ On Windows use `mvnw.cmd`. First use downloads Maven, plugins and dependencies. 
 
 | Artifact | Use |
 | --- | --- |
-| `execvori-server/target/execvori-server-0.16.0-SNAPSHOT.jar` | Persistent local HTTP/SSE controller, optional separate Worker TLS and human HTTPS listeners, or standalone `worker --config FILE` process |
-| `execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar` | Diagnostics, standalone demo, HTTP control and explicit offline storage maintenance |
+| `execvori-server/target/execvori-server-0.17.0-SNAPSHOT.jar` | Persistent local HTTP/SSE controller, optional separate Worker TLS and human HTTPS listeners, or standalone `worker --config FILE` process |
+| `execvori-cli/target/execvori-cli-0.17.0-SNAPSHOT.jar` | Diagnostics, standalone demo, HTTP control and explicit offline storage maintenance |
 
 Build from the repository root. For targeted development use `-pl <module> -am`; full reactor verification remains the acceptance command. Do not commit private Maven settings or package credentials.
 
-The Maven application version is `0.16.0-SNAPSHOT`; Web/native package versions are `0.16.0`.
+The Maven application version is `0.17.0-SNAPSHOT`; Web/native package versions are `0.17.0`,
+with product milestone M17.
 The current database schema is 12.
 `scripts/product_metadata.py` checks Maven parent versions, package/lock roots and Cargo/Tauri
 metadata together. Adapter and runtime-profile versions have their own contracts and are not
@@ -43,14 +44,15 @@ node --test execvori-runtime-external/src/test/js/opencode-guard.test.mjs
 
 Native packages, bundled Java preparation and package/UI acceptance are described in
 [desktop.md](desktop.md). Historical M3 gates remain in [verification/m3.md](verification/m3.md);
-M9 and M10 results remain in their own verification records. The current productization gates
-are tracked in [M11 verification](verification/m11.md) and described in
+M9 and M10 results remain in their own verification records. Current UI/source gates are tracked
+in [M17 verification](verification/m17.md); the original productization contract is recorded in
+[M11 verification](verification/m11.md) and described in
 [product quality](product-quality.md). A new milestone does not complete earlier live-provider gates.
 
 ## Server and database configuration
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.16.0-SNAPSHOT.jar
+java -jar execvori-server/target/execvori-server-0.17.0-SNAPSHOT.jar
 ```
 
 | Setting | Default | Meaning |
@@ -71,7 +73,7 @@ java -jar execvori-server/target/execvori-server-0.16.0-SNAPSHOT.jar
 Override properties using command-line arguments, for example:
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.16.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.17.0-SNAPSHOT.jar \
   --execvori.database.path=/absolute/local/path/execvori.db \
   --execvori.execution.max-concurrency=2 \
   --server.port=7830
@@ -95,7 +97,7 @@ The complete settings, local pairing flow and role boundaries are in [remote-acc
 Install Git and Codex separately. Authenticate using Codex's supported CLI, then enable the adapter:
 
 ```bash
-java -jar execvori-server/target/execvori-server-0.16.0-SNAPSHOT.jar \
+java -jar execvori-server/target/execvori-server-0.17.0-SNAPSHOT.jar \
   --execvori.codex.enabled=true \
   --execvori.codex.executable=/absolute/path/to/codex
 ```
@@ -282,7 +284,7 @@ Queued runs can be scheduled after restart if no retained workspace guard blocks
 Orderly shutdown stops accepting provider events while the controller closes. It conservatively pauses any active external attempt and retains its workspace guard, including when process cleanup finishes. Crash recovery and unconfirmed cleanup use the same retained-guard boundary. After any interrupted external attempt, its project is excluded from dispatch and new execution/retry is refused until explicit reconciliation. The guard also prevents canceling its paused owner merely to clear uncertainty. Inspect `projects guard PROJECT_ID` and verify that the original provider and all child tools have stopped. Then run:
 
 ```bash
-java -jar execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar projects reconcile PROJECT_ID \
+java -jar execvori-cli/target/execvori-cli-0.17.0-SNAPSHOT.jar projects reconcile PROJECT_ID \
   --run PAUSED_RUN_ID --confirm-stopped
 ```
 
@@ -409,8 +411,8 @@ The new browser context flow uses actual files and verifies metadata inspection 
 side effect. Raw output stays under ignored build/test directories.
 
 M6 originally introduced `execvori-native-v2`, profile `0.6.0`, without a database migration.
-The current runtime retains M15 checkpoint v3 and native profile `0.7.0`; M16 application/package versions are
-`0.16.0-SNAPSHOT`/`0.16.0` with schema 12. Earlier v1/v2 checkpoints remain historical and cannot be
+The current runtime retains M15 checkpoint v3 and native profile `0.7.0`; M17 application/package versions are
+`0.17.0-SNAPSHOT`/`0.17.0` with schema 12. Earlier v1/v2 checkpoints remain historical and cannot be
 continued by the new profile. See [Harness enhancement](harness-enhancement.md). Windows/macOS continue to
 run generic control/storage and the standalone stdio protocol tests; the native execution/source
 profile explicitly refuses unsupported Java 21 secure-directory filesystems. Exact accepted

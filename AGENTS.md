@@ -156,6 +156,16 @@ source/target revalidation, with a durable intent and target reservation before 
 outcome preserves recovery state and never triggers automatic replay/reset. Successful integration
 is a local Git result, not a push, test pass or independent verification of model-written code.
 
+M17's first UI slice reorganizes the existing execution APIs into a conversation workspace,
+session tabs, settings and an execution inspector. Drafts and reading positions are presentation
+state, not authority: do not cache grants or review confirmations as permission to act. Preserve
+project/session/run identity and let a newer user navigation supersede an older awaited response.
+Restore the saved SSE cursor even when a cached status is terminal; a status poll may precede
+the final event. Closing a tab does not cancel its task, retire an uncertain request or release
+execution ownership. Keep workflow attempt identity intact when restoring a cached session.
+Do not present artifact viewing as a workspace file API or logs as an interactive PTY terminal.
+Attachment, file-tree/diff and terminal features require their own actual service implementation.
+
 ## Architecture
 
 - Use Java 21 and the checked-in Maven Wrapper. Keep dependency and plugin versions in the parent POM.
@@ -252,3 +262,12 @@ failed-node takeover, dependency freeze, historical ownership and restart. Use r
 repositories for private-index snapshots, clean integration, conflicts, stale-review refusal and
 uncertain-apply recovery. Distinguish fixture-authored changes from model-authored work. Inspect
 actual Collaboration desktop/mobile browser evidence and preserve all platform limitations.
+
+For M17, run the complete browser suite against freshly packaged Web/server assets, including
+`apps/web/tests/workspace.spec.ts`, and record the exact tested revision. Component-only or
+fixture-response layout checks do not replace real-backend approval/recovery/navigation tests.
+Inspect the whole workspace in four themes and Chinese mobile layout, including keyboard pane
+resizing, draft/scroll restoration, tab closure during approval and rapid navigation. Keep actual
+Mac Dock rendering and title-bar/window-control interaction separate from source icon checks,
+headless lifecycle tests and Linux browser evidence. Native artifacts require their own exact-source
+four-target gates. Never relabel earlier M16 results as acceptance of the M17 source.

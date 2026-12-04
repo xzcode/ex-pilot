@@ -91,7 +91,9 @@ jobs:
             apps/desktop/src-tauri/target/release/deps
             apps/desktop/src-tauri/target/release/.fingerprint
           key: native-${{ runner.os }}-${{ runner.arch }}-rust1.100.1-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}-${{ github.sha }}
-          restore-keys: native-${{ runner.os }}-${{ runner.arch }}-rust1.100.1-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}-
+          restore-keys: |
+            native-${{ runner.os }}-${{ runner.arch }}-rust1.100.1-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}-
+            native-${{ runner.os }}-${{ runner.arch }}-rust1.100.1-
       - name: Install Linux desktop dependencies
         if: runner.os == 'Linux'
         run: |
@@ -111,6 +113,9 @@ jobs:
       - name: Install desktop CLI
         working-directory: apps/desktop
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify macOS icon framing export
+        if: runner.os == 'macOS'
+        run: node scripts/generate-macos-icon.mjs --check
       - name: Prepare self-contained runtime
         run: python scripts/prepare-desktop.py
       - name: Test native navigation boundary
@@ -205,7 +210,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ex-pilot-desktop-m16-${{ matrix.os }}
+          name: ex-pilot-desktop-m17-${{ matrix.os }}
           path: |
             target/desktop-downloads/EX-Pilot-*
             apps/desktop/src-tauri/resources/manifest.json

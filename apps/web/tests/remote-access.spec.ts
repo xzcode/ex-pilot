@@ -1,3 +1,4 @@
+import { setPreferences, openSettings } from './support/navigation'
 import { serverJar } from './support/server'
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
@@ -113,9 +114,9 @@ test('paired devices enforce scoped roles, mobile approval/cancel, durable repla
   const approval = (await local<Approval[]>('/runs/' + approvalRun.run.id + '/approvals'))[0]
 
   await page.goto(base)
-  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('en')
-  await page.getByRole('combobox',{name:/^(Theme|主题)$/}).selectOption('gray')
-  await page.getByRole('button',{name:'Remote access',exact:true}).click()
+  await setPreferences(page, { language: 'en' })
+  await setPreferences(page, { theme: 'gray' })
+  await openSettings(page, 'access')
   let panel = page.locator('.access-panel')
   await expect(panel).toContainText(remote)
   await panel.getByRole('button',{name:'Pair a device',exact:true}).click()
@@ -128,7 +129,7 @@ test('paired devices enforce scoped roles, mobile approval/cancel, durable repla
   expect(token.length).toBeGreaterThan(32)
   await privateStorage(page,[token])
   await panel.getByRole('button',{name:'Back to console',exact:true}).click()
-  await page.getByRole('button',{name:'Remote access',exact:true}).click()
+  await openSettings(page, 'access')
   panel = page.locator('.access-panel')
   await expect(panel.locator('.access-code')).toHaveCount(0)
 
@@ -243,7 +244,7 @@ test('paired devices enforce scoped roles, mobile approval/cancel, durable repla
   await expect(viewer.getByRole('heading',{name:'Connect this device',exact:true})).toBeVisible()
   expect((await local<AccessDevice[]>('/access/devices')).find(value => value.id === viewerAuth.device.id)?.revokedAt).toBeTruthy()
   await page.bringToFront()
-  await page.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('zh')
+  await setPreferences(page, { language: 'zh' })
   await expect(panel.getByRole('heading',{name:'远程访问',exact:true})).toBeVisible()
   await page.screenshot({path:test.info().outputPath('m9-access-devices-zh.png'),fullPage:true})
   expect(localInfoRequests).toEqual([])

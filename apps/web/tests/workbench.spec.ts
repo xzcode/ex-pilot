@@ -1,3 +1,4 @@
+import { setPreferences, openSettings, openProjectTool, showInspector, showRuntimeDetails } from './support/navigation'
 import { test,expect,type Page } from '@playwright/test'
 import { spawn,execFileSync,type ChildProcess } from 'node:child_process'
 import { mkdtemp,mkdir,writeFile,rm } from 'node:fs/promises'
@@ -26,7 +27,7 @@ async function api<T>(path:string,body?:unknown):Promise<T>{
   return response.json()
 }
 async function openWorkbench(page:Page){
-  await page.getByRole('button',{name:'Agent workbench',exact:true}).first().click()
+  await openSettings(page, 'workbench')
   await expect(page.getByRole('heading',{name:'Agent workbench',exact:true})).toBeVisible()
 }
 test.beforeAll(async()=>{
@@ -189,6 +190,7 @@ test('configured native agent renders streamed safe Markdown, audits auto reads,
   await context.grantPermissions(['clipboard-read','clipboard-write'])
   await page.goto(base)
   await page.getByRole('button',{name:/Workbench project/}).click()
+  await openProjectTool(page, 'workspace')
   await page.getByRole('button',{name:'Authorize workspace',exact:true}).click()
   await page.getByLabel('Enter the exact registered workspace path to grant execution',{exact:false}).fill(workspace)
   await page.locator('form.notice').getByRole('button',{name:'Authorize workspace',exact:true}).click()
@@ -201,7 +203,8 @@ test('configured native agent renders streamed safe Markdown, audits auto reads,
   await page.locator('.composer textarea').fill('Read fixture.md and explain the result.')
   await page.getByRole('button',{name:'Start run',exact:true}).click()
   await expect(page.locator('.run-detail>.section-title')).toContainText('Succeeded',{timeout:20000})
-  const sourceId=(await page.locator('.run-detail>.detail-meta code').textContent())!
+  await showInspector(page)
+  const sourceId=(await page.locator('.run-detail .inspector-overview > .detail-meta code').textContent())!
   const transcript=page.getByRole('region',{name:'Conversation',exact:true})
   await expect(transcript.getByRole('heading',{name:'Fixture answer',exact:true})).toBeVisible()
   await expect(transcript.locator('strong')).toHaveText('Verified')
@@ -229,6 +232,7 @@ test('configured native agent renders streamed safe Markdown, audits auto reads,
   const updated=await api<WorkbenchSnapshot>('/workbench'),newProfile=updated.templates[0]!.runtimeId
   expect(newProfile).not.toBe(originalProfile)
   await page.getByRole('button',{name:'Back to workspace',exact:true}).click()
+  await showRuntimeDetails(page)
   await expect(page.locator('.composer .chat-profile')).toContainText('native-workbench-fixture')
   await page.getByRole('button',{name:'Follow up',exact:true}).click()
   await expect(page.locator('.chat-followup-context')).toContainText('Fixture answer')
@@ -259,8 +263,9 @@ test('configured native agent renders streamed safe Markdown, audits auto reads,
   await expect(page.locator('.pending-followup')).toBeVisible()
   await page.getByRole('button',{name:'Check follow-up submission',exact:true}).click()
   await expect(page.locator('.pending-followup')).toHaveCount(0)
-  await expect(page.locator('.run-detail>.detail-meta code')).toHaveText(accepted.attempt.run.id)
+  await expect(page.locator('.run-detail .inspector-overview > .detail-meta code')).toHaveText(accepted.attempt.run.id)
   await expect(page.locator('.run-detail>.section-title')).toContainText('Succeeded')
+  await showRuntimeDetails(page)
   await expect(page.locator('.composer .chat-profile')).toContainText('native-workbench-alternate')
   expect(posts).toHaveLength(3);expect(new Set(posts.map(item=>item.key)).size).toBe(1);expect(new Set(posts.map(item=>item.body)).size).toBe(1)
   expect(requests).toHaveLength(3);expect(requests[2]?.model).toBe('native-workbench-alternate')
@@ -270,9 +275,10 @@ test('configured native agent renders streamed safe Markdown, audits auto reads,
   await page.getByText('Inspect complete submitted input',{exact:true}).click()
   await expect(page.locator('.chat-followup-context')).toContainText('Fixture answer')
   await page.getByText('Inspect complete submitted input',{exact:true}).click()
-  await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('zh')
-  await page.getByRole('combobox',{name:'主题',exact:true}).selectOption('black')
+  await setPreferences(page, { language: 'zh' })
+  await setPreferences(page, { theme: 'black' })
   await page.setViewportSize({width:390,height:844})
+  await showInspector(page)
   await expect(page.getByRole('heading',{name:'用量与耗时',exact:true})).toBeVisible()
   await page.screenshot({path:test.info().outputPath('m14-conversation-zh-mobile.png'),fullPage:true})
   expect(errors).toEqual([]);expect(fixtureErrors).toEqual([])

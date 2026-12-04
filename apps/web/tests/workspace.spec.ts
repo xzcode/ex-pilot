@@ -1,0 +1,163 @@
+import { test, expect, type Page } from '@playwright/test'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { mkdtemp, mkdir, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { once } from 'node:events'
+import { serverJar } from './support/server'
+import type { Project, Session, ManagedRun } from '../src/api'
+
+let server:ChildProcess|undefined, temporary:string, base:string, log=''
+let project:Project, otherProject:Project, first:Session, second:Session, other:Session
+async function api<T>(path:string,body?:unknown):Promise<T>{
+  const response=await fetch(base+'/api/v1'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+  if(!response.ok)throw new Error('Workspace fixture: '+path+' '+response.status)
+  return response.json()
+}
+test.beforeAll(async()=>{
+  temporary=await mkdtemp(join(tmpdir(),'ex-pilot-workspace-'))
+  await mkdir(join(temporary,'app'));await mkdir(join(temporary,'other'))
+  server=spawn('java',['-jar',serverJar,'--server.address=127.0.0.1','--server.port=0','--execvori.database.path='+join(temporary,'workspace.db')],{stdio:['ignore','pipe','pipe']})
+  server.stdout?.on('data',chunk=>{log+=chunk.toString()});server.stderr?.on('data',chunk=>{log+=chunk.toString()})
+  const deadline=Date.now()+45_000
+  while(Date.now()<deadline){
+    if(server.exitCode!==null)throw new Error('Workspace server exited: '+log)
+    const port=log.match(/Netty started on port (\d+)/)?.[1]
+    if(port){base='http://127.0.0.1:'+port;try {if((await fetch(base+'/actuator/health')).ok)break}catch{/* starting */}}
+    await new Promise(resolve=>setTimeout(resolve,150))
+  }
+  if(!base)throw new Error('Workspace server not ready: '+log)
+  project=await api<Project>('/projects',{name:'Desktop workspace',workspace:join(temporary,'app')})
+  otherProject=await api<Project>('/projects',{name:'Another project',workspace:join(temporary,'other')})
+  first=await api<Session>('/sessions',{projectId:project.id,runtimeId:'stub'})
+  second=await api<Session>('/sessions',{projectId:project.id,runtimeId:'stub'})
+  other=await api<Session>('/sessions',{projectId:otherProject.id,runtimeId:'stub'})
+})
+test.afterAll(async()=>{
+  if(server&&server.exitCode===null&&server.signalCode===null){const done=once(server,'exit');server.kill('SIGTERM');const force=setTimeout(()=>server?.kill('SIGKILL'),10_000);try{await done}finally{clearTimeout(force)}}
+  if(temporary)await rm(temporary,{recursive:true,force:true})
+})
+async function selectSession(page:Page,value:Session){await page.locator('.sidebar .nav-item').filter({hasText:value.id.slice(0,8)}).click()}
+async function appearance(page:Page,theme:string){
+  await page.getByTestId('open-appearance').click()
+  const dialog=page.getByRole('dialog',{name:'Appearance',exact:true})
+  await dialog.getByRole('combobox',{name:'Theme',exact:true}).selectOption(theme)
+  await dialog.getByRole('button',{name:'Close',exact:true}).click()
+}
+test('conversation workspace preserves drafts, selection, scroll and pane preferences across session tabs',async({page})=>{
+  await page.setViewportSize({width:1440,height:980})
+  await page.goto(base)
+  await expect(page.getByRole('heading',{name:'What will you build next?'})).toBeVisible()
+  await page.locator('.sidebar .nav-item').filter({hasText:'Desktop workspace'}).click()
+  await selectSession(page,first)
+  await expect(page.locator('.conversation-head h2')).toHaveText('Desktop workspace')
+  await expect(page.locator('.workflow-panel')).not.toBeVisible()
+  await expect(page.locator('.engineering-panel')).not.toBeVisible()
+  const composer=page.locator('.composer>form>textarea')
+  await composer.fill('First session draft — preserve this while I compare another task.')
+  await selectSession(page,second)
+  await composer.fill('Second independent draft.')
+  await page.locator('.session-tab-select').filter({hasText:first.id.slice(0,8)}).click()
+  await expect(composer).toHaveValue('First session draft — preserve this while I compare another task.')
+  await appearance(page,'gray')
+  await expect(composer).toHaveValue('First session draft — preserve this while I compare another task.')
+  await page.locator('.session-tab-select').filter({hasText:second.id.slice(0,8)}).click()
+  await expect(composer).toHaveValue('Second independent draft.')
+  const separator=page.getByRole('separator',{name:'Project sidebar width'})
+  await separator.focus();await page.keyboard.press('ArrowRight');await page.keyboard.press('Shift+ArrowRight')
+  await expect(separator).toHaveAttribute('aria-valuenow','302')
+  const right=page.getByRole('separator',{name:'Execution details width'})
+  await right.focus();await page.keyboard.press('ArrowLeft')
+  await expect(right).toHaveAttribute('aria-valuenow','354')
+  await page.locator('.sidebar .nav-item').filter({hasText:'Another project'}).click()
+  await selectSession(page,other);await composer.fill('A different project stays independent.')
+  await page.locator('.session-tab-select').filter({hasText:second.id.slice(0,8)}).click()
+  await expect(page.locator('.conversation-head h2')).toHaveText('Desktop workspace')
+  await expect(composer).toHaveValue('Second independent draft.')
+  await composer.fill('A real stub task for the redesigned workspace')
+  await composer.press('Control+Enter')
+  await expect(page.locator('.chat-workspace')).toHaveAttribute('data-run-state','SUCCEEDED',{timeout:15_000})
+  await expect(page.locator('.chat-user-text')).toHaveText('A real stub task for the redesigned workspace')
+  await composer.fill('Draft after the completed task')
+  const runId=await page.locator('.run-detail .detail-meta code').textContent()
+  await page.locator('.inspector-tabs').getByRole('button',{name:'Activity log',exact:true}).click()
+  await expect(page.locator('.inspector-activity .event').filter({hasText:'RUN_FINISHED'})).toHaveCount(1)
+  await page.locator('.session-tab-select').filter({hasText:first.id.slice(0,8)}).click()
+  await page.locator('.session-tab-select').filter({hasText:second.id.slice(0,8)}).click()
+  await expect(composer).toHaveValue('Draft after the completed task')
+  await expect(page.locator('.run-detail .detail-meta code')).toHaveText(runId!)
+  await expect(page.locator('.inspector-activity')).toBeVisible()
+  await expect(page.locator('.inspector-activity .event').filter({hasText:'RUN_FINISHED'})).toHaveCount(1)
+  const longPrompt='A scrollable conversation\n'+Array.from({length:70},(_,i)=>'Review point '+(i+1)+': keep this part of the conversation available.').join('\n')
+  const longRun=await api<ManagedRun>('/runs',{sessionId:first.id,prompt:longPrompt,scenario:'normal'})
+  await page.locator('.session-tab-select').filter({hasText:first.id.slice(0,8)}).click()
+  await page.getByRole('button',{name:'Refresh',exact:true}).click()
+  await page.locator('.run-item').filter({hasText:'A scrollable conversation'}).click()
+  await expect(page.locator('.chat-workspace')).toHaveAttribute('data-run-state','SUCCEEDED',{timeout:15_000})
+  const reading=page.locator('.conversation-scroll')
+  await reading.evaluate(element=>{element.scrollTop=140})
+  await expect.poll(()=>reading.evaluate(element=>Math.round(element.scrollTop))).toBe(140)
+  await page.getByTestId('open-settings').click()
+  await page.getByRole('button',{name:'Back to conversation',exact:true}).click()
+  await expect.poll(()=>reading.evaluate(element=>Math.round(element.scrollTop))).toBe(140)
+  await page.getByTestId('open-settings').click()
+  await expect(page.getByRole('heading',{name:'Settings',exact:true})).toBeVisible()
+  await page.locator('.session-tab-select').filter({hasText:second.id.slice(0,8)}).click()
+  await page.locator('.session-tab-select').filter({hasText:first.id.slice(0,8)}).click()
+  await expect(page.locator('.run-detail .detail-meta code')).toHaveText(longRun.run.id)
+  await expect.poll(()=>reading.evaluate(element=>Math.round(element.scrollTop))).toBe(140)
+  await page.locator('.session-tab-select').filter({hasText:second.id.slice(0,8)}).click()
+  for(const theme of ['gray','black','white','soft']){
+    await appearance(page,theme)
+    await expect(page.locator('html')).toHaveAttribute('data-theme',theme)
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+    await page.screenshot({path:test.info().outputPath('workspace-'+theme+'.png')})
+  }
+  expect(await page.evaluate(()=>Object.keys(localStorage).sort())).toEqual(['execvori.theme'])
+  await page.reload()
+  await expect(page.getByRole('separator',{name:'Project sidebar width'})).toHaveAttribute('aria-valuenow','302')
+})
+
+test('closing a session tab keeps its active task and pending approval reachable',async({page})=>{
+  await page.setViewportSize({width:1440,height:900});await page.goto(base)
+  await page.locator('.sidebar .nav-item').filter({hasText:'Desktop workspace'}).click();await selectSession(page,first)
+  const run=await api<ManagedRun>('/runs',{sessionId:first.id,prompt:'Review this approval in the new workspace',scenario:'approval'})
+  await page.getByRole('button',{name:'Refresh',exact:true}).click()
+  await page.locator('.run-item').filter({hasText:'Review this approval in the new workspace'}).click()
+  await expect(page.locator('.approval')).toHaveAttribute('data-status','PENDING',{timeout:15_000})
+  await page.getByRole('button',{name:'Close session tab · Desktop workspace · '+first.id.slice(0,8),exact:true}).click()
+  expect((await api<ManagedRun>('/runs/'+run.run.id)).run.state).toBe('WAITING_APPROVAL')
+  await selectSession(page,first)
+  await page.locator('.run-item').filter({hasText:'Review this approval in the new workspace'}).click()
+  page.once('dialog',dialog=>dialog.accept())
+  await page.getByRole('button',{name:'Approve',exact:true}).click()
+  await expect(page.locator('.chat-workspace')).toHaveAttribute('data-run-state','SUCCEEDED',{timeout:15_000})
+  await page.locator('.inspector-tabs').getByRole('button',{name:'Output files'}).click()
+  await expect(page.locator('.inspector-artifacts')).toBeVisible()
+})
+
+test('mobile navigation and appearance keep the composer accessible without page overflow',async({page})=>{
+  await page.setViewportSize({width:390,height:844});await page.goto(base)
+  await expect(page.locator('.sidebar')).not.toBeVisible()
+  await page.getByRole('button',{name:'Toggle project sidebar',exact:true}).click()
+  await page.locator('.sidebar .nav-item').filter({hasText:'Desktop workspace'}).click();await selectSession(page,second)
+  await expect(page.locator('.sidebar')).not.toBeVisible()
+  const composer=page.locator('.composer>form>textarea');await composer.fill('手机端草稿保留')
+  await page.getByTestId('open-appearance').click()
+  const dialog=page.getByRole('dialog',{name:'Appearance',exact:true})
+  await dialog.getByRole('combobox',{name:'Language',exact:true}).selectOption('zh')
+  await page.getByRole('dialog').getByRole('button',{name:'关闭',exact:true}).click()
+  await expect(composer).toHaveValue('手机端草稿保留')
+  await page.getByRole('button',{name:'显示或隐藏执行详情',exact:true}).click()
+  await expect(page.locator('.execution-inspector')).toBeVisible()
+  await page.locator('.inspector-header').getByRole('button',{name:'显示或隐藏执行详情'}).click()
+  await expect(composer).toBeVisible()
+  await page.getByRole('button',{name:'显示或隐藏项目侧栏',exact:true}).click()
+  await page.getByTestId('open-settings').click()
+  await expect(page.locator('.sidebar')).not.toBeVisible()
+  await expect(page.getByRole('heading',{name:'设置',exact:true})).toBeVisible()
+  await page.getByRole('button',{name:'返回对话',exact:true}).click()
+  await expect(composer).toHaveValue('手机端草稿保留')
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+  await page.screenshot({path:test.info().outputPath('workspace-mobile-zh.png')})
+})

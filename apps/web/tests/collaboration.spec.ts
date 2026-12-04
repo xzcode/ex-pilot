@@ -1,3 +1,4 @@
+import { hideSidebar, setPreferences, openProjectTool, showSidebar } from './support/navigation'
 import { test,expect,type Page } from '@playwright/test'
 import { spawn,execFileSync,type ChildProcess } from 'node:child_process'
 import { mkdtemp,mkdir,writeFile,readFile,rm } from 'node:fs/promises'
@@ -29,9 +30,9 @@ async function api<T>(path:string,body?:unknown):Promise<T>{
   return response.json()
 }
 function git(workspace:string,...args:string[]){return execFileSync('git',['-C',workspace,...args],{env:fixtureEnv,encoding:'utf8'}).trim()}
-async function chooseProject(page:Page,name:string){await page.locator('.sidebar .nav-item').filter({has:page.getByText(name,{exact:true})}).click()}
+async function chooseProject(page:Page,name:string){await showSidebar(page);await page.locator('.sidebar .nav-item').filter({has:page.getByText(name,{exact:true})}).click()}
 async function openCollaboration(page:Page){
-  await page.getByRole('button',{name:'Agent collaboration',exact:true}).click()
+  await openProjectTool(page, 'collaboration')
   await expect(page.getByRole('heading',{name:'Agent collaboration',exact:true})).toBeVisible()
 }
 async function fixture(name:string,recovery=false){
@@ -193,12 +194,13 @@ test('generated DAG allocation, native approval gates and reviewed Git integrati
   expect(await readFile(join(target.workspace,'beta.txt'),'utf8')).toBe(betaText)
   for(const item of workerStatus){expect(git(item.workspace,'status','--porcelain=v1')).toBe(item.status);expect(git(item.workspace,'rev-parse','HEAD')).toBe(item.head)}
   for(const theme of ['black','gray','white','soft']){
-    await page.getByRole('combobox',{name:'Theme',exact:true}).selectOption(theme)
+    await setPreferences(page, { theme: theme })
     await expect(page.locator('html')).toHaveAttribute('data-theme',theme)
     await review.screenshot({path:testInfo.outputPath('m16-integration-en-'+theme+'.png')})
   }
-  await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('zh')
+  await setPreferences(page, { language: 'zh' })
   await page.setViewportSize({width:390,height:844})
+  await hideSidebar(page)
   await expect(page.getByRole('heading',{name:'Agent 协作',exact:true})).toBeVisible()
   await expect(review).toContainText('分支整合已完成')
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true)
@@ -238,6 +240,7 @@ test('failure takeover keeps history, recovers the exact lost submission and ref
   await panel.getByRole('button',{name:'Back to project',exact:true}).click()
   await page.locator('.sidebar .nav-item').filter({hasText:'Planning Agent ·'}).first().click()
   await expect(page.getByRole('button',{name:'Start run',exact:true})).toBeDisabled()
+  await openProjectTool(page, 'workflows')
   await expect(page.locator('.workflow-panel').getByRole('button',{name:'New workflow',exact:true})).toBeDisabled()
   await page.reload()
   await page.getByRole('button',{name:'Open pending collaboration',exact:true}).click()
