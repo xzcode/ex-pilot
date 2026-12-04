@@ -150,7 +150,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ex-pilot-m16-collaboration-evidence-${{ matrix.os }}
+          name: ex-pilot-m17-workspace-evidence-${{ matrix.os }}
           path: |
             **/target/surefire-reports/
             target/smoke/
@@ -175,10 +175,10 @@ jobs:
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ex-pilot-m16-collaboration-candidate-java21
+          name: ex-pilot-m17-workspace-candidate-java21
           path: |
-            execvori-server/target/execvori-server-0.16.0-SNAPSHOT.jar
-            execvori-cli/target/execvori-cli-0.16.0-SNAPSHOT.jar
+            execvori-server/target/execvori-server-0.17.0-SNAPSHOT.jar
+            execvori-cli/target/execvori-cli-0.17.0-SNAPSHOT.jar
             docs/product-quality.md
             docs/team-services.md
             docs/agent-workbench.md
