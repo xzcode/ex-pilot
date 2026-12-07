@@ -211,7 +211,7 @@ onUnmounted(()=>{disposed=true;++epoch;clearSecret();closeQuick()})
         <div class="quick-presets"><button v-for="preset in apiPresets" :key="preset.id" type="button" :class="{active:quick.preset===preset.id}" :aria-pressed="quick.preset===preset.id" :disabled="blocked" @click="selectApiPreset(preset.id)">{{preset.name||t('workbenchQuickCustom')}}</button></div>
         <fieldset :disabled="blocked">
           <template v-if="quick.preset==='custom'"><label>{{t('workbenchName')}}<input v-model="quick.name" required maxlength="120"></label><label>{{t('workbenchEndpoint')}}<input v-model="quick.endpoint" required type="url" maxlength="2048" spellcheck="false"></label></template>
-          <label v-if="quick.preset!=='custom'">{{t('workbenchModelName')}}<select v-model="quick.model"><option v-for="id in quickModels" :key="id" :value="id">{{id}}</option><option value="custom">{{t('workbenchQuickCustomModel')}}</option></select></label>
+          <label v-if="quick.preset!=='custom'">{{t('workbenchModelName')}}<select v-model="quick.model" :aria-label="t('workbenchModelName')"><option v-for="id in quickModels" :key="id" :value="id">{{id}}</option><option value="custom">{{t('workbenchQuickCustomModel')}}</option></select></label>
           <label v-if="quick.preset==='custom'||quick.model==='custom'">{{t('workbenchQuickCustomModel')}}<input v-model="quick.customModel" required maxlength="256" spellcheck="false"></label>
           <label>{{t('workbenchApiKey')}}<input v-model="quick.apiKey" type="password" :required="quick.preset==='custom'" maxlength="8192" autocomplete="new-password" spellcheck="false"></label>
           <small>{{t('workbenchQuickKeyNote')}}</small>

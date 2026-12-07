@@ -1,4 +1,4 @@
-import { setPreferences, openProjectTool, showInspector, showRuntimeDetails } from './support/navigation'
+import { setPreferences, openSettings, openProjectTool, showInspector, showRuntimeDetails } from './support/navigation'
 import { serverJar } from './support/server'
 import { rejectNextSubmissionCapability } from './support/submissions'
 import { test, expect } from '@playwright/test'
@@ -114,8 +114,12 @@ test('native browser pauses after an approved write, resumes once after a lost r
   page.on('pageerror', error => pageErrors.push(error.message))
   await page.goto(base)
   await setPreferences(page, { language: 'en' })
+  // Runtime diagnostics now live in Agent workbench, not the project sidebar.
+  await openSettings(page, 'workbench')
   await page.locator('.runtimes > summary').click()
   await expect(page.locator('.runtime-row').filter({hasText: 'native-api'})).toContainText(endpoint)
+  await page.getByTestId('open-settings').click()
+  await expect(page.locator('.settings-navigation')).not.toBeVisible()
   await page.getByRole('button', {name: 'New project', exact: true}).first().click()
   await page.getByLabel('Project name').fill('Native browser acceptance')
   await page.getByLabel('Absolute workspace path').fill(workspace)
