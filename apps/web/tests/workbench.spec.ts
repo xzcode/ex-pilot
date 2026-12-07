@@ -92,6 +92,7 @@ test('provider, model and template configuration persists without exposing secre
   await editor.getByLabel('Display name',{exact:true}).fill('Local API')
   await editor.locator('input[type=url]').fill(endpoint)
   await editor.locator('input[type=password]').fill(fixtureKey)
+  await editor.getByText('Advanced settings',{exact:true}).click()
   await editor.getByLabel('Allow unencrypted HTTP to a numeric loopback address',{exact:true}).check()
   await editor.getByRole('button',{name:'Save configuration',exact:true}).click()
   await expect(page.getByRole('status')).toContainText('Configuration saved')
@@ -157,6 +158,7 @@ test('stale and unconfirmed configuration writes require reload instead of silen
   editor=page.locator('.workbench-editor')
   await editor.getByLabel('Display name',{exact:true}).fill('Unconfirmed local provider')
   await editor.locator('input[type=url]').fill(endpoint)
+  await editor.getByText('Advanced settings',{exact:true}).click()
   await editor.getByLabel('Allow unencrypted HTTP to a numeric loopback address',{exact:true}).check()
   let submissions=0
   page.on('request',request=>{if(request.method()==='POST'&&request.url()===base+'/api/v1/workbench/providers')submissions++})
