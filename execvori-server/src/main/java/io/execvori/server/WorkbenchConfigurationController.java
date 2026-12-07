@@ -44,6 +44,18 @@ class WorkbenchConfigurationController {
         return blocking(() -> workbench.saveProvider(input));
     }
 
+    @PostMapping(value = "/quick-agent", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Mono<Snapshot> quickAgent(@RequestBody JsonNode body) {
+        object(body, Set.of("expectedRevision", "preset", "model", "apiKey", "endpoint", "name"));
+        long revision = revision(body);
+        String preset = text(body, "preset", null, 32);
+        String model = text(body, "model", "", 256);
+        String key = text(body, "apiKey", null, 8192, true);
+        String endpoint = text(body, "endpoint", "", 2048);
+        String name = text(body, "name", "", 120);
+        return blocking(() -> workbench.quickAgent(revision, preset, model, key, endpoint, name));
+    }
+
     @PostMapping(value = "/providers/{id}/delete", consumes = MediaType.APPLICATION_JSON_VALUE)
     Mono<Snapshot> deleteProvider(@PathVariable UUID id, @RequestBody JsonNode body) {
         object(body, Set.of("expectedRevision"));

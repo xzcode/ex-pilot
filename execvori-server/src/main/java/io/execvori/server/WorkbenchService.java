@@ -126,6 +126,62 @@ final class WorkbenchService implements AutoCloseable {
         return commit(providers, models, templates, profiles);
     }
 
+    // One catalog transaction: quick setup cannot leave a provider without its
+    // initial model or silently create duplicates after a stale response.
+    synchronized Snapshot quickAgent(long expectedRevision, String preset, String modelIdentifier, String apiKey,
+                                     String customEndpoint, String customName) {
+        expected(expectedRevision);
+        final boolean cli = Set.of("codex", "claude-code", "opencode").contains(preset);
+        String kind = cli ? preset : "native-api";
+        String name;
+        String endpoint = "", environment = "", executable = "", credential = "";
+        if (cli) {
+            if (!modelIdentifier.isEmpty() || apiKey != null || !customEndpoint.isEmpty() || !customName.isEmpty()) {
+                throw new IllegalArgumentException("Detected CLI setup does not accept overrides or API credentials");
+            }
+            name = switch (preset) {
+                case "codex" -> "Codex";
+                case "claude-code" -> "Claude Code";
+                default -> "OpenCode";
+            };
+            executable = findExecutable(preset.equals("claude-code") ? "claude" : preset);
+            if (executable == null) throw new IllegalArgumentException("This CLI was not detected. Use advanced setup for a custom executable.");
+            if (state.providers().values().stream().anyMatch(p -> p.kind().equals(kind))) {
+                throw new StoreConflictException("This CLI is already configured; select its existing model or edit its provider.");
+            }
+        } else {
+            switch (preset) {
+                case "openai" -> { name = "OpenAI"; endpoint = "https://api.openai.com/v1/chat/completions"; environment = "OPENAI_API_KEY"; }
+                case "deepseek" -> { name = "DeepSeek"; endpoint = "https://api.deepseek.com/chat/completions"; environment = "DEEPSEEK_API_KEY"; }
+                case "custom" -> { name = customName.strip(); endpoint = customEndpoint.strip(); environment = ""; }
+                default -> throw new IllegalArgumentException("Unsupported quick setup preset");
+            }
+            if (!preset.equals("custom") && (!customName.isEmpty() || !customEndpoint.isEmpty())) {
+                throw new IllegalArgumentException("A fixed API preset does not accept endpoint overrides");
+            }
+            credential = apiKey == null ? "" : apiKey;
+            if (credential.isBlank() && (environment.isEmpty() || System.getenv(environment) == null || System.getenv(environment).isBlank())) {
+                throw new IllegalArgumentException("Supply an API key or configure the preset's credential environment first");
+            }
+        }
+        Instant now = Instant.now();
+        Provider provider = new Provider(UUID.randomUUID(), 1, name, kind, true, endpoint, environment,
+                credential, false, executable, List.of(), 30, 300, now, now);
+        validateProvider(provider);
+        String identifier = modelIdentifier.strip();
+        String label = cli ? name : identifier.length() <= 120 ? identifier : identifier.substring(0, 120);
+        Model model = new Model(UUID.randomUUID(), 1, provider.id(), label, identifier, 8, 24,
+                100000, 4096, 30, null, null, "USD", runtimeId(), now, now);
+        validateModel(provider, model);
+        Map<UUID, Provider> providers = new LinkedHashMap<>(state.providers());
+        Map<UUID, Model> models = new LinkedHashMap<>(state.models());
+        Map<String, Profile> profiles = new LinkedHashMap<>(state.profiles());
+        providers.put(provider.id(), provider);
+        models.put(model.id(), model);
+        addProfile(profiles, provider, model, null);
+        return commit(providers, models, state.templates(), profiles);
+    }
+
     synchronized Snapshot deleteProvider(UUID id, long expectedRevision) {
         expected(expectedRevision);
         provider(id);
