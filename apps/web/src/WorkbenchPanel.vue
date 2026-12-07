@@ -259,7 +259,7 @@ onUnmounted(()=>{disposed=true;++epoch;clearSecret();closeQuick()})
             <template v-else>
               <label>{{t('workbenchExecutable')}}<input v-model="provider.executable" maxlength="4096" :placeholder="provider.kind==='claude-code'?'claude':provider.kind" spellcheck="false"></label>
               <button v-if="canChooseNative" type="button" :disabled="blocked" @click="pickExecutable">{{t('workspaceChooseExecutable')}}</button>
-              <details><summary>{{t('workbenchAdvanced')}}</summary><label>{{t('workbenchArguments')}}<textarea v-model="provider.arguments" rows="4" maxlength="16384" spellcheck="false"></textarea><small>{{t('workbenchArgumentsNote')}}</small></details></label>
+              <details><summary>{{t('workbenchAdvanced')}}</summary><label>{{t('workbenchArguments')}}<textarea v-model="provider.arguments" rows="4" maxlength="16384" spellcheck="false"></textarea><small>{{t('workbenchArgumentsNote')}}</small></label></details>
             </template>
             <details><summary>{{t('workbenchTimeouts')}}</summary><div class="workbench-fields"><label>{{t('workbenchStartup')}}<input v-model.number="provider.startupTimeoutSeconds" type="number" min="1" max="300" required></label><label>{{t('workbenchRunTimeout')}}<input v-model.number="provider.runTimeoutSeconds" type="number" min="1" max="86400" required></label></div></details>
           </fieldset>
