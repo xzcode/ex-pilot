@@ -1,0 +1,67 @@
+name: Owner-approved icon release publication
+on:
+  push:
+    branches: [release-control/icon-20261207]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'xzcode/ex-pilot'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Verify immutable candidate and publish preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_PLAN: '{"id":468765306,"tag":"v0.17.0-preview.1","target":"v0.17.0-preview.1","sha":"e3042df5be723540256df40cb693120043c8341d","count":9,"runs":[[47276601671,"e3042df5be723540256df40cb693120043c8341d","Build and smoke"],[47276601882,"e3042df5be723540256df40cb693120043c8341d","Native desktop packages"],[47280175278,null,"Prepare preview release"]],"checks":["SHA256SUMS"],"suffix":["-linux-x64.deb","-macos-arm64.dmg","-macos-x64.dmg","-windows-x64.exe"],"title":null,"repo":"ex-pilot"}'
+        run: |
+          python3 - <<'PY_RELEASE'
+          import json,os,re,subprocess,pathlib,tempfile,hashlib
+          def gh(*args):
+           return subprocess.check_output(['gh',*args],text=True)
+          def api(path):return json.loads(gh('api','repos/'+repo+'/'+path))
+          repo=os.environ['GITHUB_REPOSITORY']; p=json.loads(os.environ['RELEASE_PLAN'])
+          assert repo=='xzcode/'+p['repo'] and os.environ['GITHUB_REF']=='refs/heads/release-control/icon-20261207'
+          r=api('releases/'+str(p['id']))
+          assert r['draft'] and r['tag_name']==p['tag'] and r['target_commitish']==p['sha'],'Draft identity changed'
+          for rid,sha,name in p['runs']:
+           run=api('actions/runs/'+str(rid))
+           assert run['name']==name and run['status']=='completed' and run['conclusion']=='success',run['html_url']
+           if sha:assert run['head_sha']==sha,'Workflow source mismatch'
+           print('Verified:',run['html_url'])
+          assets={a['name']:a for a in r['assets']}
+          assert len(assets)==p['count'] and all(a['state']=='uploaded' and a['size']>0 and re.fullmatch(r'sha256:[0-9a-f]{64}',a['digest'] or '') for a in assets.values())
+          verified=set()
+          with tempfile.TemporaryDirectory() as temp:
+           for name in p['checks']:
+            assert name in assets
+            # Download only the existing checksum evidence, not the large installers.
+            out=pathlib.Path(temp)/name
+            with out.open('wb') as f:
+             subprocess.run(['gh','api','repos/'+repo+'/releases/assets/'+str(assets[name]['id']),'-H','Accept: application/octet-stream'],stdout=f,check=True)
+            assert hashlib.sha256(out.read_bytes()).hexdigest()==assets[name]['digest'][7:],'Checksum asset digest mismatch'
+            for line in out.read_text().splitlines():
+             if not line.strip():continue
+             m=re.fullmatch(r'([0-9a-fA-F]{64})\s+\*?(.+)',line.strip())
+             assert m,line
+             filename=pathlib.PurePosixPath(m[2]).name
+             assert filename in assets and assets[filename]['digest']=='sha256:'+m[1].lower(),filename
+             verified.add(filename)
+           for suffix in p['suffix']:
+            matching=[n for n in assets if n.endswith(suffix)]
+            assert matching and all(n in verified for n in matching),suffix
+           print('Verified checksum coverage:',sorted(verified))
+          # Never overwrite another release or reuse a tag that points elsewhere.
+          releases=json.loads(gh('api','--paginate','--slurp','repos/'+repo+'/releases?per_page=100'))
+          assert all(x['id']==p['id'] or x['tag_name']!=p['target'] for page in releases for x in page)
+          tags=api('git/matching-refs/tags/'+p['target'])
+          for tag in tags:
+           if tag['ref']=='refs/tags/'+p['target']:
+            assert tag['object']['type']=='commit' and tag['object']['sha']==p['sha']
+          args=['api','--method','PATCH','repos/'+repo+'/releases/'+str(p['id']),'-f','tag_name='+p['target'],'-f','target_commitish='+p['sha'],'-F','draft=false','-F','prerelease=true','-f','make_latest=false']
+          if p.get('title'):args+=['-f','name='+p['title']]
+          result=json.loads(gh(*args))
+          assert not result['draft'] and result['prerelease'] and result['tag_name']==p['target'] and result['target_commitish']==p['sha']
+          print('Published:',result['html_url'])
+          PY_RELEASE
