@@ -38,12 +38,13 @@ function openQuick(){
   resetEditing();quickOpen.value=true;selectApiPreset('openai');saved.value=false;error.value=''
 }
 function closeQuick(){quickOpen.value=false;quick.apiKey=''}
-async function addQuick(preset:string){
+async function addQuick(preset:string,executable=''){
   if(blocked.value||!snapshot.value)return
   const cli=['codex','claude-code','opencode'].includes(preset)
-  if(cli&&!snapshot.value.discovery.some(item=>item.kind===preset&&item.found&&!item.configured))return
+  if(cli&&!snapshot.value.discovery.some(item=>item.kind===preset&&!item.configured&&(item.found||!!executable)))return
   if(!cli&&(preset!==quick.preset||!quickIdentifier.value))return
   const body:Record<string,unknown>={expectedRevision:snapshot.value.revision,preset}
+  if(cli&&executable)body.executable=executable
   if(!cli){
     body.model=quickIdentifier.value
     if(quick.apiKey)body.apiKey=quick.apiKey
@@ -52,6 +53,26 @@ async function addQuick(preset:string){
   const result=await mutate('/workbench/quick-agent',body)
   quick.apiKey=''
   if(result){closeQuick();tab.value='models'}
+}
+function cliProviders(kind:ProviderKind){return snapshot.value?.providers.filter(p=>p.kind===kind)??[]}
+function hasModel(providerId:string){return snapshot.value?.models.some(m=>m.providerId===providerId)??false}
+async function addExistingCliModel(item:WorkbenchProvider){
+  if(blocked.value||!snapshot.value||!item.enabled||item.kind==='native-api'||hasModel(item.id))return
+  const result=await mutate('/workbench/models',{expectedRevision:snapshot.value.revision,providerId:item.id,name:item.name,model:''})
+  if(result){closeQuick();tab.value='models'}
+}
+async function browseQuickCli(kind:ProviderKind){
+  if(blocked.value||!canChooseNative||!quickOpen.value)return
+  choosingExecutable.value=true;error.value=''
+  let picked:string|null=null
+  try{picked=await chooseNativePath('pick_agent_executable')}
+  catch(reason){if(!disposed)error.value=message(reason)}
+  finally{choosingExecutable.value=false}
+  if(!disposed&&quickOpen.value&&picked)await addQuick(kind,picked)
+}
+function editMissingCli(kind:ProviderKind){
+  tab.value='providers';editProvider()
+  provider.kind=kind;provider.name=PROVIDER_NAMES[kind];provider.executable=''
 }
 let disposed=false, epoch=0
 const blocked=computed(()=>props.parentBusy || busy.value || loading.value || needsReload.value || choosingExecutable.value)
@@ -171,8 +192,17 @@ onUnmounted(()=>{disposed=true;++epoch;clearSecret();closeQuick()})
         <article v-for="item in snapshot.discovery" :key="item.kind">
           <b>{{PROVIDER_NAMES[item.kind]}}</b>
           <small>{{item.configured?t('workbenchQuickConfigured'):item.found?t('workbenchDetected'):t('workbenchNotDetected')}}</small>
-          <button v-if="item.configured" :disabled="blocked" @click="changeTab('models')">{{t('workbenchModels')}}</button>
-          <button v-else :disabled="blocked||!item.found" @click="addQuick(item.kind)">{{t('workbenchQuickInstall')}}</button>
+          <template v-if="item.configured">
+            <template v-for="configured in cliProviders(item.kind)" :key="configured.id">
+              <small>{{configured.name}}</small>
+              <button v-if="hasModel(configured.id)" :disabled="blocked" @click="changeTab('models')">{{t('workbenchModels')}}</button>
+              <button v-else-if="configured.enabled" :disabled="blocked" @click="addExistingCliModel(configured)">{{t('workbenchQuickDefaultModel')}}</button>
+              <button v-else :disabled="blocked" @click="tab='providers';editProvider(configured)">{{t('workbenchEdit')}}</button>
+            </template>
+          </template>
+          <button v-else-if="item.found" :disabled="blocked" @click="addQuick(item.kind)">{{t('workbenchQuickInstall')}}</button>
+          <button v-else-if="canChooseNative" :disabled="blocked" @click="browseQuickCli(item.kind)">{{t('workspaceChooseExecutable')}}</button>
+          <button v-else :disabled="blocked" @click="editMissingCli(item.kind)">{{t('workbenchAdvanced')}}</button>
         </article>
       </div>
       <p class="muted">{{t('workbenchQuickCliNote')}}</p>

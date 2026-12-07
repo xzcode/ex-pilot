@@ -103,7 +103,22 @@ class WorkbenchServiceTest {
             assertEquals(1, fixture.workbench.snapshot().revision());
             assertEquals(1, fixture.workbench.snapshot().providers().size());
             assertEquals(1, fixture.workbench.snapshot().models().size());
+            assertThrows(IllegalArgumentException.class, () -> fixture.workbench.quickAgent(1, "codex", "", null, "", "", "relative/codex"));
+            assertThrows(IllegalArgumentException.class, () -> fixture.workbench.quickAgent(1, "openai", "fixture", "key", "", "", "/tmp/agent"));
+            assertEquals(1, fixture.workbench.snapshot().revision());
         }
+    }
+
+    @Test
+    void discoveryFindsUserInstallationWithoutLoginShellAndIgnoresRelativePaths() throws Exception {
+        boolean windows = System.getProperty("os.name", "").startsWith("Windows");
+        Path bin = Files.createDirectories(directory.resolve(".local/bin"));
+        Path executable = Files.writeString(bin.resolve(windows ? "fixture-agent.exe" : "fixture-agent"), "not executed");
+        if (!windows) assertTrue(executable.toFile().setExecutable(true));
+        assertEquals(executable.toString(), WorkbenchService.findExecutable("fixture-agent", "relative", directory.toString(),
+                System.getProperty("os.name"), null, null));
+        assertNull(WorkbenchService.findExecutable("nonexistent-fixture-agent", "relative", directory.toString(),
+                System.getProperty("os.name"), null, null));
     }
 
     @Test
