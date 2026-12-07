@@ -257,6 +257,7 @@ fn main() {
                         }).to_string();
                         if let Err(error) = handle.add_capability(capability.as_str()) {
                             eprintln!("Native chooser unavailable: {error}");
+                            if ui_smoke { handle.exit(1); return; }
                         }
                         if let Some(window) = handle.get_webview_window("main") {
                             if let Err(error) = window.navigate(format!("{origin}/").parse().unwrap()) {
@@ -363,6 +364,7 @@ fn native_smoke_script(workspace: &str) -> String {
     r#"(async () => {
       const workspace = __WORKSPACE__;
       try {
+        if (typeof window.__TAURI__?.core?.invoke !== 'function') throw new Error('Native chooser IPC bridge not available');
         const capability = await fetch('/api/v1/browser/session', {headers: {'X-Execvori-Browser':'1'}});
         if (!capability.ok) throw new Error('Browser capability rejected: ' + capability.status);
         const {token} = await capability.json();

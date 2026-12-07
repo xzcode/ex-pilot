@@ -88,3 +88,9 @@
 .quick-presets button.active{background:var(--selected);border-color:var(--accent);color:var(--ink)}
 .quick-api>.primary{align-self:flex-start}
 .workbench-editor details[open]{display:flex;flex-direction:column;gap:10px}
+
+.workbench-grid:not(.workbench-editing){grid-template-columns:minmax(0,1fr)}
+.workbench-list>.primary{align-self:flex-start}
+.workbench-list{max-width:100%}
+.workbench-grid:not(.workbench-editing) .workbench-list{max-width:760px}
+@media(min-width:981px){.workbench-grid.workbench-editing{grid-template-columns:minmax(190px,.8fr) minmax(0,1.2fr)}}

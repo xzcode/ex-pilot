@@ -285,3 +285,12 @@ button.icon-button:hover,button.icon-button[aria-pressed=true] { color:var(--ink
 .creation-dialog .form-stack{display:flex;flex-direction:column;gap:14px}
 .creation-dialog .actions{display:flex;justify-content:flex-end;gap:8px}
 @media(max-width:760px){.project-tools-trigger{padding:6px;width:32px;justify-content:center}.project-tools-trigger>span,.project-tools-trigger>svg:last-child{display:none}.project-tools-menu .workspace-nav{position:fixed;top:53px;right:8px;width:min(290px,calc(100vw - 16px))}.creation-dialog{padding:18px}}
+
+.creation-dialog{margin:auto;box-sizing:border-box}
+.creation-dialog .folder-picker{display:flex;align-items:center;gap:12px;text-align:left;white-space:normal;background:var(--input);border:1px dashed var(--line);padding:15px;min-height:64px}
+.folder-picker:hover{border-color:var(--accent)}
+.folder-picker>svg:first-child{color:var(--accent)}
+.folder-picker>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.folder-picker small{color:var(--muted);font-size:11px;overflow-wrap:anywhere;white-space:normal;font-weight:400}
+.creation-dialog .manual-path-toggle{align-self:flex-start;color:var(--muted);font-size:11px;border:0;background:none;padding:0}
+.creation-error{color:var(--danger);font-size:12px;overflow-wrap:anywhere}

@@ -286,3 +286,28 @@ test('configured native agent renders streamed safe Markdown, audits auto reads,
   expect(errors).toEqual([]);expect(fixtureErrors).toEqual([])
   expect(log).not.toContain(fixtureKey)
 })
+
+
+test('guided Agent setup creates a provider and model together without a provider request',async({page})=>{
+  await page.setViewportSize({width:1440,height:900});await page.goto(base);await openWorkbench(page)
+  const before=await api<WorkbenchSnapshot>('/workbench')
+  const requestsBefore=requests.length
+  await page.getByTestId('add-agent').click()
+  const panel=page.getByRole('region',{name:'Add Agent',exact:true})
+  await expect(panel).toBeVisible()
+  await panel.getByRole('button',{name:'OpenAI',exact:true}).click()
+  await panel.getByLabel('Model identifier',{exact:true}).selectOption('custom')
+  await panel.getByLabel('Custom model identifier',{exact:true}).fill('guided-fixture-model')
+  await panel.getByLabel('API key',{exact:true}).fill('guided-test-not-a-real-key')
+  await panel.getByRole('button',{name:'Add provider and model',exact:true}).click()
+  await expect(page.getByRole('status')).toContainText('Configuration saved')
+  await expect(page.locator('.workbench-card').filter({hasText:'guided-fixture-model'})).toBeVisible()
+  const after=await api<WorkbenchSnapshot>('/workbench')
+  expect(after.revision).toBe(before.revision+1)
+  expect(after.providers).toHaveLength(before.providers.length+1)
+  expect(after.models).toHaveLength(before.models.length+1)
+  const created=after.models.find(m=>m.model==='guided-fixture-model')!
+  expect(after.providers.find(p=>p.id===created.providerId)).toMatchObject({name:'OpenAI',hasApiKey:true})
+  expect(JSON.stringify(after)).not.toContain('guided-test-not-a-real-key')
+  expect(requests).toHaveLength(requestsBefore)
+})

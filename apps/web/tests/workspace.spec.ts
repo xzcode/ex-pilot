@@ -184,3 +184,32 @@ test('resource sidebar is separate from project tools and creation uses a focuse
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog',{name:'New session',exact:true})).toHaveCount(0)
 })
+
+
+test('native chooser bridge fills a project folder, handles cancel, and preserves explicit names',async({page})=>{
+  // Browser fixture verifies the real Vue UI/bridge contract, not the OS picker.
+  const chosen=join(temporary,'native-chooser-project')
+  await mkdir(chosen)
+  await page.addInitScript(({folder})=>{
+    let count=0
+    Object.defineProperty(window,'__TAURI__',{value:{core:{invoke:async(command:string)=>{
+      if(command!=='pick_workspace_folder')throw new Error('Unexpected native command '+command)
+      return ++count===1?null:folder
+    }}}})
+  },{folder:chosen})
+  await page.setViewportSize({width:1440,height:900});await page.goto(base)
+  await page.getByRole('button',{name:'New project',exact:true}).first().click()
+  const dialog=page.getByRole('dialog',{name:'New project',exact:true})
+  await expect(dialog.getByLabel('Absolute workspace path',{exact:true})).toHaveCount(0)
+  await dialog.getByRole('button',{name:'Choose a folder',exact:true}).click()
+  await expect(dialog.getByRole('button',{name:'Create',exact:true})).toBeDisabled()
+  await dialog.getByRole('button',{name:'Choose a folder',exact:true}).click()
+  await expect(dialog.getByLabel('Project name',{exact:true})).toHaveValue('native-chooser-project')
+  await expect(dialog.locator('.folder-picker')).toContainText(chosen)
+  await dialog.getByLabel('Project name',{exact:true}).fill('Chosen workspace')
+  await dialog.getByRole('button',{name:'Create',exact:true}).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('.conversation-head h2')).toHaveText('Chosen workspace')
+  const projects=await api<Project[]>('/projects?limit=40&offset=0')
+  expect(projects.some(p=>p.name==='Chosen workspace'&&p.workspace===chosen)).toBe(true)
+})

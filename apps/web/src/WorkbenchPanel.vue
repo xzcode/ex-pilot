@@ -227,7 +227,7 @@ onUnmounted(()=>{disposed=true;++epoch;clearSecret();closeQuick()})
     </div><span v-if="snapshot" class="workbench-revision">{{t('workbenchRevision')}} {{snapshot.revision}}</span></div>
     <div v-if="loading" class="workbench-empty" role="status">{{t('busy')}}</div>
     <template v-else-if="snapshot&&!quickOpen">
-      <section v-if="tab==='providers'" class="workbench-grid" role="tabpanel" :aria-label="t('workbenchProviders')">
+      <section v-if="tab==='providers'" class="workbench-grid" :class="{'workbench-editing':editing}" role="tabpanel" :aria-label="t('workbenchProviders')">
         <div class="workbench-list">
           <button class="primary" :disabled="blocked" @click="editProvider()">{{t('workbenchNewProvider')}}</button>
           <div v-if="!snapshot.providers.length" class="workbench-empty">{{t('workbenchNoProviders')}}</div>
@@ -265,9 +265,8 @@ onUnmounted(()=>{disposed=true;++epoch;clearSecret();closeQuick()})
           </fieldset>
           <div class="actions"><button class="primary" :disabled="blocked || !provider.name.trim()">{{t('workbenchSave')}}</button><button type="button" :disabled="busy" @click="resetEditing">{{t('cancel')}}</button></div>
         </form>
-        <div v-else class="workbench-empty">{{t('workbenchIntro')}}</div>
       </section>
-      <section v-else-if="tab==='models'" class="workbench-grid" role="tabpanel" :aria-label="t('workbenchModels')">
+      <section v-else-if="tab==='models'" class="workbench-grid" :class="{'workbench-editing':editing}" role="tabpanel" :aria-label="t('workbenchModels')">
         <div class="workbench-list">
           <button class="primary" :disabled="blocked || !snapshot.providers.length" @click="editModel()">{{t('workbenchNewModel')}}</button>
           <p v-if="!snapshot.providers.length" class="muted">{{t('workbenchNoProvider')}}</p>
@@ -300,9 +299,8 @@ onUnmounted(()=>{disposed=true;++epoch;clearSecret();closeQuick()})
           </fieldset>
           <div class="actions"><button class="primary" :disabled="blocked || !model.name.trim() || !model.providerId || (isNativeModel&&!model.model.trim())">{{t('workbenchSave')}}</button><button type="button" :disabled="busy" @click="resetEditing">{{t('cancel')}}</button></div>
         </form>
-        <div v-else class="workbench-empty">{{t('workbenchNoModels')}}</div>
       </section>
-      <section v-else class="workbench-grid" role="tabpanel" :aria-label="t('workbenchTemplates')">
+      <section v-else class="workbench-grid" :class="{'workbench-editing':editing}" role="tabpanel" :aria-label="t('workbenchTemplates')">
         <div class="workbench-list">
           <button class="primary" :disabled="blocked || !snapshot.models.length" @click="editTemplate()">{{t('workbenchNewTemplate')}}</button>
           <p v-if="!snapshot.models.length" class="muted">{{t('workbenchNoModel')}}</p>
@@ -325,7 +323,6 @@ onUnmounted(()=>{disposed=true;++epoch;clearSecret();closeQuick()})
           </fieldset>
           <div class="actions"><button class="primary" :disabled="blocked || !template.name.trim() || !template.modelId">{{t('workbenchSave')}}</button><button type="button" :disabled="busy" @click="resetEditing">{{t('cancel')}}</button></div>
         </form>
-        <div v-else class="workbench-empty">{{t('workbenchNoTemplates')}}</div>
       </section>
       <section v-if="tab==='providers'" class="workbench-discovery">
         <h3>{{t('workbenchDiscovery')}}</h3><p class="muted">{{t('workbenchDiscoveryNote')}}</p>

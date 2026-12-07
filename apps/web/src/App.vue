@@ -500,7 +500,7 @@ watch(workspace,(value,previous)=>{
   const folder=(path:string)=>path.trim().replace(/[\\/]+$/,'').split(/[\\/]/).at(-1)??''
   if(!name.value.trim()||name.value===folder(previous))name.value=folder(value).slice(0,256)
 })
-function openProjectCreation(){if(busy.value)return;showSession.value=false;showProject.value=true;folderError.value='';manualPath.value=!canChooseNative;closeMobileSidebar()}
+function openProjectCreation(){if(busy.value)return;showSession.value=false;showProject.value=true;error.value='';folderError.value='';manualPath.value=!canChooseNative;closeMobileSidebar()}
 function closeProjectCreation(){++folderEpoch;showProject.value=false;choosingFolder.value=false;folderError.value=''}
 async function pickProjectFolder(){
   if(!canChooseNative||choosingFolder.value||busy.value)return
@@ -511,7 +511,7 @@ async function pickProjectFolder(){
 }
 function openSessionCreation(){
   if(busy.value||!project.value)return
-  showProject.value=false
+  showProject.value=false;error.value=''
   const choices=available.value
   const current=choices.find(item=>item.id===session.value?.runtimeId)
   const preferred=current??choices.find(item=>item.id===runtime.value&&item.id!=='stub')??choices.find(item=>conversationKinds.has(workbench.value?.profiles.find(p=>p.runtimeId===item.id)?.baseRuntimeId??item.id))??choices.find(item=>item.id===runtime.value)??choices[0]
@@ -520,7 +520,7 @@ function openSessionCreation(){
 }
 async function createProject() {
   const existing=projects.value.find(item=>item.workspace===workspace.value.trim())
-  if(existing){closeProjectCreation();await chooseProject(existing);openProjectView('chat');return}
+  if(existing){name.value='';workspace.value='';closeProjectCreation();await chooseProject(existing);openProjectView('chat');return}
   const p = await action(() => post<Project>('/projects', {name:name.value.trim(),workspace:workspace.value.trim()}))
   if (!p) return
   name.value = ''; workspace.value = ''; closeProjectCreation()
@@ -1272,7 +1272,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
     </div>
     <CreationDialog v-if="showProject" :title="t('newProject')" :busy="busy||choosingFolder" @close="closeProjectCreation">
       <form class="form-stack" @submit.prevent="createProject">
-        <p class="muted">{{t('workspaceCreateProjectNote')}}</p>
+        <p class="muted">{{t('workspaceCreateProjectNote')}}</p><p v-if="error" class="creation-error" role="alert">{{error}}</p>
         <template v-if="canChooseNative">
           <button type="button" class="folder-picker" :disabled="busy||choosingFolder" @click="pickProjectFolder"><WorkspaceIcon name="folder" :size="22" /><span>{{choosingFolder?t('busy'):t('workspaceChooseFolder')}}<small v-if="workspace">{{workspace}}</small></span><WorkspaceIcon name="chevron" :size="16" /></button>
           <button type="button" class="quiet manual-path-toggle" :disabled="busy||choosingFolder" @click="manualPath=!manualPath">{{t('workspaceManualPath')}}</button>
@@ -1285,7 +1285,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
     </CreationDialog>
     <CreationDialog v-if="project&&showSession" :title="t('newSession')" :busy="busy" @close="showSession=false">
       <form class="form-stack" @submit.prevent="createSession">
-        <p class="muted">{{project.name}}</p>
+        <p class="muted">{{project.name}}</p><p v-if="error" class="creation-error" role="alert">{{error}}</p>
         <label>{{t('runtime')}}<select v-model="runtime" required autofocus><option v-for="r in available" :key="r.id" :value="r.id">{{runtimeName(r.id)}}</option></select></label>
         <button type="button" class="quiet" :disabled="busy" @click="showSession=false;showWorkbench=true">{{t('workspaceConfigure')}}</button>
         <div class="actions"><button type="button" :disabled="busy" @click="showSession=false">{{t('cancel')}}</button><button class="primary" :disabled="busy||!available.some(r=>r.id===runtime)">{{t('create')}}</button></div>
