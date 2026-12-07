@@ -1,4 +1,4 @@
-import { setPreferences, openProjectTool, showInspector } from './support/navigation'
+import { setPreferences, openProjectTool, showInspector, openSettings } from './support/navigation'
 import { serverJar } from './support/server'
 import { test, expect } from '@playwright/test'
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
@@ -75,6 +75,7 @@ test('local browser creates project and session, approves, cancels and replays p
   await page.getByLabel('Absolute workspace path').fill(workspace)
   await page.getByRole('button',{name:'Create',exact:true}).click()
   await expect(page.locator('.conversation-head h2')).toHaveText('Browser acceptance')
+  await openSettings(page,'workbench')
   await page.locator('.runtimes > summary').click()
   await expect(page.locator('.runtimes')).toContainText('claude-code')
   await expect(page.locator('.runtimes')).toContainText('opencode')
@@ -91,7 +92,8 @@ test('local browser creates project and session, approves, cancels and replays p
   await page.getByRole('button',{name:'Revoke grant',exact:true}).click()
   await expect(page.getByRole('heading',{name:'Git worktrees'})).toHaveCount(0)
   await page.getByRole('button',{name:'New session',exact:true}).first().click()
-  await expect(page.locator('.form-stack select')).toHaveValue('stub')
+  await expect(page.getByRole('dialog',{name:'New session'}).locator('select')).not.toHaveValue('')
+  await page.getByRole('dialog',{name:'New session'}).locator('select').selectOption('stub')
   await page.getByRole('button',{name:'Create',exact:true}).click()
   await expect(page.getByPlaceholder('What should the agent do?')).toBeVisible()
   await page.getByPlaceholder('What should the agent do?').fill('Approval from browser')

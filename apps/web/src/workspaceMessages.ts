@@ -1,5 +1,6 @@
 export const workspaceMessages = {
   en: {
+    workspaceCreateProjectNote:'Choose the workspace and give it a recognizable name. The folder name is suggested automatically; execution access remains a separate decision.',
     workspaceLayout:'Layout', workspaceChat:'Conversation', workspaceSettings:'Settings', workspaceTools:'Project tools', workspaceOverview:'Overview', workspaceContext:'Context', workspaceExecution:'Execution',
     workspaceWelcome:'What will you build next?', workspaceWelcomeNote:'Bring your project, choose an agent, and turn an idea into working software.',
     workspaceStart:'Start with a project', workspaceStartNote:'Open a local workspace to keep your conversations and work together.', workspaceModelsNote:'Connect a provider or configure an installed coding agent.',
@@ -24,6 +25,7 @@ export const workspaceMessages = {
     workspaceSessionLabel:'Session', workspaceAppearance:'Appearance', workspaceThemeSystem:'Follow system', workspaceThemePreview:'Theme preview', workspaceConfigure:'Configure agents'
   },
   zh: {
+    workspaceCreateProjectNote:'选择工作区，项目名称自动从文件夹名称填入，可随时修改。执行授权仍单独确认。',
     workspaceLayout:'布局', workspaceChat:'对话', workspaceSettings:'设置', workspaceTools:'项目工具', workspaceOverview:'概览', workspaceContext:'上下文', workspaceExecution:'执行',
     workspaceWelcome:'接下来，想做点什么？', workspaceWelcomeNote:'打开项目，选择 Agent，让想法逐步变成可用的软件。',
     workspaceStart:'从一个项目开始', workspaceStartNote:'打开本地工作区，将对话与项目工作放在一起。', workspaceModelsNote:'连接模型供应商，或配置已安装的编程 Agent。',
