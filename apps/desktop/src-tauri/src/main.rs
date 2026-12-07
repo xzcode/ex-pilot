@@ -11,12 +11,14 @@ use std::sync::{
 use std::thread;
 use std::time::Duration;
 use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_dialog::DialogExt;
 
 #[derive(Default)]
 struct State {
     backend: Mutex<Option<Backend>>,
     origin: Mutex<Option<String>>,
     closing: AtomicBool,
+    picker_open: AtomicBool,
     smoke_started: AtomicBool,
     smoke_finished: AtomicBool,
     exit_code: AtomicI32,
@@ -31,6 +33,58 @@ fn local_navigation(url: &tauri::Url, origin: &Option<String>) -> bool {
         url.scheme() == "tauri" && url.host_str() == Some("localhost")
             || url.scheme() == "http" && url.host_str() == Some("tauri.localhost")
     }
+}
+
+// The local HTTP webview receives exactly two native chooser commands. No
+// filesystem, shell, dialog-plugin or other native permission is granted.
+fn picker_origin(url: &tauri::Url, origin: &Option<String>) -> bool {
+    origin.is_some() && local_navigation(url, origin) && url.path() == "/"
+        && url.query().is_none()
+}
+struct PickerGuard(Arc<State>);
+impl Drop for PickerGuard {
+    fn drop(&mut self) { self.0.picker_open.store(false, Ordering::Release); }
+}
+async fn choose_path(window: tauri::WebviewWindow, state: Arc<State>, directory: bool) -> Result<Option<String>, String> {
+    let origin = state.origin.lock().unwrap().clone();
+    let url = window.url().map_err(|error| error.to_string())?;
+    if window.label() != "main" || !picker_origin(&url, &origin) || state.closing.load(Ordering::Acquire) {
+        return Err("Native selection is restricted to the owned desktop workspace".into());
+    }
+    if state.picker_open.swap(true, Ordering::AcqRel) {
+        return Err("A native picker is already open".into());
+    }
+    let guard = PickerGuard(state.clone());
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let _guard = guard;
+        let dialog = window.app_handle().dialog().file().set_parent(&window);
+        let picked = if directory {
+            dialog.set_title("EX Pilot — Choose a workspace folder").blocking_pick_folder()
+        } else {
+            dialog.set_title("EX Pilot — Choose an Agent executable").blocking_pick_file()
+        };
+        let Some(picked) = picked else { return Ok(None); };
+        let url = window.url().map_err(|error| error.to_string())?;
+        if !picker_origin(&url, &origin) || state.closing.load(Ordering::Acquire) {
+            return Err("The workspace view changed while selecting a path".to_string());
+        }
+        let path = picked.simplified().into_path().map_err(|error| error.to_string())?;
+        if !path.is_absolute() || (directory && !path.is_dir()) || (!directory && !path.is_file()) {
+            return Err("Choose an existing local path".to_string());
+        }
+        let value = path.to_str().ok_or("The selected path cannot be represented as UTF-8")?;
+        if value.len() > 4096 { return Err("The selected path is too long".to_string()); }
+        Ok(Some(value.to_owned()))
+    }).await.map_err(|error| error.to_string())?;
+    result
+}
+#[tauri::command]
+async fn pick_workspace_folder(window: tauri::WebviewWindow, state: tauri::State<'_, Arc<State>>) -> Result<Option<String>, String> {
+    choose_path(window, state.inner().clone(), true).await
+}
+#[tauri::command]
+async fn pick_agent_executable(window: tauri::WebviewWindow, state: tauri::State<'_, Arc<State>>) -> Result<Option<String>, String> {
+    choose_path(window, state.inner().clone(), false).await
 }
 
 fn message(app: &tauri::AppHandle, text: &str) {
@@ -100,6 +154,9 @@ fn main() {
     let setup_state = state.clone();
     let finish_state = state.clone();
     let app = tauri::Builder::default()
+        .manage(state.clone())
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![pick_workspace_folder, pick_agent_executable])
         .setup(move |app| {
             let resources = app.path().resource_dir()?.join("resources");
             let data = if ui_smoke {
@@ -189,6 +246,18 @@ fn main() {
                         *active = Some(backend);
                         drop(active);
                         *state.origin.lock().unwrap() = Some(origin.clone());
+                        // Match the exact dynamically assigned numeric loopback origin.
+                        // The Rust command separately checks the window's current URL.
+                        let capability = serde_json::json!({
+                            "identifier": "owned-desktop-chooser",
+                            "local": false,
+                            "remote": { "urls": [format!("{origin}/*")] },
+                            "webviews": ["main"],
+                            "permissions": ["allow-pick-workspace-folder", "allow-pick-agent-executable"]
+                        }).to_string();
+                        if let Err(error) = handle.add_capability(capability.as_str()) {
+                            eprintln!("Native chooser unavailable: {error}");
+                        }
                         if let Some(window) = handle.get_webview_window("main") {
                             if let Err(error) = window.navigate(format!("{origin}/").parse().unwrap()) {
                                 message(&handle, &format!("Cannot open the local console: {error}"));
@@ -289,7 +358,8 @@ fn bundle_smoke(resources: &std::path::Path) -> Result<(), String> {
 
 fn native_smoke_script(workspace: &str) -> String {
     // Only injected for the explicit developer smoke flag, into the exact owned loopback page.
-    // Native IPC remains unavailable, and the browser must supply its own Origin/Fetch Metadata.
+    // Only the explicitly scoped chooser commands have native IPC permissions.
+    // Browser API mutations still require their own Origin/Fetch Metadata.
     r#"(async () => {
       const workspace = __WORKSPACE__;
       try {
@@ -329,6 +399,18 @@ fn native_smoke_script(workspace: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chooser_cannot_be_called_from_bootstrap_other_ports_or_other_pages() {
+        let origin = Some("http://127.0.0.1:41001".into());
+        assert!(picker_origin(&"http://127.0.0.1:41001/".parse().unwrap(), &origin));
+        for url in ["tauri://localhost/index.html", "http://127.0.0.1:41002/",
+                    "http://localhost:41001/", "http://127.0.0.1:41001/api/v1/system",
+                    "http://127.0.0.1:41001/?redirect=1", "https://example.org/"] {
+            assert!(!picker_origin(&url.parse().unwrap(), &origin), "{url}");
+        }
+        assert!(!picker_origin(&"http://127.0.0.1:41001/".parse().unwrap(), &None));
+    }
 
     #[test]
     fn native_navigation_is_limited_to_the_owned_origin() {

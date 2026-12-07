@@ -15,6 +15,7 @@ import PreferenceControls from './PreferenceControls.vue'
 import AboutDialog from './AboutDialog.vue'
 import AppearanceDialog from './AppearanceDialog.vue'
 import CreationDialog from './CreationDialog.vue'
+import { chooseNativePath, nativeChooserAvailable } from './nativeChooser'
 const WorkbenchPanel=defineAsyncComponent(()=>import('./WorkbenchPanel.vue'))
 import ChatTranscript from './ChatTranscript.vue'
 import RunUsagePanel from './RunUsagePanel.vue'
@@ -96,6 +97,8 @@ const artifact = ref<Artifact>(), content = ref('')
 const projectOffset = ref(0), sessionOffset = ref(0), runOffset = ref(0)
 const name = ref(''), workspace = ref(''), runtime = ref('stub'), prompt = ref(''), scenario = ref('normal'), confirmPath = ref('')
 const showProject = ref(false), showSession = ref(false), showGrant = ref(false)
+const canChooseNative=nativeChooserAvailable(), choosingFolder=ref(false), folderError=ref(''), manualPath=ref(!canChooseNative)
+let folderEpoch=0
 const projectToolsOpen=ref(false), projectToolsElement=ref<HTMLElement>(), projectToolsButton=ref<HTMLButtonElement>()
 const busy = ref(false), error = ref(''), loading = ref(false)
 const connection = ref<'connecting'|'connected'|'reconnecting'|'closed'>('connecting')
@@ -497,7 +500,15 @@ watch(workspace,(value,previous)=>{
   const folder=(path:string)=>path.trim().replace(/[\\/]+$/,'').split(/[\\/]/).at(-1)??''
   if(!name.value.trim()||name.value===folder(previous))name.value=folder(value).slice(0,256)
 })
-function openProjectCreation(){if(busy.value)return;showSession.value=false;showProject.value=true;closeMobileSidebar()}
+function openProjectCreation(){if(busy.value)return;showSession.value=false;showProject.value=true;folderError.value='';manualPath.value=!canChooseNative;closeMobileSidebar()}
+function closeProjectCreation(){++folderEpoch;showProject.value=false;choosingFolder.value=false;folderError.value=''}
+async function pickProjectFolder(){
+  if(!canChooseNative||choosingFolder.value||busy.value)return
+  const epoch=++folderEpoch;choosingFolder.value=true;folderError.value=''
+  try{const path=await chooseNativePath('pick_workspace_folder');if(path&&showProject.value&&epoch===folderEpoch){workspace.value=path;manualPath.value=false}}
+  catch(e){if(showProject.value&&epoch===folderEpoch){folderError.value=message(e);manualPath.value=true}}
+  finally{if(epoch===folderEpoch)choosingFolder.value=false}
+}
 function openSessionCreation(){
   if(busy.value||!project.value)return
   showProject.value=false
@@ -509,10 +520,10 @@ function openSessionCreation(){
 }
 async function createProject() {
   const existing=projects.value.find(item=>item.workspace===workspace.value.trim())
-  if(existing){showProject.value=false;await chooseProject(existing);openProjectView('chat');return}
+  if(existing){closeProjectCreation();await chooseProject(existing);openProjectView('chat');return}
   const p = await action(() => post<Project>('/projects', {name:name.value.trim(),workspace:workspace.value.trim()}))
   if (!p) return
-  name.value = ''; workspace.value = ''; showProject.value = false
+  name.value = ''; workspace.value = ''; closeProjectCreation()
   await chooseProject(p)
   openProjectView('chat')
   try { await loadProjects(0) } catch(e) { report(e) }
@@ -1054,12 +1065,12 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
           <section class="project-head workspace-access-head">
             <div><h2>{{project.name}}</h2><code>{{project.workspace}}</code></div>
             <div class="actions"><button :disabled="busy" @click="showWorkers=true">{{t('remoteManageBinding')}}</button><span :class="['pill',grant?.authorized?'success':'neutral']">{{grant?.authorized?t('authorized'):grant?t('notAuthorized'):t('unknown')}}</span>
-              <button v-if="grant && !grant.authorized" :disabled="busy" @click="showGrant=!showGrant">{{t('authorize')}}</button>
+              <button v-if="grant && !grant.authorized" :disabled="busy" @click="showGrant=!showGrant;confirmPath=showGrant?project.workspace:''">{{t('authorize')}}</button>
               <button v-if="grant?.authorized" :disabled="busy" @click="revoke">{{t('revoke')}}</button>
             </div>
           </section>
           <form v-if="showGrant" class="notice form-stack" @submit.prevent="authorize">
-            <label>{{t('confirmPath')}}<code>{{project.workspace}}</code><input v-model="confirmPath" autocomplete="off" :placeholder="t('workspace')"></label>
+            <p>{{t('workspaceGrantReview')}}</p><label>{{t('confirmPath')}}<code>{{project.workspace}}</code><input v-model="confirmPath" autocomplete="off" :placeholder="t('workspace')"></label>
             <button class="primary" :disabled="busy || confirmPath!==project.workspace">{{t('authorize')}}</button>
           </form>
           <section v-if="grant?.authorized" class="notice">
@@ -1259,12 +1270,17 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
         </div>
       </main>
     </div>
-    <CreationDialog v-if="showProject" :title="t('newProject')" :busy="busy" @close="showProject=false">
+    <CreationDialog v-if="showProject" :title="t('newProject')" :busy="busy||choosingFolder" @close="closeProjectCreation">
       <form class="form-stack" @submit.prevent="createProject">
         <p class="muted">{{t('workspaceCreateProjectNote')}}</p>
-        <label>{{t('workspace')}}<input v-model="workspace" :placeholder="t('workspace')" maxlength="4096" required autofocus spellcheck="false"></label>
+        <template v-if="canChooseNative">
+          <button type="button" class="folder-picker" :disabled="busy||choosingFolder" @click="pickProjectFolder"><WorkspaceIcon name="folder" :size="22" /><span>{{choosingFolder?t('busy'):t('workspaceChooseFolder')}}<small v-if="workspace">{{workspace}}</small></span><WorkspaceIcon name="chevron" :size="16" /></button>
+          <button type="button" class="quiet manual-path-toggle" :disabled="busy||choosingFolder" @click="manualPath=!manualPath">{{t('workspaceManualPath')}}</button>
+          <p v-if="folderError" role="alert" class="muted">{{folderError}}</p>
+        </template>
+        <label v-if="manualPath">{{t('workspace')}}<input v-model="workspace" :placeholder="t('workspace')" maxlength="4096" required spellcheck="false"></label>
         <label>{{t('projectName')}}<input v-model="name" :placeholder="t('projectName')" maxlength="256" required></label>
-        <div class="actions"><button type="button" :disabled="busy" @click="showProject=false">{{t('cancel')}}</button><button class="primary" :disabled="busy||!name.trim()||!workspace.trim()">{{t('create')}}</button></div>
+        <div class="actions"><button type="button" :disabled="busy||choosingFolder" @click="closeProjectCreation">{{t('cancel')}}</button><button class="primary" :disabled="busy||choosingFolder||!name.trim()||!workspace.trim()">{{t('create')}}</button></div>
       </form>
     </CreationDialog>
     <CreationDialog v-if="project&&showSession" :title="t('newSession')" :busy="busy" @close="showSession=false">

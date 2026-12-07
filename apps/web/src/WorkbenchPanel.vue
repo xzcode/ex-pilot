@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { ApiError, get, post, type Runtime } from './api'
 import { usePreferences } from './preferences'
+import { chooseNativePath, nativeChooserAvailable } from './nativeChooser'
 import { PROVIDER_KINDS, PROVIDER_NAMES, type AgentTemplate, type ApprovalPolicy, type ProviderKind, type WorkbenchModel, type WorkbenchProvider, type WorkbenchSnapshot } from './workbench'
 import './workbench.css'
 const props=defineProps<{parentBusy:boolean;hasProject:boolean}>()
@@ -10,6 +11,15 @@ const {t}=usePreferences()
 const snapshot=ref<WorkbenchSnapshot>(), tab=ref<'providers'|'models'|'templates'>('providers'), editing=ref(false)
 const busy=ref(false), loading=ref(false), error=ref(''), saved=ref(false), needsReload=ref(false)
 const probes=ref<Record<string,Runtime>>({})
+const canChooseNative=nativeChooserAvailable(), choosingExecutable=ref(false)
+async function pickExecutable(){
+  if(!canChooseNative||blocked.value||choosingExecutable.value)return
+  const editingId=provider.id, kind=provider.kind
+  choosingExecutable.value=true
+  try{const path=await chooseNativePath('pick_agent_executable');if(!disposed&&editing.value&&provider.id===editingId&&provider.kind===kind&&path)provider.executable=path}
+  catch(reason){if(!disposed)error.value=message(reason)}
+  finally{choosingExecutable.value=false}
+}
 const quickOpen=ref(false)
 const apiPresets=[
   {id:'openai',name:'OpenAI',models:['gpt-4.1','gpt-4.1-mini','gpt-4o']},
@@ -44,7 +54,7 @@ async function addQuick(preset:string){
   if(result){closeQuick();tab.value='models'}
 }
 let disposed=false, epoch=0
-const blocked=computed(()=>props.parentBusy || busy.value || loading.value || needsReload.value)
+const blocked=computed(()=>props.parentBusy || busy.value || loading.value || needsReload.value || choosingExecutable.value)
 const provider=reactive({id:'',name:'',kind:'native-api' as ProviderKind,enabled:true,endpoint:'https://api.openai.com/v1/chat/completions',apiKeyEnvironment:'EX_NATIVE_API_KEY',apiKey:'',clearApiKey:false,hasApiKey:false,allowLoopbackHttp:false,executable:'',arguments:'',startupTimeoutSeconds:30,runTimeoutSeconds:300,expectedRevision:0})
 const model=reactive({id:'',name:'',providerId:'',model:'',maxTurns:8,maxToolCalls:24,maxReportedTokens:100000,maxCompletionTokens:4096,requestTimeoutSeconds:30,inputPricePerMillion:'' as string|number,outputPricePerMillion:'' as string|number,currency:'USD',expectedRevision:0})
 const template=reactive({id:'',name:'',modelId:'',instructions:'',approvalPolicy:'ASK' as ApprovalPolicy,expectedRevision:0})
@@ -218,6 +228,7 @@ onUnmounted(()=>{disposed=true;++epoch;clearSecret();closeQuick()})
             </template>
             <template v-else>
               <label>{{t('workbenchExecutable')}}<input v-model="provider.executable" maxlength="4096" :placeholder="provider.kind==='claude-code'?'claude':provider.kind" spellcheck="false"></label>
+              <button v-if="canChooseNative" type="button" :disabled="blocked" @click="pickExecutable">{{t('workspaceChooseExecutable')}}</button>
               <details><summary>{{t('workbenchAdvanced')}}</summary><label>{{t('workbenchArguments')}}<textarea v-model="provider.arguments" rows="4" maxlength="16384" spellcheck="false"></textarea><small>{{t('workbenchArgumentsNote')}}</small></details></label>
             </template>
             <details><summary>{{t('workbenchTimeouts')}}</summary><div class="workbench-fields"><label>{{t('workbenchStartup')}}<input v-model.number="provider.startupTimeoutSeconds" type="number" min="1" max="300" required></label><label>{{t('workbenchRunTimeout')}}<input v-model.number="provider.runTimeoutSeconds" type="number" min="1" max="86400" required></label></div></details>
