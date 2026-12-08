@@ -14,6 +14,8 @@ const TeamServicesPanel=defineAsyncComponent(()=>import('./TeamServicesPanel.vue
 import PreferenceControls from './PreferenceControls.vue'
 import AboutDialog from './AboutDialog.vue'
 import AppearanceDialog from './AppearanceDialog.vue'
+import CreationDialog from './CreationDialog.vue'
+import { chooseNativePath, nativeChooserAvailable } from './nativeChooser'
 const WorkbenchPanel=defineAsyncComponent(()=>import('./WorkbenchPanel.vue'))
 import ChatTranscript from './ChatTranscript.vue'
 import RunUsagePanel from './RunUsagePanel.vue'
@@ -95,6 +97,9 @@ const artifact = ref<Artifact>(), content = ref('')
 const projectOffset = ref(0), sessionOffset = ref(0), runOffset = ref(0)
 const name = ref(''), workspace = ref(''), runtime = ref('stub'), prompt = ref(''), scenario = ref('normal'), confirmPath = ref('')
 const showProject = ref(false), showSession = ref(false), showGrant = ref(false)
+const canChooseNative=nativeChooserAvailable(), choosingFolder=ref(false), folderError=ref(''), manualPath=ref(!canChooseNative)
+let folderEpoch=0
+const projectToolsOpen=ref(false), projectToolsElement=ref<HTMLElement>(), projectToolsButton=ref<HTMLButtonElement>()
 const busy = ref(false), error = ref(''), loading = ref(false)
 const connection = ref<'connecting'|'connected'|'reconnecting'|'closed'>('connecting')
 const visibleEvents = computed(() => history.value ?? events.value)
@@ -155,7 +160,14 @@ const inspectorTabs=[
 ] as const
 function resetLayout(){sidebarWidth.value=252;inspectorWidth.value=344}
 function closeMobileSidebar(){if(window.innerWidth<=760)sidebarOpen.value=false}
-function openProjectView(view:ProjectView){managementView.value=undefined;projectView.value=view;closeMobileSidebar()}
+function openProjectView(view:ProjectView){projectToolsOpen.value=false;managementView.value=undefined;projectView.value=view;closeMobileSidebar()}
+function toggleProjectTools(){projectToolsOpen.value=!projectToolsOpen.value;if(projectToolsOpen.value)closeMobileSidebar()}
+function dismissProjectTools(event:MouseEvent){if(projectToolsOpen.value&&event.target instanceof Node&&!projectToolsElement.value?.contains(event.target))projectToolsOpen.value=false}
+function workspaceKey(event:KeyboardEvent){
+  if(event.key==='Escape'&&projectToolsOpen.value){projectToolsOpen.value=false;projectToolsButton.value?.focus()}
+  if(event.isComposing||event.repeat||!(event.metaKey||event.ctrlKey)||!event.shiftKey||busy.value||showProject.value||showSession.value||showAbout.value||showAppearance.value)return
+  if(event.key.toLowerCase()==='p'&&project.value){event.preventDefault();toggleProjectTools();if(projectToolsOpen.value)void nextTick(()=>projectToolsElement.value?.querySelector<HTMLButtonElement>('nav button:not(:disabled)')?.focus())}
+}
 function useSuggestion(key:MessageKey){prompt.value=t(key);void nextTick(()=>promptInput.value?.focus())}
 function composerKey(event:KeyboardEvent){
   if(event.isComposing||event.key!=='Enter'||(!event.metaKey&&!event.ctrlKey))return
@@ -484,11 +496,36 @@ async function action<T>(work: () => Promise<T>): Promise<T | undefined> {
   busy.value = true; error.value = ''
   try { return await work() } catch(e) { report(e) } finally { busy.value = false }
 }
+watch(workspace,(value,previous)=>{
+  const folder=(path:string)=>path.trim().replace(/[\\/]+$/,'').split(/[\\/]/).at(-1)??''
+  if(!name.value.trim()||name.value===folder(previous))name.value=folder(value).slice(0,256)
+})
+function openProjectCreation(){if(busy.value)return;showSession.value=false;showProject.value=true;error.value='';folderError.value='';manualPath.value=!canChooseNative;closeMobileSidebar()}
+function closeProjectCreation(){++folderEpoch;showProject.value=false;choosingFolder.value=false;folderError.value=''}
+async function pickProjectFolder(){
+  if(!canChooseNative||choosingFolder.value||busy.value)return
+  const epoch=++folderEpoch;choosingFolder.value=true;folderError.value=''
+  try{const path=await chooseNativePath('pick_workspace_folder');if(path&&showProject.value&&epoch===folderEpoch){workspace.value=path;manualPath.value=false}}
+  catch(e){if(showProject.value&&epoch===folderEpoch){folderError.value=message(e);manualPath.value=true}}
+  finally{if(epoch===folderEpoch)choosingFolder.value=false}
+}
+function openSessionCreation(){
+  if(busy.value||!project.value)return
+  showProject.value=false;error.value=''
+  const choices=available.value
+  const current=choices.find(item=>item.id===session.value?.runtimeId)
+  const preferred=current??choices.find(item=>item.id===runtime.value&&item.id!=='stub')??choices.find(item=>conversationKinds.has(workbench.value?.profiles.find(p=>p.runtimeId===item.id)?.baseRuntimeId??item.id))??choices.find(item=>item.id===runtime.value)??choices[0]
+  runtime.value=preferred?.id??''
+  showSession.value=true;closeMobileSidebar()
+}
 async function createProject() {
+  const existing=projects.value.find(item=>item.workspace===workspace.value.trim())
+  if(existing){name.value='';workspace.value='';closeProjectCreation();await chooseProject(existing);openProjectView('chat');return}
   const p = await action(() => post<Project>('/projects', {name:name.value.trim(),workspace:workspace.value.trim()}))
   if (!p) return
-  name.value = ''; workspace.value = ''; showProject.value = false
+  name.value = ''; workspace.value = ''; closeProjectCreation()
   await chooseProject(p)
+  openProjectView('chat')
   try { await loadProjects(0) } catch(e) { report(e) }
 }
 async function createSession() {
@@ -905,8 +942,8 @@ function eventText(e:ExecutionEvent) {
   if (e.type === 'APPROVAL_REQUESTED') return String(e.payload.description ?? '')
   return JSON.stringify(e.payload,null,2)
 }
-onMounted(() => { void refresh(); timer = setInterval(() => void tick(), 1500); window.addEventListener('resize',measureWorkspace) })
-onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(timer); window.removeEventListener('resize',measureWorkspace) })
+onMounted(() => { void refresh(); timer = setInterval(() => void tick(), 1500); window.addEventListener('resize',measureWorkspace);document.addEventListener('click',dismissProjectTools);window.addEventListener('keydown',workspaceKey) })
+onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(timer); window.removeEventListener('resize',measureWorkspace);document.removeEventListener('click',dismissProjectTools);window.removeEventListener('keydown',workspaceKey) })
 </script>
 
 <template>
@@ -916,6 +953,20 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
       <div class="brand"><img class="brand-icon" :src="brandIcon" width="30" height="30" alt=""><h1>EX Pilot</h1><span class="product-channel">PREVIEW</span></div>
       <div class="window-context"><span v-if="project">{{project.name}}</span><span v-else>{{t('workspaceLocal')}}</span></div>
       <div class="top-tools">
+        <div v-if="project" ref="projectToolsElement" class="project-tools-menu">
+          <button ref="projectToolsButton" class="project-tools-trigger" data-testid="open-project-tools" :aria-label="t('workspaceTools')" :title="t('workspaceTools')+' · Ctrl/⌘+Shift+P'" :aria-expanded="projectToolsOpen" @click="toggleProjectTools"><WorkspaceIcon name="workflow" :size="16" /><span>{{t('workspaceTools')}}</span><WorkspaceIcon name="down" :size="12" /></button>
+          <template v-if="projectToolsOpen">
+        <nav class="workspace-nav" data-testid="project-tools-menu" :aria-label="t('workspaceTools')">
+          <button :class="{active:!managementView&&projectView==='chat'}" @click="openProjectView('chat')"><WorkspaceIcon name="chat" /><span>{{t('workspaceChat')}}</span></button>
+          <button :disabled="!project||busy" :class="{active:showCollaboration}" @click="showCollaboration=true; projectToolsOpen=false; closeMobileSidebar()"><WorkspaceIcon name="agents" /><span>{{t('collaborationTitle')}}</span></button>
+          <button :disabled="!project||busy" :class="{active:!managementView&&projectView==='workflows'}" @click="openProjectView('workflows')"><WorkspaceIcon name="workflow" /><span>{{t('workflows')}}</span></button>
+          <button :disabled="!project||busy" :class="{active:!managementView&&projectView==='engineering'}" @click="openProjectView('engineering')"><WorkspaceIcon name="terminal" /><span>{{t('workspaceViewEngineering')}}</span></button>
+          <button :disabled="!project||busy" :class="{active:showHarness}" @click="showHarness=true; projectToolsOpen=false; closeMobileSidebar()"><WorkspaceIcon name="memory" /><span>{{t('harnessTitle')}}</span></button>
+          <button :disabled="!project||busy" :class="{active:!managementView&&projectView==='workspace'}" @click="openProjectView('workspace')"><WorkspaceIcon name="folder" /><span>{{t('workspaceViewWorkspace')}}</span><span v-if="guard" class="attention-dot"></span></button>
+          <button :disabled="!project||busy" :class="{active:!managementView&&projectView==='context'}" @click="openProjectView('context')"><WorkspaceIcon name="code" /><span>{{t('contextTitle')}}</span></button>
+        </nav>
+          </template>
+        </div>
         <button class="icon-button" :aria-label="t('workspaceSidebar')" :title="t('workspaceSidebar')" :aria-expanded="sidebarOpen" @click="sidebarOpen=!sidebarOpen"><WorkspaceIcon name="sidebar" /></button>
         <button class="icon-button" :aria-label="t('refresh')" :title="t('refresh')" :disabled="loading||busy" @click="refresh"><WorkspaceIcon name="refresh" /></button>
         <button class="icon-button" data-testid="open-appearance" :aria-label="t('appearance')" :title="t('appearance')" aria-haspopup="dialog" @click="showAppearance=true"><WorkspaceIcon name="palette" /></button>
@@ -936,42 +987,24 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
     <div class="layout">
       <button v-if="sidebarOpen" class="sidebar-scrim" :aria-label="t('workspaceSidebar')" @click="sidebarOpen=false"></button>
       <aside class="sidebar" v-show="sidebarOpen" :aria-label="t('projects')">
-        <nav class="workspace-nav" :aria-label="t('workspaceTools')">
-          <button :class="{active:!managementView&&projectView==='chat'}" @click="openProjectView('chat')"><WorkspaceIcon name="chat" /><span>{{t('workspaceChat')}}</span></button>
-          <button :disabled="!project||busy" :class="{active:showCollaboration}" @click="showCollaboration=true; closeMobileSidebar()"><WorkspaceIcon name="agents" /><span>{{t('collaborationTitle')}}</span></button>
-          <button :disabled="!project||busy" :class="{active:!managementView&&projectView==='workflows'}" @click="openProjectView('workflows')"><WorkspaceIcon name="workflow" /><span>{{t('workflows')}}</span></button>
-          <button :disabled="!project||busy" :class="{active:!managementView&&projectView==='engineering'}" @click="openProjectView('engineering')"><WorkspaceIcon name="terminal" /><span>{{t('workspaceViewEngineering')}}</span></button>
-          <button :disabled="!project||busy" :class="{active:showHarness}" @click="showHarness=true; closeMobileSidebar()"><WorkspaceIcon name="memory" /><span>{{t('harnessTitle')}}</span></button>
-          <button :disabled="!project||busy" :class="{active:!managementView&&projectView==='workspace'}" @click="openProjectView('workspace')"><WorkspaceIcon name="folder" /><span>{{t('workspaceViewWorkspace')}}</span><span v-if="guard" class="attention-dot"></span></button>
-          <button :disabled="!project||busy" :class="{active:!managementView&&projectView==='context'}" @click="openProjectView('context')"><WorkspaceIcon name="code" /><span>{{t('contextTitle')}}</span></button>
-        </nav>
         <div class="sidebar-scroll">
         <section class="side-section">
-          <div class="section-title"><h2>{{t('projects')}}</h2><button class="small" :disabled="busy" @click="showProject=!showProject">{{t('newProject')}}</button></div>
-          <form v-if="showProject" class="form-stack" @submit.prevent="createProject">
-            <label>{{t('projectName')}}<input v-model="name" :placeholder="t('projectName')" maxlength="256" required></label>
-            <label>{{t('workspace')}}<input v-model="workspace" :placeholder="t('workspace')" maxlength="4096" required></label>
-            <button class="primary" :disabled="busy || !name.trim() || !workspace.trim()">{{t('create')}}</button>
-          </form>
+          <div class="section-title"><h2>{{t('projects')}}</h2><button class="small" :disabled="busy" @click="openProjectCreation()">{{t('newProject')}}</button></div>
           <label v-if="projects.length" class="project-search"><WorkspaceIcon name="search" :size="15" /><input v-model="projectSearch" :placeholder="t('workspaceSearch')" :aria-label="t('workspaceSearch')"></label>
           <p v-if="projects.length && !filteredProjects.length" class="muted empty">{{t('workspaceNoMatches')}}</p>
           <p v-if="!projects.length" class="muted empty">{{t('noItems')}}</p>
           <button v-for="p in filteredProjects" :key="p.id" class="nav-item" :class="{active:project?.id===p.id}" :disabled="busy" @click="chooseProject(p)">
             <WorkspaceIcon name="folder" class="nav-symbol" /><span class="nav-text"><b>{{p.name}}</b><small :title="p.workspace">{{p.workspace}}</small></span>
           </button>
-          <div class="pager"><button :disabled="busy || projectOffset===0" @click="pageProjects(Math.max(0,projectOffset-PAGE))">{{t('prev')}}</button><button :disabled="busy || projects.length<PAGE" @click="pageProjects(projectOffset+PAGE)">{{t('next')}}</button></div>
+          <div v-if="projectOffset>0||projects.length>=PAGE" class="pager"><button :disabled="busy || projectOffset===0" @click="pageProjects(Math.max(0,projectOffset-PAGE))">{{t('prev')}}</button><button :disabled="busy || projects.length<PAGE" @click="pageProjects(projectOffset+PAGE)">{{t('next')}}</button></div>
         </section>
         <section class="side-section">
-          <div class="section-title"><h2>{{t('sessions')}}</h2><button class="small" :disabled="busy || !project" @click="showSession=!showSession">{{t('newSession')}}</button></div>
-          <form v-if="project && showSession" class="form-stack" @submit.prevent="createSession">
-            <label>{{t('runtime')}}<select v-model="runtime" required><option v-for="r in available" :key="r.id" :value="r.id">{{runtimeName(r.id)}}</option></select></label>
-            <button class="primary" :disabled="busy || !available.some(r=>r.id===runtime)">{{t('create')}}</button>
-          </form>
+          <div class="section-title"><h2>{{t('sessions')}}</h2><button class="small" :disabled="busy || !project" @click="openSessionCreation()">{{t('newSession')}}</button></div>
           <p v-if="!sessions.length" class="muted empty">{{project?t('noItems'):t('noProject')}}</p>
           <button v-for="s in sessions" :key="s.id" class="nav-item" :class="{active:session?.id===s.id}" :disabled="busy" @click="chooseSession(s)">
             <WorkspaceIcon name="chat" class="nav-symbol" /><span class="nav-text"><b>{{runtimeName(s.runtimeId)}} · {{short(s.id)}}</b><small>{{date(s.createdAt)}}</small></span>
           </button>
-          <div class="pager"><button :disabled="busy || sessionOffset===0" @click="pageSessions(Math.max(0,sessionOffset-PAGE))">{{t('prev')}}</button><button :disabled="busy || sessions.length<PAGE" @click="pageSessions(sessionOffset+PAGE)">{{t('next')}}</button></div>
+          <div v-if="sessionOffset>0||sessions.length>=PAGE" class="pager"><button :disabled="busy || sessionOffset===0" @click="pageSessions(Math.max(0,sessionOffset-PAGE))">{{t('prev')}}</button><button :disabled="busy || sessions.length<PAGE" @click="pageSessions(sessionOffset+PAGE)">{{t('next')}}</button></div>
         </section>
               <section class="side-section run-list" v-if="session">
                 <div class="section-title"><h2>{{t('workspaceRunHistory')}}</h2><span class="muted">{{runs.length}}</span></div>
@@ -979,15 +1012,11 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
                 <button v-for="r in runs" :key="r.run.id" class="run-item" :class="{active:selected?.run.id===r.run.id}" :disabled="busy" @click="chooseRun(r)">
                   <span :class="['status-dot',r.run.state.toLowerCase()]"></span><span class="nav-text"><b>{{r.prompt}}</b><small>{{stateLabel(r.run.state)}} · {{short(r.run.id)}}</small><small>{{date(r.run.createdAt)}}</small></span>
                 </button>
-                <div class="pager"><button :disabled="busy || runOffset===0" @click="pageRuns(Math.max(0,runOffset-PAGE))">{{t('prev')}}</button><button :disabled="busy || runs.length<PAGE" @click="pageRuns(runOffset+PAGE)">{{t('next')}}</button></div>
+                <div v-if="runOffset>0||runs.length>=PAGE" class="pager"><button :disabled="busy || runOffset===0" @click="pageRuns(Math.max(0,runOffset-PAGE))">{{t('prev')}}</button><button :disabled="busy || runs.length<PAGE" @click="pageRuns(runOffset+PAGE)">{{t('next')}}</button></div>
               </section>
-        <details class="side-section runtimes">
-          <summary>{{t('providerStatus')}}</summary>
-          <div v-for="r in displayedRuntimes" :key="r.id" class="runtime-row"><span :class="['dot',r.available?'ok':'off']"></span><div><b>{{runtimeName(r.id)}}</b><small>{{r.available?(r.version||'—'):t('notAvailable')}}</small><small class="diagnostic">{{r.message}}</small><div class="capabilities" :aria-label="t('capabilities')"><span v-for="c in capabilities(r.id)" :key="c" class="pill">{{capabilityLabel(c)}}</span></div></div></div>
-        </details>
 
         </div>
-        <div class="sidebar-bottom"><span class="service-indicator"><i :class="{online:!!system}"></i>{{system?t('workspaceConnected'):t('connecting')}}</span><button class="quiet" :disabled="busy" @click="showWorkbench=true; closeMobileSidebar()"><WorkspaceIcon name="settings" :size="15" />{{t('workspaceConfigure')}}</button></div>
+        <div class="sidebar-bottom"><span class="service-indicator"><i :class="{online:!!system}"></i>{{system?t('workspaceConnected'):t('connecting')}}</span></div>
       </aside>
       <WorkspaceSplitter v-if="sidebarOpen" v-model="sidebarWidth" :min="216" :max="400" :reset="252" :label="t('workspaceSidebarWidth')" />
       <main id="main-content" class="workspace" tabindex="-1">
@@ -996,7 +1025,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
             <button class="session-tab-select" :disabled="busy" :aria-pressed="session?.id===tab.session.id&&!managementView" @click="activateTab(tab)"><WorkspaceIcon name="chat" :size="15" /><span>{{tab.project.name}}<small>{{runtimeName(tab.session.runtimeId)}} · {{short(tab.session.id)}}</small></span><span v-if="tabHasDraft(tab.session.id)" class="draft-dot" :title="t('workspaceDraft')"></span></button>
             <button class="tab-close" :disabled="busy" :aria-label="t('workspaceCloseTab')+' · '+tab.project.name+' · '+short(tab.session.id)" :title="t('workspaceCloseNote')" @click="closeTab(tab.session.id)"><WorkspaceIcon name="close" :size="13" /></button>
           </div>
-          <button class="tab-new" :disabled="!project||busy" :aria-label="t('newSession')" :title="t('newSession')" @click="sidebarOpen=true;showSession=true"><WorkspaceIcon name="plus" :size="16" /></button>
+          <button class="tab-new" :disabled="!project||busy" :aria-label="t('newSession')" :title="t('newSession')" @click="openSessionCreation()"><WorkspaceIcon name="plus" :size="16" /></button>
         </nav>
         <div v-if="managementView" class="management-page">
           <div v-if="isSettingsView" class="settings-header"><div><p class="eyebrow">EX PILOT</p><h2>{{t('workspaceSettings')}}</h2><p class="muted">{{t('workspaceSettingsNote')}}</p></div><button class="quiet" @click="managementView=undefined">{{t('workspaceBack')}}</button></div>
@@ -1010,6 +1039,11 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
             <div class="layout-preference"><div><h3>{{t('workspaceLayout')}}</h3><p class="muted">{{t('workspaceSidebarWidth')}} · {{t('workspaceInspectorWidth')}}</p></div><button @click="resetLayout">{{t('workspaceReset')}}</button></div>
           </section>
         <WorkbenchPanel v-if="showWorkbench" :parent-busy="busy" :has-project="!!project" @close="showWorkbench=false" @changed="changedWorkbench" @use="useWorkbenchProfile" />
+        <details v-if="showWorkbench" class="runtime-diagnostics runtimes">
+          <summary>{{t('providerStatus')}}</summary>
+          <div v-for="r in displayedRuntimes" :key="r.id" class="runtime-row"><span :class="['dot',r.available?'ok':'off']"></span><div><b>{{runtimeName(r.id)}}</b><small>{{r.available?(r.version||'—'):t('notAvailable')}}</small><small class="diagnostic">{{r.message}}</small><div class="capabilities" :aria-label="t('capabilities')"><span v-for="c in capabilities(r.id)" :key="c" class="pill">{{capabilityLabel(c)}}</span></div></div></div>
+        </details>
+
         <HarnessPanel v-if="showHarness && project" :key="project.id" :project="project" :session="session" :runtime-label="session?runtimeName(session.runtimeId):''" :supported="harnessSupported" :can-execute="harnessCanExecute" :parent-busy="busy" :pending-execution="pendingExecution" @close="showHarness=false" @start="startHarness" />
         <CollaborationPanel v-if="showCollaboration && project" :key="project.id" :project="project" :session="session" :workbench="workbench" :runtimes="runtimes" :authorized="!!grant?.authorized" :guarded="!!guard" :parent-busy="busy" :pending-other="!!pendingSubmission||!!pendingFollowup||!!pendingHarness||!!workflowSubmission" :focus-id="workflowContext?.projectId===project.id?workflowContext.id:undefined" @close="showCollaboration=false" @selected="workflowContext=$event" @open-node="openCollaborationNode" @open-workspace="openCollaborationWorkspace" @open-planner="openCollaborationPlanner" @open-project="openCollaborationProject" />
         <TeamServicesPanel v-if="showTeams" :project="project" :parent-busy="busy" :t="t" @close="showTeams=false" />
@@ -1020,7 +1054,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
         <div v-show="!managementView" class="project-content">
           <section v-if="!project" class="welcome-screen">
             <img :src="brandIcon" width="72" height="72" alt=""><p class="eyebrow">EX PILOT WORKSPACE</p><h2>{{t('workspaceWelcome')}}</h2><p class="welcome-description">{{t('workspaceWelcomeNote')}}</p>
-            <div class="welcome-actions"><button class="welcome-card" @click="sidebarOpen=true;showProject=true"><WorkspaceIcon name="folder" :size="24" /><b>{{t('workspaceStart')}}</b><span>{{t('workspaceStartNote')}}</span><span class="welcome-action">{{t('newProject')}} <WorkspaceIcon name="chevron" :size="15" /></span></button><button class="welcome-card" @click="showWorkbench=true"><WorkspaceIcon name="code" :size="24" /><b>{{t('workspaceConfigure')}}</b><span>{{t('workspaceModelsNote')}}</span><span class="welcome-action">{{t('workspaceSettingsProviders')}} <WorkspaceIcon name="chevron" :size="15" /></span></button></div>
+            <div class="welcome-actions"><button class="welcome-card" @click="openProjectCreation()"><WorkspaceIcon name="folder" :size="24" /><b>{{t('workspaceStart')}}</b><span>{{t('workspaceStartNote')}}</span><span class="welcome-action">{{t('newProject')}} <WorkspaceIcon name="chevron" :size="15" /></span></button><button class="welcome-card" @click="showWorkbench=true"><WorkspaceIcon name="code" :size="24" /><b>{{t('workspaceConfigure')}}</b><span>{{t('workspaceModelsNote')}}</span><span class="welcome-action">{{t('workspaceSettingsProviders')}} <WorkspaceIcon name="chevron" :size="15" /></span></button></div>
           </section>
           <template v-else>
           <div v-if="collaborationReturnProject" class="workflow-return notice"><span>{{collaborationReturnProject.name}}</span><button :disabled="busy" @click="returnToCollaboration">{{t('collaborationReturn')}}</button></div>
@@ -1031,12 +1065,12 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
           <section class="project-head workspace-access-head">
             <div><h2>{{project.name}}</h2><code>{{project.workspace}}</code></div>
             <div class="actions"><button :disabled="busy" @click="showWorkers=true">{{t('remoteManageBinding')}}</button><span :class="['pill',grant?.authorized?'success':'neutral']">{{grant?.authorized?t('authorized'):grant?t('notAuthorized'):t('unknown')}}</span>
-              <button v-if="grant && !grant.authorized" :disabled="busy" @click="showGrant=!showGrant">{{t('authorize')}}</button>
+              <button v-if="grant && !grant.authorized" :disabled="busy" @click="showGrant=!showGrant;confirmPath=showGrant?project.workspace:''">{{t('authorize')}}</button>
               <button v-if="grant?.authorized" :disabled="busy" @click="revoke">{{t('revoke')}}</button>
             </div>
           </section>
           <form v-if="showGrant" class="notice form-stack" @submit.prevent="authorize">
-            <label>{{t('confirmPath')}}<code>{{project.workspace}}</code><input v-model="confirmPath" autocomplete="off" :placeholder="t('workspace')"></label>
+            <p>{{t('workspaceGrantReview')}}</p><label>{{t('confirmPath')}}<code>{{project.workspace}}</code><input v-model="confirmPath" autocomplete="off" :placeholder="t('workspace')"></label>
             <button class="primary" :disabled="busy || confirmPath!==project.workspace">{{t('authorize')}}</button>
           </form>
           <section v-if="grant?.authorized" class="notice">
@@ -1120,7 +1154,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
             <div v-show="projectView==='engineering'" class="project-page">          <EngineeringPanel :key="'engineering-'+project.id" :project="project" :authorized="!!grant?.authorized" :parent-busy="busy||pendingExecution" :t="t" /></div>
             <div v-show="projectView==='chat'" class="conversation-layout">
               <section class="conversation-main">
-                <div v-if="!session" class="empty-state session-welcome"><WorkspaceIcon name="chat" :size="36" /><h2>{{t('workspaceReady')}}</h2><p>{{t('workspaceReadyNote')}}</p><button class="primary" :disabled="busy" @click="sidebarOpen=true;showSession=true"><WorkspaceIcon name="plus" :size="16" />{{t('newSession')}}</button></div>
+                <div v-if="!session" class="empty-state session-welcome"><WorkspaceIcon name="chat" :size="36" /><h2>{{t('workspaceReady')}}</h2><p>{{t('workspaceReadyNote')}}</p><button class="primary" :disabled="busy" @click="openSessionCreation()"><WorkspaceIcon name="plus" :size="16" />{{t('newSession')}}</button></div>
                 <template v-else>
                   <div v-if="selected" class="conversation-toolbar"><span :class="['run-state',selected.run.state.toLowerCase()]"><i></i>{{stateLabel(selected.run.state)}}</span><span class="muted task-title">{{harnessUserPrompt??runUserPrompt??selected.prompt}}</span>                <div class="actions">
                   <button v-show="!terminal(selected.run.state)" :disabled="busy || terminal(selected.run.state) || !!selected.cancellationRequestedAt || (selected.run.state==='PAUSED' && guard?.runId===selected.run.id)" @click="cancelRun">{{t('cancelRun')}}</button>
@@ -1236,6 +1270,27 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
         </div>
       </main>
     </div>
+    <CreationDialog v-if="showProject" :title="t('newProject')" :busy="busy||choosingFolder" @close="closeProjectCreation">
+      <form class="form-stack" @submit.prevent="createProject">
+        <p class="muted">{{t('workspaceCreateProjectNote')}}</p><p v-if="error" class="creation-error" role="alert">{{error}}</p>
+        <template v-if="canChooseNative">
+          <button type="button" class="folder-picker" :disabled="busy||choosingFolder" @click="pickProjectFolder"><WorkspaceIcon name="folder" :size="22" /><span>{{choosingFolder?t('busy'):t('workspaceChooseFolder')}}<small v-if="workspace">{{workspace}}</small></span><WorkspaceIcon name="chevron" :size="16" /></button>
+          <button type="button" class="quiet manual-path-toggle" :disabled="busy||choosingFolder" @click="manualPath=!manualPath">{{t('workspaceManualPath')}}</button>
+          <p v-if="folderError" role="alert" class="muted">{{folderError}}</p>
+        </template>
+        <label v-if="manualPath">{{t('workspace')}}<input v-model="workspace" :placeholder="t('workspace')" maxlength="4096" required spellcheck="false"></label>
+        <label>{{t('projectName')}}<input v-model="name" :placeholder="t('projectName')" maxlength="256" required></label>
+        <div class="actions"><button type="button" :disabled="busy||choosingFolder" @click="closeProjectCreation">{{t('cancel')}}</button><button class="primary" :disabled="busy||choosingFolder||!name.trim()||!workspace.trim()">{{t('create')}}</button></div>
+      </form>
+    </CreationDialog>
+    <CreationDialog v-if="project&&showSession" :title="t('newSession')" :busy="busy" @close="showSession=false">
+      <form class="form-stack" @submit.prevent="createSession">
+        <p class="muted">{{project.name}}</p><p v-if="error" class="creation-error" role="alert">{{error}}</p>
+        <label>{{t('runtime')}}<select v-model="runtime" required autofocus><option v-for="r in available" :key="r.id" :value="r.id">{{runtimeName(r.id)}}</option></select></label>
+        <button type="button" class="quiet" :disabled="busy" @click="showSession=false;showWorkbench=true">{{t('workspaceConfigure')}}</button>
+        <div class="actions"><button type="button" :disabled="busy" @click="showSession=false">{{t('cancel')}}</button><button class="primary" :disabled="busy||!available.some(r=>r.id===runtime)">{{t('create')}}</button></div>
+      </form>
+    </CreationDialog>
     <AboutDialog v-if="showAbout" @close="showAbout=false" />
     <AppearanceDialog v-if="showAppearance" @close="showAppearance=false" />
     <footer><span>EX Pilot <span class="footer-version">{{system?.version??''}}</span></span><span>{{busy?t('busy'):t('workspaceLocal')}}</span></footer>

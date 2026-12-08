@@ -1,5 +1,6 @@
 export const workbenchMessages = {
   en: {
+    workbenchQuickAdd:'Add Agent', workbenchQuickIntro:'Connect an installed coding agent or API in one step.', workbenchQuickLocal:'Installed coding agents', workbenchQuickConfigured:'Already configured', workbenchQuickDefaultModel:'Add default model', workbenchQuickInstall:'Add detected agent', workbenchQuickCliNote:'Uses the detected executable and its default model. Sign in through the official CLI if needed; detection does not prove account access.', workbenchQuickApi:'Connect an API model', workbenchQuickCustom:'Custom compatible API', workbenchQuickCustomModel:'Custom model identifier', workbenchQuickKeyNote:'Keys are stored encrypted. A built-in preset may use its official environment variable instead.', workbenchQuickModelNote:'Suggested models are presets, not an account-specific availability check. Test the runtime before use.', workbenchQuickSave:'Add provider and model', workbenchAdvanced:'Advanced settings', workbenchTimeouts:'Timeout settings',
     workbench: 'Agent workbench', workbenchIntro: 'Configure providers, models and reusable agents for this installation.',
     workbenchClose: 'Back to workspace', workbenchProviders: 'Providers', workbenchModels: 'Models', workbenchTemplates: 'Agent templates',
     workbenchNewProvider: 'Add provider', workbenchNewModel: 'Add model', workbenchNewTemplate: 'Create agent template',
@@ -27,7 +28,7 @@ export const workbenchMessages = {
     workbenchSave: 'Save configuration', workbenchEdit: 'Edit', workbenchDelete: 'Delete', workbenchDeleteConfirm: 'Delete this configuration? Dependent configurations must be removed first.',
     workbenchRemove: 'Remove from catalog', workbenchRemoveConfirm: 'Remove this item from the catalog? Existing sessions keep their pinned profile.',
     workbenchProbe: 'Check runtime', workbenchProbeNote: 'This explicit check may start the CLI for version or login status. It does not submit a model task.',
-    workbenchDiscovery: 'Detected on this computer', workbenchDetected: 'Executable found', workbenchNotDetected: 'Not found on PATH',
+    workbenchDiscovery: 'Detected on this computer', workbenchDetected: 'Executable found', workbenchNotDetected: 'Not detected',
     workbenchDiscoveryNote: 'Discovery checks local files. A detected executable does not establish login, model access or a completed provider task.',
     workbenchSaved: 'Configuration saved', workbenchConflict: 'The configuration changed elsewhere. Reload and review it before saving again.',
     workbenchUncertain: 'The save response was not confirmed. Reload the saved configuration before making another change.',
@@ -56,6 +57,7 @@ export const workbenchMessages = {
     chatProfileNote: 'Model and policy are pinned when this session is created.', chatSaveFailed: 'The operation could not be confirmed. Check the current state before trying again.'
   },
   zh: {
+    workbenchQuickAdd:'添加 Agent', workbenchQuickIntro:'一步连接已安装的编程 Agent 或 API 模型。', workbenchQuickLocal:'本机编程 Agent', workbenchQuickConfigured:'已配置', workbenchQuickDefaultModel:'添加默认模型', workbenchQuickInstall:'添加已检测 Agent', workbenchQuickCliNote:'使用检测到的程序和默认模型。需要登录时使用官方 CLI；检测到程序不代表账号已经可用。', workbenchQuickApi:'连接 API 模型', workbenchQuickCustom:'自定义兼容 API', workbenchQuickCustomModel:'自定义模型标识', workbenchQuickKeyNote:'密钥加密保存。内置供应商也可以使用其官方环境变量。', workbenchQuickModelNote:'模型列表是预设，并非当前账号的可用模型列表。使用前请检查运行时。', workbenchQuickSave:'添加供应商和模型', workbenchAdvanced:'高级设置', workbenchTimeouts:'超时设置',
     workbench: 'Agent 工作台', workbenchIntro: '为本机配置供应商、模型与可重复使用的 Agent。',
     workbenchClose: '返回工作区', workbenchProviders: '供应商', workbenchModels: '模型', workbenchTemplates: 'Agent 模板',
     workbenchNewProvider: '添加供应商', workbenchNewModel: '添加模型', workbenchNewTemplate: '创建 Agent 模板',
@@ -81,7 +83,7 @@ export const workbenchMessages = {
     workbenchSave: '保存配置', workbenchEdit: '编辑', workbenchDelete: '删除', workbenchDeleteConfirm: '删除此配置？请先移除依赖它的其他配置。',
     workbenchRemove: '从目录移除', workbenchRemoveConfirm: '从目录移除此项？已有会话保留其绑定的配置。',
     workbenchProbe: '检查运行时', workbenchProbeNote: '此检查可能启动 CLI 读取版本或登录状态，不会提交模型任务。',
-    workbenchDiscovery: '本机检测', workbenchDetected: '已找到可执行文件', workbenchNotDetected: 'PATH 中未找到',
+    workbenchDiscovery: '本机检测', workbenchDetected: '已找到可执行文件', workbenchNotDetected: '未检测到',
     workbenchDiscoveryNote: '检测只检查本地文件；找到程序不代表已经登录、获得模型访问权或通过真实任务验收。',
     workbenchSaved: '配置已保存', workbenchConflict: '配置已在其他位置发生变化。请重新加载并核对后再保存。',
     workbenchUncertain: '尚未确认保存结果。请重新加载已保存的配置，再进行其他修改。', workbenchReload: '重新加载已保存配置',

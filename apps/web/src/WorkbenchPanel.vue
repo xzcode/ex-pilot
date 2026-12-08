@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { ApiError, get, post, type Runtime } from './api'
 import { usePreferences } from './preferences'
+import { chooseNativePath, nativeChooserAvailable } from './nativeChooser'
 import { PROVIDER_KINDS, PROVIDER_NAMES, type AgentTemplate, type ApprovalPolicy, type ProviderKind, type WorkbenchModel, type WorkbenchProvider, type WorkbenchSnapshot } from './workbench'
 import './workbench.css'
 const props=defineProps<{parentBusy:boolean;hasProject:boolean}>()
@@ -10,8 +11,71 @@ const {t}=usePreferences()
 const snapshot=ref<WorkbenchSnapshot>(), tab=ref<'providers'|'models'|'templates'>('providers'), editing=ref(false)
 const busy=ref(false), loading=ref(false), error=ref(''), saved=ref(false), needsReload=ref(false)
 const probes=ref<Record<string,Runtime>>({})
+const canChooseNative=nativeChooserAvailable(), choosingExecutable=ref(false)
+async function pickExecutable(){
+  if(!canChooseNative||blocked.value||choosingExecutable.value)return
+  const editingId=provider.id, kind=provider.kind
+  choosingExecutable.value=true
+  try{const path=await chooseNativePath('pick_agent_executable');if(!disposed&&editing.value&&provider.id===editingId&&provider.kind===kind&&path)provider.executable=path}
+  catch(reason){if(!disposed)error.value=message(reason)}
+  finally{choosingExecutable.value=false}
+}
+const quickOpen=ref(false)
+const apiPresets=[
+  {id:'openai',name:'OpenAI',models:['gpt-4.1','gpt-4.1-mini','gpt-4o']},
+  {id:'deepseek',name:'DeepSeek',models:['deepseek-flash','deepseek-v4-pro']},
+  {id:'custom',name:'',models:[]}
+] as const
+type ApiPreset=typeof apiPresets[number]['id']
+const quick=reactive({preset:'openai' as ApiPreset,model:'gpt-4.1',customModel:'',apiKey:'',endpoint:'',name:''})
+const quickModels=computed(()=>apiPresets.find(item=>item.id===quick.preset)?.models??[])
+const quickIdentifier=computed(()=>quick.preset==='custom'||quick.model==='custom'?quick.customModel.trim():quick.model)
+function selectApiPreset(preset:ApiPreset){
+  Object.assign(quick,{preset,model:apiPresets.find(item=>item.id===preset)?.models[0]??'custom',customModel:'',apiKey:'',endpoint:'',name:''})
+}
+function openQuick(){
+  if(blocked.value)return
+  resetEditing();quickOpen.value=true;selectApiPreset('openai');saved.value=false;error.value=''
+}
+function closeQuick(){quickOpen.value=false;quick.apiKey=''}
+async function addQuick(preset:string,executable=''){
+  if(blocked.value||!snapshot.value)return
+  const cli=['codex','claude-code','opencode'].includes(preset)
+  if(cli&&!snapshot.value.discovery.some(item=>item.kind===preset&&!item.configured&&(item.found||!!executable)))return
+  if(!cli&&(preset!==quick.preset||!quickIdentifier.value))return
+  const body:Record<string,unknown>={expectedRevision:snapshot.value.revision,preset}
+  if(cli&&executable)body.executable=executable
+  if(!cli){
+    body.model=quickIdentifier.value
+    if(quick.apiKey)body.apiKey=quick.apiKey
+    if(preset==='custom'){body.name=quick.name.trim();body.endpoint=quick.endpoint.trim()}
+  }
+  const result=await mutate('/workbench/quick-agent',body)
+  quick.apiKey=''
+  if(result){closeQuick();tab.value='models'}
+}
+function cliProviders(kind:ProviderKind){return snapshot.value?.providers.filter(p=>p.kind===kind)??[]}
+function hasModel(providerId:string){return snapshot.value?.models.some(m=>m.providerId===providerId)??false}
+async function addExistingCliModel(item:WorkbenchProvider){
+  if(blocked.value||!snapshot.value||!item.enabled||item.kind==='native-api'||hasModel(item.id))return
+  const result=await mutate('/workbench/models',{expectedRevision:snapshot.value.revision,providerId:item.id,name:item.name,model:''})
+  if(result){closeQuick();tab.value='models'}
+}
+async function browseQuickCli(kind:ProviderKind){
+  if(blocked.value||!canChooseNative||!quickOpen.value)return
+  choosingExecutable.value=true;error.value=''
+  let picked:string|null=null
+  try{picked=await chooseNativePath('pick_agent_executable')}
+  catch(reason){if(!disposed)error.value=message(reason)}
+  finally{choosingExecutable.value=false}
+  if(!disposed&&quickOpen.value&&picked)await addQuick(kind,picked)
+}
+function editMissingCli(kind:ProviderKind){
+  tab.value='providers';editProvider()
+  provider.kind=kind;provider.name=PROVIDER_NAMES[kind];provider.executable=''
+}
 let disposed=false, epoch=0
-const blocked=computed(()=>props.parentBusy || busy.value || loading.value || needsReload.value)
+const blocked=computed(()=>props.parentBusy || busy.value || loading.value || needsReload.value || choosingExecutable.value)
 const provider=reactive({id:'',name:'',kind:'native-api' as ProviderKind,enabled:true,endpoint:'https://api.openai.com/v1/chat/completions',apiKeyEnvironment:'EX_NATIVE_API_KEY',apiKey:'',clearApiKey:false,hasApiKey:false,allowLoopbackHttp:false,executable:'',arguments:'',startupTimeoutSeconds:30,runTimeoutSeconds:300,expectedRevision:0})
 const model=reactive({id:'',name:'',providerId:'',model:'',maxTurns:8,maxToolCalls:24,maxReportedTokens:100000,maxCompletionTokens:4096,requestTimeoutSeconds:30,inputPricePerMillion:'' as string|number,outputPricePerMillion:'' as string|number,currency:'USD',expectedRevision:0})
 const template=reactive({id:'',name:'',modelId:'',instructions:'',approvalPolicy:'ASK' as ApprovalPolicy,expectedRevision:0})
@@ -28,7 +92,7 @@ function policyName(value:ApprovalPolicy){return t(value==='AUTO_READ'?'workbenc
 function price(value:number|string|null|undefined){return value==null?'':String(value)}
 function enabledProfile(runtimeId:string){return snapshot.value?.profiles.some(item=>item.runtimeId===runtimeId&&item.enabled&&item.selectable) ?? false}
 function clearSecret(){provider.apiKey='';provider.clearApiKey=false}
-function resetEditing(){editing.value=false;clearSecret()}
+function resetEditing(){editing.value=false;clearSecret();closeQuick()}
 async function load(){
   if(busy.value || loading.value)return
   const version=++epoch
@@ -42,16 +106,19 @@ async function load(){
 function changeTab(value:typeof tab.value){if(blocked.value)return;tab.value=value;resetEditing();saved.value=false;error.value=''}
 function editProvider(value?:WorkbenchProvider){
   if(blocked.value)return
-  Object.assign(provider,{id:value?.id ?? '',name:value?.name ?? '',kind:value?.kind ?? 'native-api',enabled:value?.enabled ?? true,endpoint:value?.endpoint || 'https://api.openai.com/v1/chat/completions',apiKeyEnvironment:value?.apiKeyEnvironment ?? 'EX_NATIVE_API_KEY',apiKey:'',clearApiKey:false,hasApiKey:value?.hasApiKey ?? false,allowLoopbackHttp:value?.allowLoopbackHttp ?? false,executable:value?.executable ?? '',arguments:(value?.arguments ?? []).join('\n'),startupTimeoutSeconds:value?.startupTimeoutSeconds ?? 30,runTimeoutSeconds:value?.runTimeoutSeconds ?? 300,expectedRevision:snapshot.value?.revision ?? 0})
+  closeQuick()
+  Object.assign(provider,{id:value?.id ?? '',name:value?.name ?? 'OpenAI',kind:value?.kind ?? 'native-api',enabled:value?.enabled ?? true,endpoint:value?.endpoint || 'https://api.openai.com/v1/chat/completions',apiKeyEnvironment:value?.apiKeyEnvironment ?? 'EX_NATIVE_API_KEY',apiKey:'',clearApiKey:false,hasApiKey:value?.hasApiKey ?? false,allowLoopbackHttp:value?.allowLoopbackHttp ?? false,executable:value?.executable ?? '',arguments:(value?.arguments ?? []).join('\n'),startupTimeoutSeconds:value?.startupTimeoutSeconds ?? 30,runTimeoutSeconds:value?.runTimeoutSeconds ?? 300,expectedRevision:snapshot.value?.revision ?? 0})
   editing.value=true;saved.value=false;error.value=''
 }
 function editModel(value?:WorkbenchModel){
   if(blocked.value)return
+  closeQuick()
   Object.assign(model,{id:value?.id ?? '',name:value?.name ?? '',providerId:value?.providerId ?? snapshot.value?.providers[0]?.id ?? '',model:value?.model ?? '',maxTurns:value?.maxTurns ?? 8,maxToolCalls:value?.maxToolCalls ?? 24,maxReportedTokens:value?.maxReportedTokens ?? 100000,maxCompletionTokens:value?.maxCompletionTokens ?? 4096,requestTimeoutSeconds:value?.requestTimeoutSeconds ?? 30,inputPricePerMillion:price(value?.inputPricePerMillion),outputPricePerMillion:price(value?.outputPricePerMillion),currency:value?.currency || 'USD',expectedRevision:snapshot.value?.revision ?? 0})
   editing.value=true;saved.value=false;error.value=''
 }
 function editTemplate(value?:AgentTemplate){
   if(blocked.value)return
+  closeQuick()
   Object.assign(template,{id:value?.id ?? '',name:value?.name ?? '',modelId:value?.modelId ?? snapshot.value?.models[0]?.id ?? '',instructions:value?.instructions ?? '',approvalPolicy:value?.approvalPolicy ?? 'ASK',expectedRevision:snapshot.value?.revision ?? 0})
   editing.value=true;saved.value=false;error.value=''
 }
@@ -60,7 +127,7 @@ async function mutate(path:string,body:unknown){
   busy.value=true;error.value='';saved.value=false
   try{
     const value=await post<WorkbenchSnapshot>(path,body)
-    if(!disposed){snapshot.value=value;resetEditing();saved.value=true;emit('changed',value)}
+    if(!disposed){snapshot.value=value;resetEditing();saved.value=true;emit('changed',value);return value}
   }catch(reason){
     if(!disposed){
       const status=reason instanceof ApiError?reason.status:0
@@ -68,7 +135,7 @@ async function mutate(path:string,body:unknown){
       else if(status<400 || status>=500 || [401,403,408,429].includes(status)){needsReload.value=true;error.value=t('workbenchUncertain')}
       else error.value=message(reason)
     }
-  }finally{clearSecret();busy.value=false}
+  }finally{clearSecret();quick.apiKey='';busy.value=false}
 }
 async function saveProvider(){
   const body:Record<string,unknown>={expectedRevision:provider.expectedRevision,name:provider.name.trim(),kind:provider.kind,enabled:provider.enabled,startupTimeoutSeconds:provider.startupTimeoutSeconds,runTimeoutSeconds:provider.runTimeoutSeconds}
@@ -106,7 +173,7 @@ async function probe(item:WorkbenchProvider){
 }
 function useProfile(runtimeId:string){if(blocked.value || !props.hasProject || !enabledProfile(runtimeId))return;emit('use',runtimeId)}
 onMounted(()=>void load())
-onUnmounted(()=>{disposed=true;++epoch;clearSecret()})
+onUnmounted(()=>{disposed=true;++epoch;clearSecret();closeQuick()})
 </script>
 <template>
   <section class="workbench" :aria-label="t('workbench')">
@@ -114,14 +181,53 @@ onUnmounted(()=>{disposed=true;++epoch;clearSecret()})
     <div v-if="error" class="error" role="alert">{{error}}</div>
     <div v-if="saved" class="workbench-saved" role="status">{{t('workbenchSaved')}}</div>
     <p class="muted">{{t('workbenchPinned')}}</p>
+    <div v-if="snapshot&&!loading" class="quick-agent-entry">
+      <button class="primary" :disabled="blocked" data-testid="add-agent" @click="openQuick">{{t('workbenchQuickAdd')}}</button>
+      <span class="muted">{{t('workbenchQuickIntro')}}</span>
+    </div>
+    <section v-if="quickOpen&&snapshot" class="quick-agent-panel" :aria-label="t('workbenchQuickAdd')">
+      <div class="section-title"><h3>{{t('workbenchQuickAdd')}}</h3><div class="actions"><button type="button" :disabled="blocked" @click="tab='providers';editProvider()">{{t('workbenchAdvanced')}}</button><button type="button" :disabled="busy" @click="closeQuick">{{t('close')}}</button></div></div>
+      <h4>{{t('workbenchQuickLocal')}}</h4>
+      <div class="quick-agent-grid">
+        <article v-for="item in snapshot.discovery" :key="item.kind">
+          <b>{{PROVIDER_NAMES[item.kind]}}</b>
+          <small>{{item.configured?t('workbenchQuickConfigured'):item.found?t('workbenchDetected'):t('workbenchNotDetected')}}</small>
+          <template v-if="item.configured">
+            <template v-for="configured in cliProviders(item.kind)" :key="configured.id">
+              <small>{{configured.name}}</small>
+              <button v-if="hasModel(configured.id)" :disabled="blocked" @click="changeTab('models')">{{t('workbenchModels')}}</button>
+              <button v-else-if="configured.enabled" :disabled="blocked" @click="addExistingCliModel(configured)">{{t('workbenchQuickDefaultModel')}}</button>
+              <button v-else :disabled="blocked" @click="tab='providers';editProvider(configured)">{{t('workbenchEdit')}}</button>
+            </template>
+          </template>
+          <button v-else-if="item.found" :disabled="blocked" @click="addQuick(item.kind)">{{t('workbenchQuickInstall')}}</button>
+          <button v-else-if="canChooseNative" :disabled="blocked" @click="browseQuickCli(item.kind)">{{t('workspaceChooseExecutable')}}</button>
+          <button v-else :disabled="blocked" @click="editMissingCli(item.kind)">{{t('workbenchAdvanced')}}</button>
+        </article>
+      </div>
+      <p class="muted">{{t('workbenchQuickCliNote')}}</p>
+      <form class="quick-api" @submit.prevent="addQuick(quick.preset)" autocomplete="off">
+        <h4>{{t('workbenchQuickApi')}}</h4>
+        <div class="quick-presets"><button v-for="preset in apiPresets" :key="preset.id" type="button" :class="{active:quick.preset===preset.id}" :aria-pressed="quick.preset===preset.id" :disabled="blocked" @click="selectApiPreset(preset.id)">{{preset.name||t('workbenchQuickCustom')}}</button></div>
+        <fieldset :disabled="blocked">
+          <template v-if="quick.preset==='custom'"><label>{{t('workbenchName')}}<input v-model="quick.name" required maxlength="120"></label><label>{{t('workbenchEndpoint')}}<input v-model="quick.endpoint" required type="url" maxlength="2048" spellcheck="false"></label></template>
+          <label v-if="quick.preset!=='custom'">{{t('workbenchModelName')}}<select v-model="quick.model" :aria-label="t('workbenchModelName')"><option v-for="id in quickModels" :key="id" :value="id">{{id}}</option><option value="custom">{{t('workbenchQuickCustomModel')}}</option></select></label>
+          <label v-if="quick.preset==='custom'||quick.model==='custom'">{{t('workbenchQuickCustomModel')}}<input v-model="quick.customModel" required maxlength="256" spellcheck="false"></label>
+          <label>{{t('workbenchApiKey')}}<input v-model="quick.apiKey" type="password" :required="quick.preset==='custom'" maxlength="8192" autocomplete="new-password" spellcheck="false"></label>
+          <small>{{t('workbenchQuickKeyNote')}}</small>
+        </fieldset>
+        <p class="muted">{{t('workbenchQuickModelNote')}}</p>
+        <button class="primary" :disabled="blocked||!quickIdentifier||(quick.preset==='custom'&&(!quick.name.trim()||!quick.endpoint.trim()||!quick.apiKey))">{{t('workbenchQuickSave')}}</button>
+      </form>
+    </section>
     <div class="section-title"><div class="workbench-tabs" role="tablist" :aria-label="t('workbench')">
       <button role="tab" :aria-selected="tab==='providers'" :disabled="blocked" @click="changeTab('providers')">{{t('workbenchProviders')}} · {{snapshot?.providers.length ?? 0}}</button>
       <button role="tab" :aria-selected="tab==='models'" :disabled="blocked" @click="changeTab('models')">{{t('workbenchModels')}} · {{snapshot?.models.length ?? 0}}</button>
       <button role="tab" :aria-selected="tab==='templates'" :disabled="blocked" @click="changeTab('templates')">{{t('workbenchTemplates')}} · {{snapshot?.templates.length ?? 0}}</button>
     </div><span v-if="snapshot" class="workbench-revision">{{t('workbenchRevision')}} {{snapshot.revision}}</span></div>
     <div v-if="loading" class="workbench-empty" role="status">{{t('busy')}}</div>
-    <template v-else-if="snapshot">
-      <section v-if="tab==='providers'" class="workbench-grid" role="tabpanel" :aria-label="t('workbenchProviders')">
+    <template v-else-if="snapshot&&!quickOpen">
+      <section v-if="tab==='providers'" class="workbench-grid" :class="{'workbench-editing':editing}" role="tabpanel" :aria-label="t('workbenchProviders')">
         <div class="workbench-list">
           <button class="primary" :disabled="blocked" @click="editProvider()">{{t('workbenchNewProvider')}}</button>
           <div v-if="!snapshot.providers.length" class="workbench-empty">{{t('workbenchNoProviders')}}</div>
@@ -139,28 +245,28 @@ onUnmounted(()=>{disposed=true;++epoch;clearSecret()})
           <h3>{{t(provider.id?'workbenchEditProvider':'workbenchNewProvider')}}</h3>
           <fieldset :disabled="blocked">
             <label>{{t('workbenchName')}}<input v-model="provider.name" maxlength="120" required></label>
-            <label>{{t('workbenchKind')}}<select v-model="provider.kind" :disabled="!!provider.id"><option v-for="kind in PROVIDER_KINDS" :key="kind" :value="kind">{{PROVIDER_NAMES[kind]}}</option></select></label>
+            <label>{{t('workbenchKind')}}<select v-model="provider.kind" :disabled="!!provider.id" @change="provider.name=PROVIDER_NAMES[provider.kind];provider.executable=snapshot.discovery.find(item=>item.kind===provider.kind&&item.found)?.executable??''"><option v-for="kind in PROVIDER_KINDS" :key="kind" :value="kind">{{PROVIDER_NAMES[kind]}}</option></select></label>
             <label class="checkbox-label"><input v-model="provider.enabled" type="checkbox">{{t('workbenchEnabled')}}</label>
             <template v-if="provider.kind==='native-api'">
               <label>{{t('workbenchEndpoint')}}<input v-model="provider.endpoint" type="url" maxlength="2048" required spellcheck="false"><small>{{t('workbenchEndpointNote')}}</small></label>
               <label>{{t('workbenchApiKey')}}<input v-model="provider.apiKey" type="password" maxlength="8192" autocomplete="new-password" :disabled="provider.clearApiKey" spellcheck="false"><small>{{provider.hasApiKey?t('workbenchKeyConfigured'):t('workbenchKeyMissing')}}. {{t('workbenchKeyNote')}}</small></label>
               <small>{{t('workbenchArchivedKey')}}</small>
               <label v-if="provider.hasApiKey" class="checkbox-label"><input v-model="provider.clearApiKey" type="checkbox" @change="provider.apiKey=''">{{t('workbenchClearKey')}}</label>
-              <label>{{t('workbenchKeyEnvironment')}}<input v-model="provider.apiKeyEnvironment" maxlength="128" placeholder="EX_NATIVE_API_KEY" spellcheck="false"><small>{{t('workbenchEnvironmentNote')}}</small></label>
+              <details :open="provider.allowLoopbackHttp || undefined"><summary>{{t('workbenchAdvanced')}}</summary><label>{{t('workbenchKeyEnvironment')}}<input v-model="provider.apiKeyEnvironment" maxlength="128" placeholder="EX_NATIVE_API_KEY" spellcheck="false"><small>{{t('workbenchEnvironmentNote')}}</small></label>
               <label class="checkbox-label"><input v-model="provider.allowLoopbackHttp" type="checkbox">{{t('workbenchLoopback')}}</label>
-              <small>{{t('workbenchLoopbackNote')}}</small>
+              <small>{{t('workbenchLoopbackNote')}}</small></details>
             </template>
             <template v-else>
               <label>{{t('workbenchExecutable')}}<input v-model="provider.executable" maxlength="4096" :placeholder="provider.kind==='claude-code'?'claude':provider.kind" spellcheck="false"></label>
-              <label>{{t('workbenchArguments')}}<textarea v-model="provider.arguments" rows="4" maxlength="16384" spellcheck="false"></textarea><small>{{t('workbenchArgumentsNote')}}</small></label>
+              <button v-if="canChooseNative" type="button" :disabled="blocked" @click="pickExecutable">{{t('workspaceChooseExecutable')}}</button>
+              <details><summary>{{t('workbenchAdvanced')}}</summary><label>{{t('workbenchArguments')}}<textarea v-model="provider.arguments" rows="4" maxlength="16384" spellcheck="false"></textarea><small>{{t('workbenchArgumentsNote')}}</small></label></details>
             </template>
-            <div class="workbench-fields"><label>{{t('workbenchStartup')}}<input v-model.number="provider.startupTimeoutSeconds" type="number" min="1" max="300" required></label><label>{{t('workbenchRunTimeout')}}<input v-model.number="provider.runTimeoutSeconds" type="number" min="1" max="86400" required></label></div>
+            <details><summary>{{t('workbenchTimeouts')}}</summary><div class="workbench-fields"><label>{{t('workbenchStartup')}}<input v-model.number="provider.startupTimeoutSeconds" type="number" min="1" max="300" required></label><label>{{t('workbenchRunTimeout')}}<input v-model.number="provider.runTimeoutSeconds" type="number" min="1" max="86400" required></label></div></details>
           </fieldset>
           <div class="actions"><button class="primary" :disabled="blocked || !provider.name.trim()">{{t('workbenchSave')}}</button><button type="button" :disabled="busy" @click="resetEditing">{{t('cancel')}}</button></div>
         </form>
-        <div v-else class="workbench-empty">{{t('workbenchIntro')}}</div>
       </section>
-      <section v-else-if="tab==='models'" class="workbench-grid" role="tabpanel" :aria-label="t('workbenchModels')">
+      <section v-else-if="tab==='models'" class="workbench-grid" :class="{'workbench-editing':editing}" role="tabpanel" :aria-label="t('workbenchModels')">
         <div class="workbench-list">
           <button class="primary" :disabled="blocked || !snapshot.providers.length" @click="editModel()">{{t('workbenchNewModel')}}</button>
           <p v-if="!snapshot.providers.length" class="muted">{{t('workbenchNoProvider')}}</p>
@@ -178,13 +284,13 @@ onUnmounted(()=>{disposed=true;++epoch;clearSecret()})
             <label>{{t('workbenchName')}}<input v-model="model.name" maxlength="120" required></label>
             <label>{{t('workbenchProvider')}}<select v-model="model.providerId" required><option v-for="item in snapshot.providers" :key="item.id" :value="item.id">{{item.name}} · {{PROVIDER_NAMES[item.kind]}}</option></select></label>
             <label>{{t('workbenchModelName')}}<input v-model="model.model" :maxlength="isNativeModel?256:200" :required="isNativeModel" spellcheck="false"></label>
-            <div v-if="isNativeModel" class="workbench-fields">
+            <details v-if="isNativeModel"><summary>{{t('workbenchAdvanced')}}</summary><div class="workbench-fields">
               <label>{{t('workbenchMaxTurns')}}<input v-model.number="model.maxTurns" type="number" min="1" max="64" required></label>
               <label>{{t('workbenchMaxTools')}}<input v-model.number="model.maxToolCalls" type="number" min="1" max="256" required></label>
               <label>{{t('workbenchMaxTokens')}}<input v-model.number="model.maxReportedTokens" type="number" min="1" max="10000000" required></label>
               <label>{{t('workbenchCompletionTokens')}}<input v-model.number="model.maxCompletionTokens" type="number" min="1" max="32768" required></label>
               <label>{{t('workbenchRequestTimeout')}}<input v-model.number="model.requestTimeoutSeconds" type="number" min="1" max="300" required></label>
-            </div>
+            </div></details>
             <details><summary>{{t('workbenchPrice')}}</summary><div class="workbench-fields">
               <label>{{t('workbenchInputPrice')}}<input v-model="model.inputPricePerMillion" type="number" min="0" max="1000000" step="0.00000001"></label>
               <label>{{t('workbenchOutputPrice')}}<input v-model="model.outputPricePerMillion" type="number" min="0" max="1000000" step="0.00000001"></label>
@@ -193,9 +299,8 @@ onUnmounted(()=>{disposed=true;++epoch;clearSecret()})
           </fieldset>
           <div class="actions"><button class="primary" :disabled="blocked || !model.name.trim() || !model.providerId || (isNativeModel&&!model.model.trim())">{{t('workbenchSave')}}</button><button type="button" :disabled="busy" @click="resetEditing">{{t('cancel')}}</button></div>
         </form>
-        <div v-else class="workbench-empty">{{t('workbenchNoModels')}}</div>
       </section>
-      <section v-else class="workbench-grid" role="tabpanel" :aria-label="t('workbenchTemplates')">
+      <section v-else class="workbench-grid" :class="{'workbench-editing':editing}" role="tabpanel" :aria-label="t('workbenchTemplates')">
         <div class="workbench-list">
           <button class="primary" :disabled="blocked || !snapshot.models.length" @click="editTemplate()">{{t('workbenchNewTemplate')}}</button>
           <p v-if="!snapshot.models.length" class="muted">{{t('workbenchNoModel')}}</p>
@@ -218,7 +323,6 @@ onUnmounted(()=>{disposed=true;++epoch;clearSecret()})
           </fieldset>
           <div class="actions"><button class="primary" :disabled="blocked || !template.name.trim() || !template.modelId">{{t('workbenchSave')}}</button><button type="button" :disabled="busy" @click="resetEditing">{{t('cancel')}}</button></div>
         </form>
-        <div v-else class="workbench-empty">{{t('workbenchNoTemplates')}}</div>
       </section>
       <section v-if="tab==='providers'" class="workbench-discovery">
         <h3>{{t('workbenchDiscovery')}}</h3><p class="muted">{{t('workbenchDiscoveryNote')}}</p>

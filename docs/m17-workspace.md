@@ -94,3 +94,29 @@ the title text. Its exact interaction and the revised Dock icon still need insta
 工作区、工作流、工程交付、记忆、上下文和 Agent 协作分别通过项目工具入口打开。设置集中提供
 外观、供应商／模型、Worker、远程访问和团队管理。两侧分隔线可拖动或用键盘调宽，主题与语言
 保留系统选项及四种既有主题。macOS 新图标和隐藏标题文字后的实际窗口操作仍待安装验收。
+
+
+## Usability follow-up (M17 second slice, pending integrated acceptance)
+
+The navigation sidebar contains projects, sessions and task history only. Open the contextual
+**Project tools** menu in the top bar (Ctrl/Cmd+Shift+P) for workflows, collaboration, workspace
+access, context and delivery. Runtime diagnostics are in Agent workbench settings. Creation forms
+are modal, with a folder-name suggestion and a selected runtime default. The desktop folder and
+executable pickers return a user-selected local path through two exact-origin native commands;
+they do not grant filesystem or execution access. Browser access retains manual path entry.
+
+**Add Agent** provides detected CLI presets and an atomic provider/model setup for OpenAI,
+DeepSeek and custom compatible endpoints. A configured CLI with no model can add a default model
+using its retained provider configuration. Missing CLI executables can be selected via the desktop
+file picker. Detection checks PATH and conventional installation folders, but does not launch a
+provider or establish authentication. Suggested model identifiers are not an account-specific
+model inventory. Advanced options remain available for manually configured endpoints and
+parameters. Existing immutable execution profiles are unchanged.
+
+Automated acceptance and actual native chooser interaction on user machines must be recorded
+separately. No actual provider login is implied by saving a configuration.
+
+中文：左侧只保留项目、会话与任务历史，其他项目工具集中到顶部菜单。新建项目／会话使用
+独立弹窗，桌面可选择文件夹和 Agent 程序。快速添加 Agent 支持已安装的 CLI、API 预设及
+自定义兼容接口；已配置但缺少模型的 CLI 可直接补齐默认模型。探测不代表登录成功，模型
+预设也不代表当前账号一定可用。现有执行授权和会话配置保持原有安全边界。

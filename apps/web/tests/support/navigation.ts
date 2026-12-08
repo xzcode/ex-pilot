@@ -37,8 +37,9 @@ export async function hideSidebar(page: Page) {
 }
 
 export async function openProjectTool(page: Page, tool: ProjectTool) {
-  await showSidebar(page)
-  await page.locator('.workspace-nav').getByRole('button', { name: projectNames[tool] }).click()
+  const menu=page.getByTestId('open-project-tools')
+  if(await menu.getAttribute('aria-expanded')!=='true')await menu.click()
+  await page.getByTestId('project-tools-menu').getByRole('button', { name: projectNames[tool] }).click()
 }
 
 export async function openSettings(page: Page, section: SettingsPage = 'appearance') {

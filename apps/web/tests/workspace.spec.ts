@@ -161,3 +161,55 @@ test('mobile navigation and appearance keep the composer accessible without page
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
   await page.screenshot({path:test.info().outputPath('workspace-mobile-zh.png')})
 })
+
+
+test('resource sidebar is separate from project tools and creation uses a focused dialog',async({page})=>{
+  await page.setViewportSize({width:1440,height:900});await page.goto(base)
+  await expect(page.locator('.sidebar .workspace-nav,.sidebar .runtimes')).toHaveCount(0)
+  await page.getByRole('button',{name:'New project',exact:true}).first().click()
+  const dialog=page.getByRole('dialog',{name:'New project',exact:true})
+  await expect(dialog).toBeVisible()
+  await dialog.getByLabel('Absolute workspace path',{exact:true}).fill('/example/Convenient project')
+  await expect(dialog.getByLabel('Project name',{exact:true})).toHaveValue('Convenient project')
+  await dialog.getByRole('button',{name:'Cancel',exact:true}).click()
+  await expect(dialog).toHaveCount(0)
+  await page.locator('.sidebar .nav-item').filter({hasText:'Desktop workspace'}).click()
+  await page.getByTestId('open-project-tools').click()
+  const menu=page.getByTestId('project-tools-menu')
+  await expect(menu).toBeVisible()
+  await menu.getByRole('button',{name:'Workspace',exact:true}).click()
+  await expect(menu).toHaveCount(0)
+  await page.getByRole('button',{name:'New session',exact:true}).first().click()
+  await expect(page.getByRole('dialog',{name:'New session',exact:true})).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog',{name:'New session',exact:true})).toHaveCount(0)
+})
+
+
+test('native chooser bridge fills a project folder, handles cancel, and preserves explicit names',async({page})=>{
+  // Browser fixture verifies the real Vue UI/bridge contract, not the OS picker.
+  const chosen=join(temporary,'native-chooser-project')
+  await mkdir(chosen)
+  await page.addInitScript(({folder})=>{
+    let count=0
+    Object.defineProperty(window,'__TAURI__',{value:{core:{invoke:async(command:string)=>{
+      if(command!=='pick_workspace_folder')throw new Error('Unexpected native command '+command)
+      return ++count===1?null:folder
+    }}}})
+  },{folder:chosen})
+  await page.setViewportSize({width:1440,height:900});await page.goto(base)
+  await page.getByRole('button',{name:'New project',exact:true}).first().click()
+  const dialog=page.getByRole('dialog',{name:'New project',exact:true})
+  await expect(dialog.getByLabel('Absolute workspace path',{exact:true})).toHaveCount(0)
+  await dialog.getByRole('button',{name:'Choose a folder',exact:true}).click()
+  await expect(dialog.getByRole('button',{name:'Create',exact:true})).toBeDisabled()
+  await dialog.getByRole('button',{name:'Choose a folder',exact:true}).click()
+  await expect(dialog.getByLabel('Project name',{exact:true})).toHaveValue('native-chooser-project')
+  await expect(dialog.locator('.folder-picker')).toContainText(chosen)
+  await dialog.getByLabel('Project name',{exact:true}).fill('Chosen workspace')
+  await dialog.getByRole('button',{name:'Create',exact:true}).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('.conversation-head h2')).toHaveText('Chosen workspace')
+  const projects=await api<Project[]>('/projects?limit=40&offset=0')
+  expect(projects.some(p=>p.name==='Chosen workspace'&&p.workspace===chosen)).toBe(true)
+})

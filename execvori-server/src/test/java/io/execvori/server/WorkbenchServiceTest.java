@@ -85,6 +85,43 @@ class WorkbenchServiceTest {
     }
 
     @Test
+    void quickAgentAtomicallyCreatesProviderAndUsableModelWithoutPublishingCredentials() throws Exception {
+        try (Fixture fixture = new Fixture(directory.resolve("quick.db"), directory.resolve("quick-settings"))) {
+            var snapshot = fixture.workbench.quickAgent(0, "openai", "fixture-model", "quick-fixture-key", "", "");
+            assertEquals(1, snapshot.revision());
+            assertEquals(1, snapshot.providers().size());
+            assertEquals(1, snapshot.models().size());
+            assertEquals(1, snapshot.profiles().size());
+            assertEquals("https://api.openai.com/v1/chat/completions", snapshot.providers().getFirst().endpoint());
+            assertTrue(snapshot.providers().getFirst().hasApiKey());
+            assertEquals(snapshot.providers().getFirst().id(), snapshot.models().getFirst().providerId());
+            assertEquals("ASK", snapshot.profiles().getFirst().approvalPolicy());
+            assertFalse(new ObjectMapper().findAndRegisterModules().writeValueAsString(snapshot).contains("quick-fixture-key"));
+            assertThrows(StoreConflictException.class, () -> fixture.workbench.quickAgent(0, "openai", "duplicate", "key", "", ""));
+            assertThrows(IllegalArgumentException.class, () -> fixture.workbench.quickAgent(1, "openai", "", "key", "", ""));
+            assertThrows(IllegalArgumentException.class, () -> fixture.workbench.quickAgent(1, "openai", "model", "key", "https://unexpected.example/v1/chat/completions", ""));
+            assertEquals(1, fixture.workbench.snapshot().revision());
+            assertEquals(1, fixture.workbench.snapshot().providers().size());
+            assertEquals(1, fixture.workbench.snapshot().models().size());
+            assertThrows(IllegalArgumentException.class, () -> fixture.workbench.quickAgent(1, "codex", "", null, "", "", "relative/codex"));
+            assertThrows(IllegalArgumentException.class, () -> fixture.workbench.quickAgent(1, "openai", "fixture", "key", "", "", "/tmp/agent"));
+            assertEquals(1, fixture.workbench.snapshot().revision());
+        }
+    }
+
+    @Test
+    void discoveryFindsUserInstallationWithoutLoginShellAndIgnoresRelativePaths() throws Exception {
+        boolean windows = System.getProperty("os.name", "").startsWith("Windows");
+        Path bin = Files.createDirectories(directory.resolve(".local/bin"));
+        Path executable = Files.writeString(bin.resolve(windows ? "fixture-agent.exe" : "fixture-agent"), "not executed");
+        if (!windows) assertTrue(executable.toFile().setExecutable(true));
+        assertEquals(executable.toString(), WorkbenchService.findExecutable("fixture-agent", "relative", directory.toString(),
+                System.getProperty("os.name"), null, null));
+        assertNull(WorkbenchService.findExecutable("nonexistent-fixture-agent", "relative", directory.toString(),
+                System.getProperty("os.name"), null, null));
+    }
+
+    @Test
     void catalogRemovalPreservesHistoryAndProviderDeletionDisablesArchivedProfiles() throws Exception {
         try (Fixture fixture = new Fixture(directory.resolve("delete.db"), directory.resolve("delete-settings"))) {
             var snapshot = fixture.workbench.saveProvider(provider(0, null, true, "secret", "http://127.0.0.1:1/v1/chat/completions"));

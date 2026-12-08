@@ -268,3 +268,29 @@ button.icon-button:hover,button.icon-button[aria-pressed=true] { color:var(--ink
   .workspace-project-page .workspace-access-head { padding:16px }.workspace-access-head h2 { font-size:18px }
 }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto!important; animation:none!important; transition:none!important } }
+
+/* M17 usability: navigation shows user resources; tools are contextual actions. */
+.workspace-topbar{position:relative;z-index:22}
+.project-tools-menu{position:relative;flex:none}
+.project-tools-trigger{display:flex;align-items:center;gap:6px;padding:6px 10px;color:var(--ink);font-size:12px;background:var(--panel);border:1px solid var(--line)}
+.project-tools-trigger[aria-expanded=true]{background:var(--selected)}
+.project-tools-menu .workspace-nav{position:absolute;right:0;top:calc(100% + 8px);width:clamp(218px,32vw,290px);max-height:calc(100dvh - 90px);overflow:auto;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 36px #0003;z-index:30}
+.project-tools-menu .workspace-nav button{white-space:normal;min-height:36px}
+.runtime-diagnostics{margin-top:20px;border:1px solid var(--line);border-radius:9px;padding:14px;background:var(--panel)}
+.runtime-diagnostics>summary{cursor:pointer;color:var(--muted);font-weight:600}
+.creation-dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:24px;width:min(520px,calc(100vw - 28px));max-height:calc(100dvh - 32px);overflow:auto;box-shadow:0 20px 60px #0004}
+.creation-dialog::backdrop{background:#0006;backdrop-filter:blur(2px)}
+.creation-dialog>header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.creation-dialog h2{margin:0;font-size:20px}
+.creation-dialog .form-stack{display:flex;flex-direction:column;gap:14px}
+.creation-dialog .actions{display:flex;justify-content:flex-end;gap:8px}
+@media(max-width:760px){.project-tools-trigger{padding:6px;width:32px;justify-content:center}.project-tools-trigger>span,.project-tools-trigger>svg:last-child{display:none}.project-tools-menu .workspace-nav{position:fixed;top:53px;right:8px;width:min(290px,calc(100vw - 16px))}.creation-dialog{padding:18px}}
+
+.creation-dialog{margin:auto;box-sizing:border-box}
+.creation-dialog .folder-picker{display:flex;align-items:center;gap:12px;text-align:left;white-space:normal;background:var(--input);border:1px dashed var(--line);padding:15px;min-height:64px}
+.folder-picker:hover{border-color:var(--accent)}
+.folder-picker>svg:first-child{color:var(--accent)}
+.folder-picker>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.folder-picker small{color:var(--muted);font-size:11px;overflow-wrap:anywhere;white-space:normal;font-weight:400}
+.creation-dialog .manual-path-toggle{align-self:flex-start;color:var(--muted);font-size:11px;border:0;background:none;padding:0}
+.creation-error{color:var(--danger);font-size:12px;overflow-wrap:anywhere}

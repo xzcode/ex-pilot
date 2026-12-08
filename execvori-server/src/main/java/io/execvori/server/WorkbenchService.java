@@ -126,6 +126,70 @@ final class WorkbenchService implements AutoCloseable {
         return commit(providers, models, templates, profiles);
     }
 
+    // One catalog transaction: quick setup cannot leave a provider without its
+    // initial model or silently create duplicates after a stale response.
+    synchronized Snapshot quickAgent(long expectedRevision, String preset, String modelIdentifier, String apiKey,
+                                     String customEndpoint, String customName) {
+        return quickAgent(expectedRevision, preset, modelIdentifier, apiKey, customEndpoint, customName, "");
+    }
+
+    synchronized Snapshot quickAgent(long expectedRevision, String preset, String modelIdentifier, String apiKey,
+                                     String customEndpoint, String customName, String selectedExecutable) {
+        expected(expectedRevision);
+        final boolean cli = Set.of("codex", "claude-code", "opencode").contains(preset);
+        String kind = cli ? preset : "native-api";
+        String name;
+        String endpoint = "", environment = "", executable = "", credential = "";
+        if (cli) {
+            if (!modelIdentifier.isEmpty() || apiKey != null || !customEndpoint.isEmpty() || !customName.isEmpty()) {
+                throw new IllegalArgumentException("Detected CLI setup does not accept overrides or API credentials");
+            }
+            name = switch (preset) {
+                case "codex" -> "Codex";
+                case "claude-code" -> "Claude Code";
+                default -> "OpenCode";
+            };
+            executable = selectedExecutable.isEmpty()
+                    ? findExecutable(preset.equals("claude-code") ? "claude" : preset)
+                    : checkedExecutable(selectedExecutable);
+            if (executable == null) throw new IllegalArgumentException("This CLI was not detected. Select its installed executable or use advanced setup.");
+            if (state.providers().values().stream().anyMatch(p -> p.kind().equals(kind))) {
+                throw new StoreConflictException("This CLI is already configured; select its existing model or edit its provider.");
+            }
+        } else {
+            if (!selectedExecutable.isEmpty()) throw new IllegalArgumentException("API setup does not accept an executable");
+            switch (preset) {
+                case "openai" -> { name = "OpenAI"; endpoint = "https://api.openai.com/v1/chat/completions"; environment = "OPENAI_API_KEY"; }
+                case "deepseek" -> { name = "DeepSeek"; endpoint = "https://api.deepseek.com/chat/completions"; environment = "DEEPSEEK_API_KEY"; }
+                case "custom" -> { name = customName.strip(); endpoint = customEndpoint.strip(); environment = ""; }
+                default -> throw new IllegalArgumentException("Unsupported quick setup preset");
+            }
+            if (!preset.equals("custom") && (!customName.isEmpty() || !customEndpoint.isEmpty())) {
+                throw new IllegalArgumentException("A fixed API preset does not accept endpoint overrides");
+            }
+            credential = apiKey == null ? "" : apiKey;
+            if (credential.isBlank() && (environment.isEmpty() || System.getenv(environment) == null || System.getenv(environment).isBlank())) {
+                throw new IllegalArgumentException("Supply an API key or configure the preset's credential environment first");
+            }
+        }
+        Instant now = Instant.now();
+        Provider provider = new Provider(UUID.randomUUID(), 1, name, kind, true, endpoint, environment,
+                credential, false, executable, List.of(), 30, 300, now, now);
+        validateProvider(provider);
+        String identifier = modelIdentifier.strip();
+        String label = cli ? name : identifier.length() <= 120 ? identifier : identifier.substring(0, 120);
+        Model model = new Model(UUID.randomUUID(), 1, provider.id(), label, identifier, 8, 24,
+                100000, 4096, 30, null, null, "USD", runtimeId(), now, now);
+        validateModel(provider, model);
+        Map<UUID, Provider> providers = new LinkedHashMap<>(state.providers());
+        Map<UUID, Model> models = new LinkedHashMap<>(state.models());
+        Map<String, Profile> profiles = new LinkedHashMap<>(state.profiles());
+        providers.put(provider.id(), provider);
+        models.put(model.id(), model);
+        addProfile(profiles, provider, model, null);
+        return commit(providers, models, state.templates(), profiles);
+    }
+
     synchronized Snapshot deleteProvider(UUID id, long expectedRevision) {
         expected(expectedRevision);
         provider(id);
@@ -454,25 +518,67 @@ final class WorkbenchService implements AutoCloseable {
             String path = findExecutable(executable);
             boolean configured = state.providers().values().stream().anyMatch(provider -> provider.kind().equals(kind));
             result.add(new Discovery(kind, path == null ? executable : path, path != null, configured,
-                    path == null ? "Executable was not found on the server's PATH. Configure its installed path."
+                    path == null ? "Executable was not found in PATH or standard installation directories. Select its installed location."
                             : "Found locally; version, authentication and protocol availability require an explicit check."));
         }
         return List.copyOf(result);
     }
 
-    private static String findExecutable(String executable) {
-        String path = System.getenv("PATH");
-        if (path == null) return null;
+    private static String checkedExecutable(String value) {
+        Path candidate = Path.of(value);
         boolean windows = System.getProperty("os.name", "").startsWith("Windows");
-        List<String> extensions = windows ? List.of(".exe", ".cmd", ".bat", "") : List.of("");
-        for (String directory : path.split(java.io.File.pathSeparator)) {
-            if (directory.isBlank()) continue;
-            for (String extension : extensions) try {
-                Path candidate = Path.of(directory).resolve(executable + extension);
-                if (Files.isRegularFile(candidate) && (windows || Files.isExecutable(candidate))) return candidate.toAbsolutePath().normalize().toString();
-            } catch (RuntimeException ignored) { }
+        if (!candidate.isAbsolute() || !Files.isRegularFile(candidate) || (!windows && !Files.isExecutable(candidate))) {
+            throw new IllegalArgumentException("Choose an existing absolute executable path");
         }
+        return candidate.normalize().toString();
+    }
+
+    private static String findExecutable(String executable) {
+        return findExecutable(executable, System.getenv("PATH"), System.getProperty("user.home", ""),
+                System.getProperty("os.name", ""), System.getenv("APPDATA"), System.getenv("LOCALAPPDATA"));
+    }
+
+    // Desktop launches do not inherit the login shell's PATH. Check bounded
+    // conventional install locations without sourcing startup scripts, running
+    // commands, or searching project-controlled relative paths.
+    static String findExecutable(String executable, String path, String home, String os, String appData, String localAppData) {
+        var directories = new java.util.LinkedHashSet<Path>();
+        boolean windows = os.startsWith("Windows");
+        if (path != null) for (String entry : path.split(java.io.File.pathSeparator)) addSearchDirectory(directories, entry);
+        if (windows) {
+            if (appData != null && !appData.isBlank()) addSearchDirectory(directories, Path.of(appData).resolve("npm").toString());
+            if (localAppData != null && !localAppData.isBlank()) {
+                addSearchDirectory(directories, Path.of(localAppData).resolve("Microsoft/WinGet/Links").toString());
+            }
+        } else {
+            for (String entry : List.of("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin")) addSearchDirectory(directories, entry);
+        }
+        if (home != null && !home.isBlank()) {
+            Path root = Path.of(home);
+            for (String entry : List.of(".local/bin", ".npm-global/bin", ".npm/bin", ".opencode/bin", ".bun/bin", ".volta/bin", ".local/share/pnpm")) {
+                addSearchDirectory(directories, root.resolve(entry).toString());
+            }
+            Path nvm = root.resolve(".nvm/versions/node");
+            if (!windows && Files.isDirectory(nvm)) try (var versions = Files.list(nvm)) {
+                versions.filter(Files::isDirectory).filter(p -> p.getFileName().toString().matches("v[0-9]+\\.[0-9]+\\.[0-9]+"))
+                        .sorted(Comparator.comparing((Path p) -> p.getFileName().toString(), Comparator.reverseOrder()))
+                        .limit(64).forEach(p -> addSearchDirectory(directories, p.resolve("bin").toString()));
+            } catch (IOException | RuntimeException ignored) { }
+        }
+        List<String> extensions = windows ? List.of(".exe", ".cmd", ".bat", "") : List.of("");
+        for (Path directory : directories) for (String extension : extensions) try {
+            Path candidate = directory.resolve(executable + extension);
+            if (Files.isRegularFile(candidate) && (windows || Files.isExecutable(candidate))) return candidate.toAbsolutePath().normalize().toString();
+        } catch (RuntimeException ignored) { }
         return null;
+    }
+
+    private static void addSearchDirectory(Set<Path> directories, String directory) {
+        if (directory == null || directory.isBlank()) return;
+        try {
+            Path candidate = Path.of(directory);
+            if (candidate.isAbsolute()) directories.add(candidate.normalize());
+        } catch (RuntimeException ignored) { }
     }
 
     private static String fingerprint(String id, Provider provider, Model model, Template template) {
