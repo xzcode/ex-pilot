@@ -1,0 +1,84 @@
+name: Owner-approved M17 preview.2 publication
+on:
+  push:
+    branches: [release-control/m17-preview-2-20261210]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'xzcode/ex-pilot'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: owner-approved-m17-preview-2
+      cancel-in-progress: false
+    steps:
+      - name: Verify exact accepted release and publicly publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_PLAN: '{"repo":"xzcode/ex-pilot","branch":"release-control/m17-preview-2-20261210","tag":"v0.17.0-preview.2","id":476519630,"source":"e9a9475f79e5e0b776b5a305c2735967ab88a64d","publisher":"63928a30647e87b126198d5be8a02fa03bf6a82b","core":47979048314,"native":47979048346,"prepare":48528250796,"assets":{"EX-Pilot-0.17.0-linux-x64.deb":{"id":859913080,"size":102648110,"digest":"sha256:9271e88f993379c72b25890f7e45747481266d476d3ee43b5f44075c32cdcdd9"},"EX-Pilot-0.17.0-macos-arm64.dmg":{"id":859913436,"size":102893340,"digest":"sha256:8a49edc85eabe7debadf69ffc7d02be5db5db9d5ec6544d3e8d22f5e8126f9c0"},"EX-Pilot-0.17.0-macos-x64.dmg":{"id":859913946,"size":105003654,"digest":"sha256:c1fdb4fc0a83a4bc063103635fea5fe55de159b5b91ebc16f425701fef4afce9"},"EX-Pilot-0.17.0-windows-x64.exe":{"id":859914425,"size":94219982,"digest":"sha256:ad09d0b4993b933e8f14b6e544d18389b173fa5ff1be362ded6a2dbc5f880f4c"},"LICENSE":{"id":859914685,"size":11358,"digest":"sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"},"NOTICE":{"id":859914753,"size":342,"digest":"sha256:d5e375a29e371b267af3c61907f85dd50a6b0f5feb5084cdf51c32c756813af1"},"release-manifest.json":{"id":859914896,"size":6990,"digest":"sha256:0982151acddb41fc84e02e793fb98568fded1b1532716c3dc7489db19118181b"},"RELEASE-NOTES.md":{"id":859914801,"size":4697,"digest":"sha256:7c9a3fb4cedd9e7ebdc4bc91084e65766899af2d092b8b377b4f84b0460a65bc"},"SHA256SUMS":{"id":859914850,"size":476,"digest":"sha256:73595c782231410f06ae1d5185cecb0ea0f003570e16d3d7b920c39a72641bbd"}},"packages":["EX-Pilot-0.17.0-linux-x64.deb","EX-Pilot-0.17.0-macos-arm64.dmg","EX-Pilot-0.17.0-macos-x64.dmg","EX-Pilot-0.17.0-windows-x64.exe"]}'
+        run: |
+          python3 - <<'PY_RELEASE'
+          import hashlib, json, os, pathlib, re, subprocess
+          def require(test, message):
+              if not test:
+                  raise SystemExit(message)
+          def gh(*args):
+              return subprocess.check_output(["gh", *args])
+          def api(path):
+              return json.loads(gh("api", "repos/" + plan["repo"] + "/" + path))
+          plan = json.loads(os.environ["RELEASE_PLAN"])
+          require(os.environ["GITHUB_REPOSITORY"] == plan["repo"] and os.environ["GITHUB_REF"] == "refs/heads/" + plan["branch"], "Wrong repository or ref")
+          for run_id, sha, name, path in [
+              (plan["core"], plan["source"], "Build and smoke", ".github/workflows/ci.yml"),
+              (plan["native"], plan["source"], "Native desktop packages", ".github/workflows/desktop.yml"),
+              (plan["prepare"], plan["publisher"], "Prepare preview release", ".github/workflows/preview-release.yml"),
+          ]:
+              run = api("actions/runs/" + str(run_id))
+              require(run["name"] == name and run["path"] == path and run["head_sha"] == sha and run["head_branch"] == "master" and run["event"] == "push" and run["status"] == "completed" and run["conclusion"] == "success", "Unaccepted or mismatched workflow: " + str(run_id))
+              print("Verified workflow:", run["html_url"])
+          release = api("releases/" + str(plan["id"]))
+          require(release["id"] == plan["id"] and release["draft"] and release["prerelease"] and release["tag_name"] == plan["tag"] and release["target_commitish"] == plan["source"], "Draft identity changed")
+          def verify_assets(release):
+              assets = {a["name"]: a for a in release["assets"]}
+              require(len(release["assets"]) == len(assets) and set(assets) == set(plan["assets"]), "Asset set changed")
+              for name, expected in plan["assets"].items():
+                  a = assets[name]
+                  require(a["state"] == "uploaded" and all(a[key] == value for key, value in expected.items()), "Asset identity changed: " + name)
+              return assets
+          assets = verify_assets(release)
+          def verified_asset(name):
+              data = gh("api", "repos/" + plan["repo"] + "/releases/assets/" + str(assets[name]["id"]), "-H", "Accept: application/octet-stream")
+              require(len(data) == assets[name]["size"] and "sha256:" + hashlib.sha256(data).hexdigest() == assets[name]["digest"], "Downloaded metadata mismatch: " + name)
+              return data
+          manifest_bytes = verified_asset("release-manifest.json")
+          manifest = json.loads(manifest_bytes)
+          require(manifest["repository"] == plan["repo"] and manifest["sourceRevision"] == plan["source"] and manifest["sourceBranch"] == "master" and manifest["releaseVersion"] == "0.17.0" and manifest["channel"] == "DEVELOPMENT" and manifest["prerelease"] is True and manifest["signed"] is False and manifest["notarized"] is False, "Manifest identity changed")
+          require(manifest["runs"]["core"]["id"] == plan["core"] and manifest["runs"]["native"]["id"] == plan["native"], "Manifest workflow mismatch")
+          pkg = {p["file"]: p for p in manifest["packages"]}
+          require(len(manifest["packages"]) == len(pkg) and set(pkg) == set(plan["packages"]), "Manifest package set mismatch")
+          for name, p in pkg.items():
+              require(p["buildRevision"] == plan["source"] and p["bytes"] == assets[name]["size"] and "sha256:" + p["sha256"] == assets[name]["digest"], "Package manifest mismatch: " + name)
+          checks = {}
+          for line in verified_asset("SHA256SUMS").decode("utf-8").splitlines():
+              match = re.fullmatch(r"([0-9a-f]{64})  ([^/]+)", line)
+              require(match is not None and match[2] not in checks, "Invalid checksum entry")
+              checks[match[2]] = "sha256:" + match[1]
+          require(set(checks) == set(plan["packages"]) | {"release-manifest.json"} and all(assets[name]["digest"] == digest for name, digest in checks.items()), "Checksum coverage mismatch")
+          verified_asset("RELEASE-NOTES.md")
+          verified_asset("LICENSE")
+          verified_asset("NOTICE")
+          pages = json.loads(gh("api", "--paginate", "--slurp", "repos/" + plan["repo"] + "/releases?per_page=100"))
+          require(all(x["id"] == plan["id"] or x["tag_name"] != plan["tag"] for page in pages for x in page), "Conflicting release tag")
+          tags = api("git/matching-refs/tags/" + plan["tag"])
+          require(all(t["ref"] != "refs/tags/" + plan["tag"] or (t["object"]["type"] == "commit" and t["object"]["sha"] == plan["source"]) for t in tags), "Conflicting Git tag")
+          # Recheck immutable draft state immediately before the owner-requested publication.
+          release = api("releases/" + str(plan["id"]))
+          require(release["draft"] and release["prerelease"] and release["tag_name"] == plan["tag"] and release["target_commitish"] == plan["source"], "Draft changed during review")
+          verify_assets(release)
+          published = json.loads(gh("api", "--method", "PATCH", "repos/" + plan["repo"] + "/releases/" + str(plan["id"]), "-f", "tag_name=" + plan["tag"], "-f", "target_commitish=" + plan["source"], "-F", "draft=false", "-F", "prerelease=true", "-f", "make_latest=false"))
+          require(published["id"] == plan["id"] and published["draft"] is False and published["prerelease"] is True and published["tag_name"] == plan["tag"] and published["target_commitish"] == plan["source"], "Unexpected publication response")
+          verify_assets(published)
+          print("Published:", published["html_url"])
+          PY_RELEASE
