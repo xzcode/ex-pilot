@@ -120,3 +120,33 @@ separately. No actual provider login is implied by saving a configuration.
 独立弹窗，桌面可选择文件夹和 Agent 程序。快速添加 Agent 支持已安装的 CLI、API 预设及
 自定义兼容接口；已配置但缺少模型的 CLI 可直接补齐默认模型。探测不代表登录成功，模型
 预设也不代表当前账号一定可用。现有执行授权和会话配置保持原有安全边界。
+
+
+## Direct Agent and model selection (M17 follow-up)
+
+The conversation input and an empty project now offer separate Agent-kind and model selectors.
+Select an available model to open its immutable session directly, carrying forward any unsent
+draft without executing it. A completed, eligible real task can switch models via the existing
+reviewed-context handoff: the target is preselected, but the user must inspect the context and
+explicitly send the follow-up. A private provider thread is not silently reopened or transferred.
+An active or paused task cannot be rebound. Other historical sessions remain intact; switching
+without an eligible source context creates a separate session, not an implicit conversation import.
+
+Use Add Agent from the selector to enter guided setup. For an installed CLI, use the detected
+path or explicitly enter the absolute executable path (for example /opt/homebrew/bin/codex);
+an existing official Codex CLI login is reused rather than collected as an API key. After
+explicit addition, the workbench runs a local readiness probe and reports its version and result.
+The independent disabled host runtime is not the configured Agent. No provider account or
+app-server protocol success is implied by a saved configuration or local login probe.
+
+Stub is a simulation fixture, not an AI model. The normal model list omits it. Developers can
+explicitly show the simulation runtime in session creation or runtime diagnostics; previously
+created simulation sessions remain usable. When a real task cannot start because its workspace
+is not authorized, a guard remains active, or a submission is pending, the composer explains
+the reason. The authorization shortcut still requires the existing explicit folder review.
+
+中文：输入框底部直接选择 Agent 和模型，未发送草稿随新会话保留。已完成的真实任务通过原有
+上下文审阅机制选择新模型，明确确认后才发送；不自动传输历史，不修改原任务配置。添加 Agent
+支持已检测程序或手动绝对路径，并在用户明确添加后检查本机就绪状态。Stub 默认隐藏，开发者
+可在新建会话或运行时诊断中显式显示。工作区授权仍须明确确认。真实账号、实际 CLI 协议、
+用户机器验收及本次改造的集成 CI 结果须分别记录。

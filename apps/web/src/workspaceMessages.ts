@@ -1,5 +1,6 @@
 export const workspaceMessages = {
   en: {
+    workspaceChooseAgent:'Choose Agent',workspaceChooseModel:'Choose model',workspaceManageAgents:'Manage agents',workspaceAgentDetected:'Detected',workspaceAgentUnavailable:'Not ready',workspaceAgentSetupHint:'Add or enable an Agent in settings, then select its available model.',workspaceSimulation:'Simulation (Stub)',workspaceShowSimulation:'Show developer simulation runtime',workspaceBuiltinDisabled:'Built-in adapter is disabled. Add or enable a configured Agent to use it.',workspaceSendPending:'Resolve the pending submission before sending.',workspaceSendGuard:'A workspace execution is active or needs reconciliation.',workspaceSendUnauthorized:'Authorize this workspace before starting a real Agent task.',workspaceSwitchReview:'Review the conversation context above before sending to the selected model.',
     workspaceChooseFolder:'Choose a folder',workspaceManualPath:'Enter a path manually (advanced)',workspaceChooseExecutable:'Browse for executable',workspaceGrantReview:'Review this folder before authorizing agent execution. Confirm only for projects you trust.',
     workspaceCreateProjectNote:'Choose the workspace and give it a recognizable name. The folder name is suggested automatically; execution access remains a separate decision.',
     workspaceLayout:'Layout', workspaceChat:'Conversation', workspaceSettings:'Settings', workspaceTools:'Project tools', workspaceOverview:'Overview', workspaceContext:'Context', workspaceExecution:'Execution',
@@ -26,6 +27,7 @@ export const workspaceMessages = {
     workspaceSessionLabel:'Session', workspaceAppearance:'Appearance', workspaceThemeSystem:'Follow system', workspaceThemePreview:'Theme preview', workspaceConfigure:'Configure agents'
   },
   zh: {
+    workspaceChooseAgent:'选择 Agent',workspaceChooseModel:'选择模型',workspaceManageAgents:'管理 Agent',workspaceAgentDetected:'已检测',workspaceAgentUnavailable:'未就绪',workspaceAgentSetupHint:'请先添加或启用 Agent，再选择可用模型。',workspaceSimulation:'模拟测试（Stub）',workspaceShowSimulation:'显示开发者模拟运行时',workspaceBuiltinDisabled:'内置执行器未启用。添加或启用已配置的 Agent 即可使用。',workspaceSendPending:'请先确认尚未完成的提交请求。',workspaceSendGuard:'工作区仍有执行任务或需要处理的执行锁。',workspaceSendUnauthorized:'启动真实 Agent 任务前，请授权当前工作区。',workspaceSwitchReview:'请先审阅上方对话上下文，再发送给所选模型。',
     workspaceChooseFolder:'选择文件夹',workspaceManualPath:'手动输入路径（高级）',workspaceChooseExecutable:'浏览选择程序',workspaceGrantReview:'授权前请核对文件夹，只允许 Agent 执行你信任的项目。',
     workspaceCreateProjectNote:'选择工作区，项目名称自动从文件夹名称填入，可随时修改。执行授权仍单独确认。',
     workspaceLayout:'布局', workspaceChat:'对话', workspaceSettings:'设置', workspaceTools:'项目工具', workspaceOverview:'概览', workspaceContext:'上下文', workspaceExecution:'执行',

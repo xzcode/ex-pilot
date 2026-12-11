@@ -222,6 +222,7 @@ final class CodexSession implements RuntimeSession {
                 command.add("-c"); command.add("log_dir=" + JsonRpcProcess.JSON.writeValueAsString(processState.toString()));
                 ProcessBuilder builder = new ProcessBuilder(command).directory(workspace.toFile());
                 // CODEX_HOME and all auth/provider/managed policy settings remain untouched.
+                CodexRuntime.prepareCliEnvironment(builder);
                 rpc = new JsonRpcProcess(builder.start());
             }
         }

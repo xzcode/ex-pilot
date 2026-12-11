@@ -15,6 +15,7 @@ import PreferenceControls from './PreferenceControls.vue'
 import AboutDialog from './AboutDialog.vue'
 import AppearanceDialog from './AppearanceDialog.vue'
 import CreationDialog from './CreationDialog.vue'
+import AgentPicker from './AgentPicker.vue'
 import { chooseNativePath, nativeChooserAvailable } from './nativeChooser'
 const WorkbenchPanel=defineAsyncComponent(()=>import('./WorkbenchPanel.vue'))
 import ChatTranscript from './ChatTranscript.vue'
@@ -52,6 +53,12 @@ const showWorkbench = computed({
   set:(open:boolean) => { if (open) managementView.value = 'workbench'; else if (managementView.value === 'workbench') managementView.value = undefined }
 })
 const workbench = ref<WorkbenchSnapshot>()
+const quickSetupRequested = ref(false), showSimulationRuntimes = ref(false)
+watch(managementView, value=>{if(value!=='workbench')quickSetupRequested.value=false})
+function openAgentSetup(){
+  if(showWorkbench.value){quickSetupRequested.value=false;void nextTick(()=>{if(showWorkbench.value)quickSetupRequested.value=true})}
+  else{quickSetupRequested.value=true;showWorkbench.value=true}
+}
 const showWorkers = computed({
   get:() => managementView.value === 'workers',
   set:(open:boolean) => { if (open) managementView.value = 'workers'; else if (managementView.value === 'workers') managementView.value = undefined }
@@ -104,7 +111,21 @@ const busy = ref(false), error = ref(''), loading = ref(false)
 const connection = ref<'connecting'|'connected'|'reconnecting'|'closed'>('connecting')
 const visibleEvents = computed(() => history.value ?? events.value)
 const available = computed(() => runtimes.value.filter(r => r.available && r.id !== 'engineering' && workbench.value?.profiles?.find(p=>p.runtimeId===r.id)?.selectable !== false))
-const displayedRuntimes = computed(() => runtimes.value.filter(r => !r.id.startsWith('workbench-') || workbench.value?.profiles?.some(p=>p.runtimeId===r.id&&p.selectable)))
+const displayedRuntimes = computed(() => runtimes.value.filter(r => {
+  if (r.id==='stub') return showSimulationRuntimes.value
+  if (r.id.startsWith('workbench-')) return workbench.value?.profiles?.some(p=>p.runtimeId===r.id&&p.selectable)
+  // The host's disabled built-in adapter is distinct from an enabled configured Agent.
+  return !(!r.available && workbench.value?.providers.some(p=>p.kind===r.id))
+}))
+function runtimeStatusMessage(r:Runtime){
+  if(!r.available && r.message.includes('disabled by the operator'))return t('workspaceBuiltinDisabled')
+  return r.message
+}
+const sessionChoices = computed(()=>available.value.filter(r=>r.id!=='stub'||showSimulationRuntimes.value))
+function toggleSimulation(event:Event){
+  showSimulationRuntimes.value=(event.target as HTMLInputElement).checked
+  if(showSession.value&&!sessionChoices.value.some(r=>r.id===runtime.value))runtime.value=sessionChoices.value[0]?.id??''
+}
 const selectedProfile = computed(() => workbench.value?.profiles?.find(p=>p.runtimeId===session.value?.runtimeId))
 const selectedBaseRuntime = computed(() => selectedProfile.value?.baseRuntimeId ?? session.value?.runtimeId)
 const canResume = computed(() => !!session.value && (selectedBaseRuntime.value==='native-api' || capabilities(session.value.runtimeId).includes('RESUME')))
@@ -113,6 +134,22 @@ const conversationKinds = new Set(['native-api','codex','claude-code','opencode'
 const harnessSupported = computed(() => !!session.value && (session.value.runtimeId === 'stub' || conversationKinds.has(selectedBaseRuntime.value ?? '')) && !isWorkflowRun.value)
 const harnessCanExecute = computed(() => harnessSupported.value && !isEngineeringSession.value && (session.value?.runtimeId === 'stub' || (!!grant.value?.authorized && !guard.value)))
 const conversationRuntimes = computed(() => availableLocal.value.filter(r=>conversationKinds.has(workbench.value?.profiles.find(p=>p.runtimeId===r.id)?.baseRuntimeId ?? r.id)))
+const pickerBlocked = computed(()=>busy.value||pendingExecution.value||isEngineeringSession.value||session.value?.runtimeId==='remote'||isWorkflowRun.value||!!(selected.value&&!terminal(selected.value.run.state)))
+const sendBlockReason = computed<MessageKey|''>(()=>{
+  if(pendingExecution.value)return 'workspaceSendPending'
+  if(switchModel.value&&followupContext.value)return 'workspaceSwitchReview'
+  if(session.value?.runtimeId!=='stub'){
+    if(guard.value)return 'workspaceSendGuard'
+    if(!grant.value?.authorized)return 'workspaceSendUnauthorized'
+  }
+  return ''
+})
+const canSubmitComposer = computed(()=>!!session.value&&!isEngineeringSession.value&&!busy.value&&!sendBlockReason.value&&!!prompt.value.trim())
+function openComposerAuthorization(){
+  if(!project.value||busy.value)return
+  openProjectView('workspace')
+  if(!grant.value?.authorized&&!guard.value){showGrant.value=true;confirmPath.value=project.value.workspace}
+}
 let projectEpoch = 0, sessionEpoch = 0, runEpoch = 0, artifactEpoch = 0, historyEpoch = 0
 let projectListEpoch = 0, sessionListEpoch = 0, runListEpoch = 0
 let source: EventSource | undefined
@@ -172,7 +209,7 @@ function useSuggestion(key:MessageKey){prompt.value=t(key);void nextTick(()=>pro
 function composerKey(event:KeyboardEvent){
   if(event.isComposing||event.key!=='Enter'||(!event.metaKey&&!event.ctrlKey))return
   event.preventDefault()
-  if(!busy.value&&!pendingExecution.value&&prompt.value.trim()&&session.value&&!isEngineeringSession.value&&(session.value.runtimeId==='stub'||(grant.value?.authorized&&!guard.value)))void submitRun()
+  if(canSubmitComposer.value)void submitRun()
 }
 function onConversationScroll(){const el=conversationScroll.value;if(el&&el.clientHeight>0)atConversationEnd.value=el.scrollHeight-el.scrollTop-el.clientHeight<80}
 function jumpToLatest(){const el=conversationScroll.value;if(el&&el.clientHeight>0){el.scrollTop=el.scrollHeight;atConversationEnd.value=true}}
@@ -512,8 +549,8 @@ async function pickProjectFolder(){
 function openSessionCreation(){
   if(busy.value||!project.value)return
   showProject.value=false;error.value=''
-  const choices=available.value
-  const current=choices.find(item=>item.id===session.value?.runtimeId)
+  const choices=sessionChoices.value
+  const current=choices.find(item=>item.id===session.value?.runtimeId&&item.id!=='stub')
   const preferred=current??choices.find(item=>item.id===runtime.value&&item.id!=='stub')??choices.find(item=>conversationKinds.has(workbench.value?.profiles.find(p=>p.runtimeId===item.id)?.baseRuntimeId??item.id))??choices.find(item=>item.id===runtime.value)??choices[0]
   runtime.value=preferred?.id??''
   showSession.value=true;closeMobileSidebar()
@@ -558,7 +595,7 @@ async function openRemoteRun(id: string) {
 }
 async function submitRun() {
   const s = session.value?.id
-  if (!s || isEngineeringSession.value) return
+  if (!s || !canSubmitComposer.value) return
   await createSubmission('start', '/runs', {sessionId:s,prompt:prompt.value,scenario:session.value?.runtimeId === 'stub' ? scenario.value : 'normal'})
 }
 
@@ -816,18 +853,32 @@ async function useWorkbenchProfile(id:string) {
   const result = await createSession()
   if (result) showWorkbench.value = false
 }
-async function switchModelSession() {
-  if (!switchRuntime.value || busy.value) return
-  runtime.value = switchRuntime.value
-  const result = await createSession()
-  if (result) switchModel.value = false
+async function chooseComposerRuntime(id:string) {
+  if(!project.value||pickerBlocked.value||id===session.value?.runtimeId||!conversationRuntimes.value.some(r=>r.id===id))return
+  const draft=switchModel.value&&followupContext.value?followupPrompt.value:prompt.value
+  const sourceId=selected.value?.run.id
+  // A completed real conversation can hand off only its explicitly reviewed, bounded transcript.
+  // Never send a previous provider's context automatically or rebind an existing session.
+  if(sourceId&&selected.value?.run.state==='SUCCEEDED'&&conversationKinds.has(selectedBaseRuntime.value??'')&&!guard.value){
+    await prepareFollowup()
+    if(followupContext.value?.sourceRunId===sourceId&&selected.value?.run.id===sourceId){
+      followupRuntime.value=id;followupPrompt.value=draft;followupReviewed.value=false
+      switchRuntime.value=id;switchModel.value=true
+      await nextTick()
+      conversationScroll.value?.querySelector('.chat-followup')?.scrollIntoView({block:'nearest'})
+    }
+    return
+  }
+  runtime.value=id
+  const result=await createSession()
+  if(result&&session.value?.id===result.id){prompt.value=draft;void nextTick(()=>promptInput.value?.focus())}
 }
 async function prepareFollowup() {
   const id = selected.value?.run.id, epoch = runEpoch
   if (!id || pendingExecution.value || isWorkflowRun.value || isEngineeringSession.value || selected.value?.run.state !== 'SUCCEEDED' || !conversationKinds.has(selectedBaseRuntime.value ?? '')) return
   const result = await action(() => get<FollowupContext>('/workbench/runs/'+encodeURIComponent(id)+'/follow-up-context'))
   if (!result || epoch !== runEpoch || id !== selected.value?.run.id) return
-  followupContext.value = result; followupReviewed.value = false; followupPrompt.value = ''
+  followupContext.value = result; followupReviewed.value = false; followupPrompt.value = ''; switchModel.value=false; switchRuntime.value=''
   followupRuntime.value = conversationRuntimes.value.some(r=>r.id===result.runtimeId) ? result.runtimeId : ''
 }
 async function submitFollowup() {
@@ -1038,10 +1089,11 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
             <PreferenceControls />
             <div class="layout-preference"><div><h3>{{t('workspaceLayout')}}</h3><p class="muted">{{t('workspaceSidebarWidth')}} · {{t('workspaceInspectorWidth')}}</p></div><button @click="resetLayout">{{t('workspaceReset')}}</button></div>
           </section>
-        <WorkbenchPanel v-if="showWorkbench" :parent-busy="busy" :has-project="!!project" @close="showWorkbench=false" @changed="changedWorkbench" @use="useWorkbenchProfile" />
+        <WorkbenchPanel v-if="showWorkbench" :parent-busy="busy" :has-project="!!project"  :initial-quick="quickSetupRequested" @close="showWorkbench=false" @changed="changedWorkbench" @use="useWorkbenchProfile" />
         <details v-if="showWorkbench" class="runtime-diagnostics runtimes">
           <summary>{{t('providerStatus')}}</summary>
-          <div v-for="r in displayedRuntimes" :key="r.id" class="runtime-row"><span :class="['dot',r.available?'ok':'off']"></span><div><b>{{runtimeName(r.id)}}</b><small>{{r.available?(r.version||'—'):t('notAvailable')}}</small><small class="diagnostic">{{r.message}}</small><div class="capabilities" :aria-label="t('capabilities')"><span v-for="c in capabilities(r.id)" :key="c" class="pill">{{capabilityLabel(c)}}</span></div></div></div>
+          <label class="checkbox-label"><input type="checkbox" :checked="showSimulationRuntimes" @change="toggleSimulation">{{t('workspaceShowSimulation')}}</label>
+          <div v-for="r in displayedRuntimes" :key="r.id" class="runtime-row"><span :class="['dot',r.available?'ok':'off']"></span><div><b>{{runtimeName(r.id)}}</b><small>{{r.available?(r.version||'—'):t('notAvailable')}}</small><small class="diagnostic">{{runtimeStatusMessage(r)}}</small><button v-if="!r.available&&conversationKinds.has(r.id)" class="quiet" type="button" @click="openAgentSetup">{{t('workbenchQuickAdd')}}</button><div class="capabilities" :aria-label="t('capabilities')"><span v-for="c in capabilities(r.id)" :key="c" class="pill">{{capabilityLabel(c)}}</span></div></div></div>
         </details>
 
         <HarnessPanel v-if="showHarness && project" :key="project.id" :project="project" :session="session" :runtime-label="session?runtimeName(session.runtimeId):''" :supported="harnessSupported" :can-execute="harnessCanExecute" :parent-busy="busy" :pending-execution="pendingExecution" @close="showHarness=false" @start="startHarness" />
@@ -1154,7 +1206,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
             <div v-show="projectView==='engineering'" class="project-page">          <EngineeringPanel :key="'engineering-'+project.id" :project="project" :authorized="!!grant?.authorized" :parent-busy="busy||pendingExecution" :t="t" /></div>
             <div v-show="projectView==='chat'" class="conversation-layout">
               <section class="conversation-main">
-                <div v-if="!session" class="empty-state session-welcome"><WorkspaceIcon name="chat" :size="36" /><h2>{{t('workspaceReady')}}</h2><p>{{t('workspaceReadyNote')}}</p><button class="primary" :disabled="busy" @click="openSessionCreation()"><WorkspaceIcon name="plus" :size="16" />{{t('newSession')}}</button></div>
+                <div v-if="!session" class="empty-state session-welcome"><WorkspaceIcon name="chat" :size="36" /><h2>{{t('workspaceReady')}}</h2><p>{{t('workspaceReadyNote')}}</p><AgentPicker :key="project.id" :runtimes="conversationRuntimes" :catalog="workbench" :disabled="pickerBlocked" @choose="chooseComposerRuntime" @configure="openAgentSetup" @manage="showWorkbench=true"/><button class="primary" :disabled="busy" @click="openSessionCreation()"><WorkspaceIcon name="plus" :size="16" />{{t('newSession')}}</button></div>
                 <template v-else>
                   <div v-if="selected" class="conversation-toolbar"><span :class="['run-state',selected.run.state.toLowerCase()]"><i></i>{{stateLabel(selected.run.state)}}</span><span class="muted task-title">{{harnessUserPrompt??runUserPrompt??selected.prompt}}</span>                <div class="actions">
                   <button v-show="!terminal(selected.run.state)" :disabled="busy || terminal(selected.run.state) || !!selected.cancellationRequestedAt || (selected.run.state==='PAUSED' && guard?.runId===selected.run.id)" @click="cancelRun">{{t('cancelRun')}}</button>
@@ -1173,7 +1225,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
                   </article>
                 </section>
                 <section v-if="!isEngineeringSession && !isWorkflowRun && conversationKinds.has(selectedBaseRuntime ?? '')" class="detail-section">
-                  <button :disabled="busy || pendingExecution || selected.run.state!=='SUCCEEDED' || !!guard" @click="prepareFollowup">{{t('chatFollowup')}}</button>
+                  <button :disabled="busy || pendingExecution || selected.run.state!=='SUCCEEDED' || !!guard" @click="prepareFollowup()">{{t('chatFollowup')}}</button>
                   <form v-if="followupContext" class="chat-followup form-stack" @submit.prevent="submitFollowup">
                     <h3>{{t('chatContext')}}</h3><p class="muted">{{t('chatContextNote')}}</p>
                     <pre class="chat-followup-context">{{followupContext.context}}</pre><span class="muted">{{followupContext.characterCount}} {{t('chatContextChars')}}</span>
@@ -1181,7 +1233,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
                     <label>{{t('workbenchModel')}}<select v-model="followupRuntime" required @change="followupReviewed=false" :disabled="busy || !!pendingFollowup"><option value="" disabled>{{t('workbenchSelectModel')}}</option><option v-for="item in conversationRuntimes" :key="item.id" :value="item.id">{{runtimeName(item.id)}}</option></select></label>
                     <label>{{t('chatFollowupPrompt')}}<textarea v-model="followupPrompt" rows="4" maxlength="16384" required :disabled="busy || !!pendingFollowup"></textarea></label>
                     <label class="checkbox-label"><input v-model="followupReviewed" type="checkbox" :disabled="busy || !!pendingFollowup">{{t('chatFollowupReviewed')}}</label>
-                    <div class="actions"><button class="primary" :disabled="busy || pendingExecution || !followupReviewed || !followupPrompt.trim() || !followupRuntime">{{t('chatFollowupSend')}}</button><button type="button" :disabled="busy" @click="followupContext=undefined">{{t('cancel')}}</button></div>
+                    <div class="actions"><button class="primary" :disabled="busy || pendingExecution || !followupReviewed || !followupPrompt.trim() || !followupRuntime">{{t('chatFollowupSend')}}</button><button type="button" :disabled="busy" @click="followupContext=undefined;switchModel=false;switchRuntime=''">{{t('cancel')}}</button></div>
                   </form>
                 </section>
 
@@ -1190,20 +1242,23 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
                   <button v-if="selected&&!atConversationEnd" class="jump-latest" @click="jumpToLatest"><WorkspaceIcon name="down" :size="14" />{{t('workspaceReturnLatest')}}</button>
                   <div v-if="guard&&(!selected||guard.runId!==selected.run.id)" class="composer-guard"><WorkspaceIcon name="shield" :size="15" /><span>{{t('guard')}}</span><button class="quiet" @click="openProjectView('workspace')">{{t('workspaceScope')}}</button></div>
             <section class="composer" :class="{'composer-empty':!selected}">
-              <div class="composer-agent"><WorkspaceIcon name="code" :size="16" /><b>{{runtimeName(session.runtimeId)}}</b><span v-if="selectedProfile" class="muted">{{selectedProfile.model}}</span><span class="composer-policy">{{selectedProfile ? t(selectedProfile.approvalPolicy==='AUTO_READ'?'workbenchAutoRead':selectedProfile.approvalPolicy==='READ_ONLY'?'workbenchReadOnly':'workbenchAsk') : t('workbenchAsk')}}</span></div>
+              <div class="composer-agent"><WorkspaceIcon name="code" :size="16" /><b>{{session.runtimeId==='stub'?t('workspaceSimulation'):runtimeName(session.runtimeId)}}</b><span v-if="selectedProfile" class="muted">{{selectedProfile.model}}</span><span class="composer-policy">{{selectedProfile ? t(selectedProfile.approvalPolicy==='AUTO_READ'?'workbenchAutoRead':selectedProfile.approvalPolicy==='READ_ONLY'?'workbenchReadOnly':'workbenchAsk') : t('workbenchAsk')}}</span></div>
               <details class="composer-runtime-details"><summary>{{t('workspaceRuntimeDetails')}}</summary>
               <p v-if="isEngineeringSession" class="notice engineering-session-note">{{t('engineeringSessionNote')}} <button type="button" @click="projectView='engineering'">{{t('engineeringOpenControls')}}</button></p>
               <p v-else class="muted">{{session.runtimeId==='stub'?t('stubNote'):selectedBaseRuntime==='codex'?t('codexNote'):selectedBaseRuntime==='native-api'?t('nativeNote'):session.runtimeId==='remote'?t('remoteNote'):t('externalNote')}}</p>
               <div v-if="selectedProfile" class="chat-profile"><b>{{selectedProfile.name}} · {{selectedProfile.model}}</b><p>{{t('workbenchPolicy')}}: {{t(selectedProfile.approvalPolicy==='AUTO_READ'?'workbenchAutoRead':selectedProfile.approvalPolicy==='READ_ONLY'?'workbenchReadOnly':'workbenchAsk')}}</p><p class="muted">{{t('chatProfileNote')}}</p><details><summary>{{t('workbenchIdentity')}}</summary><code>{{session.runtimeId}}</code></details></div>
               <div class="capabilities" :aria-label="t('capabilities')"><span v-for="c in capabilities(session.runtimeId)" :key="c" class="pill">{{capabilityLabel(c)}}</span></div>
               </details>
-              <div v-if="!isEngineeringSession && session.runtimeId!=='remote'" class="actions"><button :disabled="busy || pendingExecution" @click="switchModel=!switchModel; switchRuntime=conversationRuntimes.some(item=>item.id===session?.runtimeId)?session.runtimeId:''">{{t('chatSwitchModel')}}</button><button :disabled="busy" @click="showWorkbench=true">{{t('workbench')}}</button></div>
-              <form v-if="switchModel" class="chat-followup form-stack" @submit.prevent="switchModelSession"><p class="muted">{{t('chatSwitchNote')}}</p><label>{{t('workbenchModel')}}<select v-model="switchRuntime" required><option value="" disabled>{{t('workbenchSelectModel')}}</option><option v-for="item in conversationRuntimes" :key="item.id" :value="item.id">{{runtimeName(item.id)}}</option></select></label><div class="actions"><button class="primary" :disabled="busy || !switchRuntime">{{t('chatCreateSession')}}</button><button type="button" @click="switchModel=false">{{t('cancel')}}</button></div></form>
               <form v-if="!isEngineeringSession" @submit.prevent="submitRun">
-                <textarea ref="promptInput" v-model="prompt" @keydown="composerKey" :aria-label="t('prompt')" :placeholder="t('prompt')" rows="3" maxlength="16384" required :disabled="busy || pendingExecution"></textarea>
-                <div class="composer-bottom"><span class="composer-shortcut">{{t('workspaceShortcut')}}</span>
+                <textarea ref="promptInput" v-model="prompt" @keydown="composerKey" :aria-label="t('prompt')" :placeholder="t('prompt')" rows="3" maxlength="16384" required :disabled="busy || pendingExecution || (switchModel&&!!followupContext)"></textarea>
+                <div v-if="sendBlockReason" class="composer-block-note" role="status">
+                  <span>{{t(sendBlockReason)}}</span><button v-if="sendBlockReason==='workspaceSendUnauthorized'||sendBlockReason==='workspaceSendGuard'" type="button" class="quiet" :disabled="busy" @click="openComposerAuthorization">{{t(sendBlockReason==='workspaceSendUnauthorized'?'authorize':'workspaceScope')}}</button>
+                </div>
+                <div class="composer-bottom" style="flex-wrap:wrap;justify-content:space-between">
+                  <AgentPicker v-if="session.runtimeId!=='remote'" :key="session.id" :current-runtime="session.runtimeId" :pending-runtime="switchModel?followupRuntime:undefined" :runtimes="conversationRuntimes" :catalog="workbench" :disabled="pickerBlocked" @choose="chooseComposerRuntime" @configure="openAgentSetup" @manage="showWorkbench=true"/>
+                  <span class="composer-shortcut">{{t('workspaceShortcut')}}</span>
                   <label v-if="session.runtimeId==='stub'" class="inline-label">{{t('scenario')}}<select v-model="scenario"><option value="normal">{{t('normal')}}</option><option value="approval">{{t('approval')}}</option><option value="wait">{{t('wait')}}</option></select></label>
-                  <button class="primary" :disabled="busy || pendingExecution || !prompt.trim() || (session.runtimeId!=='stub' && (!grant?.authorized || !!guard))"><WorkspaceIcon name="send" :size="16" />{{t('startRun')}}</button>
+                  <button class="primary" :disabled="!canSubmitComposer"><WorkspaceIcon name="send" :size="16" />{{t('startRun')}}</button>
                 </div>
               </form>
             </section>
@@ -1286,9 +1341,11 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
     <CreationDialog v-if="project&&showSession" :title="t('newSession')" :busy="busy" @close="showSession=false">
       <form class="form-stack" @submit.prevent="createSession">
         <p class="muted">{{project.name}}</p><p v-if="error" class="creation-error" role="alert">{{error}}</p>
-        <label>{{t('runtime')}}<select v-model="runtime" required autofocus><option v-for="r in available" :key="r.id" :value="r.id">{{runtimeName(r.id)}}</option></select></label>
-        <button type="button" class="quiet" :disabled="busy" @click="showSession=false;showWorkbench=true">{{t('workspaceConfigure')}}</button>
-        <div class="actions"><button type="button" :disabled="busy" @click="showSession=false">{{t('cancel')}}</button><button class="primary" :disabled="busy||!available.some(r=>r.id===runtime)">{{t('create')}}</button></div>
+        <label>{{t('runtime')}}<select v-model="runtime" required autofocus><option value="" disabled>{{t('workspaceChooseAgent')}}</option><option v-for="r in sessionChoices" :key="r.id" :value="r.id">{{r.id==='stub'?t('workspaceSimulation'):runtimeName(r.id)}}</option></select></label>
+        <label class="checkbox-label"><input type="checkbox" :checked="showSimulationRuntimes" @change="toggleSimulation">{{t('workspaceShowSimulation')}}</label>
+        <p v-if="!sessionChoices.length" class="muted">{{t('workspaceAgentSetupHint')}}</p>
+        <button type="button" class="quiet" :disabled="busy" @click="showSession=false;openAgentSetup()">{{t('workspaceConfigure')}}</button>
+        <div class="actions"><button type="button" :disabled="busy" @click="showSession=false">{{t('cancel')}}</button><button class="primary" :disabled="busy||!sessionChoices.some(r=>r.id===runtime)">{{t('create')}}</button></div>
       </form>
     </CreationDialog>
     <AboutDialog v-if="showAbout" @close="showAbout=false" />

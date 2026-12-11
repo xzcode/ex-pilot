@@ -1,5 +1,6 @@
 export const workbenchMessages = {
   en: {
+    workbenchCliPath:'Executable path',workbenchCliReady:'Local readiness check passed',
     workbenchQuickAdd:'Add Agent', workbenchQuickIntro:'Connect an installed coding agent or API in one step.', workbenchQuickLocal:'Installed coding agents', workbenchQuickConfigured:'Already configured', workbenchQuickDefaultModel:'Add default model', workbenchQuickInstall:'Add detected agent', workbenchQuickCliNote:'Uses the detected executable and its default model. Sign in through the official CLI if needed; detection does not prove account access.', workbenchQuickApi:'Connect an API model', workbenchQuickCustom:'Custom compatible API', workbenchQuickCustomModel:'Custom model identifier', workbenchQuickKeyNote:'Keys are stored encrypted. A built-in preset may use its official environment variable instead.', workbenchQuickModelNote:'Suggested models are presets, not an account-specific availability check. Test the runtime before use.', workbenchQuickSave:'Add provider and model', workbenchAdvanced:'Advanced settings', workbenchTimeouts:'Timeout settings',
     workbench: 'Agent workbench', workbenchIntro: 'Configure providers, models and reusable agents for this installation.',
     workbenchClose: 'Back to workspace', workbenchProviders: 'Providers', workbenchModels: 'Models', workbenchTemplates: 'Agent templates',
@@ -57,6 +58,7 @@ export const workbenchMessages = {
     chatProfileNote: 'Model and policy are pinned when this session is created.', chatSaveFailed: 'The operation could not be confirmed. Check the current state before trying again.'
   },
   zh: {
+    workbenchCliPath:'可执行程序路径',workbenchCliReady:'本机就绪检查通过',
     workbenchQuickAdd:'添加 Agent', workbenchQuickIntro:'一步连接已安装的编程 Agent 或 API 模型。', workbenchQuickLocal:'本机编程 Agent', workbenchQuickConfigured:'已配置', workbenchQuickDefaultModel:'添加默认模型', workbenchQuickInstall:'添加已检测 Agent', workbenchQuickCliNote:'使用检测到的程序和默认模型。需要登录时使用官方 CLI；检测到程序不代表账号已经可用。', workbenchQuickApi:'连接 API 模型', workbenchQuickCustom:'自定义兼容 API', workbenchQuickCustomModel:'自定义模型标识', workbenchQuickKeyNote:'密钥加密保存。内置供应商也可以使用其官方环境变量。', workbenchQuickModelNote:'模型列表是预设，并非当前账号的可用模型列表。使用前请检查运行时。', workbenchQuickSave:'添加供应商和模型', workbenchAdvanced:'高级设置', workbenchTimeouts:'超时设置',
     workbench: 'Agent 工作台', workbenchIntro: '为本机配置供应商、模型与可重复使用的 Agent。',
     workbenchClose: '返回工作区', workbenchProviders: '供应商', workbenchModels: '模型', workbenchTemplates: 'Agent 模板',

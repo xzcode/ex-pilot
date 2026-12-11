@@ -34,6 +34,19 @@ class CodexRuntimeTest {
     @TempDir Path temporary;
 
     @Test
+    void finderPathRestoresOnlyTheExplicitStandardCodexInstallation() {
+        assertEquals("/usr/bin:/bin:/opt/homebrew/bin",
+                CodexRuntime.macCliPath("/opt/homebrew/bin/codex", "/usr/bin:/bin", "Mac OS X"));
+        assertEquals("/usr/local/bin:/usr/bin", CodexRuntime.macCliPath("/usr/local/bin/codex",
+                "/usr/local/bin:/usr/bin", "Mac OS X"));
+        assertEquals("/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin",
+                CodexRuntime.macCliPath("/opt/homebrew/bin/codex", null, "Mac OS X"));
+        assertEquals("/usr/bin", CodexRuntime.macCliPath("/tmp/project/codex", "/usr/bin", "Mac OS X"));
+        assertEquals("/usr/bin", CodexRuntime.macCliPath("/opt/homebrew/bin/codex", "/usr/bin", "Linux"));
+        assertNull(CodexRuntime.macCliPath("codex", null, "Mac OS X"));
+    }
+
+    @Test
     void disabledAdapterNeverLaunchesAnExecutableOrNeedsACredential() {
         try (CodexRuntime runtime = new CodexRuntime(new CodexOptions(false, "missing-codex", null,
                 Duration.ofSeconds(2), Duration.ofSeconds(2), 1024))) {
