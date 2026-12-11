@@ -236,11 +236,14 @@ test('configured native agent renders streamed safe Markdown, audits auto reads,
   await page.getByRole('button',{name:'Back to workspace',exact:true}).click()
   await showRuntimeDetails(page)
   await expect(page.locator('.composer .chat-profile')).toContainText('native-workbench-fixture')
-  await page.getByRole('button',{name:'Follow up',exact:true}).click()
+  await page.locator('.composer textarea').fill(followupTask)
+  await page.getByTestId('composer-model').selectOption(newProfile)
   await expect(page.locator('.chat-followup-context')).toContainText('Fixture answer')
   const form=page.locator('.chat-followup').filter({hasText:'Conversation context to carry forward'})
-  await form.getByRole('combobox',{name:'Model profile',exact:true}).selectOption(newProfile)
-  await form.getByRole('textbox',{name:'Follow-up instruction',exact:true}).fill(followupTask)
+  await expect(form.getByRole('combobox',{name:'Model profile',exact:true})).toHaveValue(newProfile)
+  await expect(form.getByRole('textbox',{name:'Follow-up instruction',exact:true})).toHaveValue(followupTask)
+  await expect(page.locator('.composer textarea')).toBeDisabled()
+  expect(requests).toHaveLength(2)
   await form.getByLabel('I reviewed the prior result and current workspace',{exact:true}).check()
   const posts:{key:string|undefined;body:string|null}[]=[]
   const path=base+'/api/v1/workbench/runs/'+sourceId+'/follow-up'

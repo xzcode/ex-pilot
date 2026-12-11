@@ -142,8 +142,31 @@ public final class CodexRuntime implements AgentRuntime {
         }
     }
 
+    // Finder launches can omit Homebrew from PATH, even when the operator explicitly
+    // selected its absolute Codex executable. Keep the existing environment and
+    // append only that known installation directory. Never add project directories,
+    // source shell startup files, or alter auth/managed-policy environment variables.
+    static String macCliPath(String executable, String path, String os) {
+        if (!os.startsWith("Mac")) return path;
+        String directory = switch (executable) {
+            case "/opt/homebrew/bin/codex" -> "/opt/homebrew/bin";
+            case "/usr/local/bin/codex" -> "/usr/local/bin";
+            default -> null;
+        };
+        if (directory == null) return path;
+        String current = path == null || path.isBlank() ? "/usr/bin:/bin:/usr/sbin:/sbin" : path;
+        return List.of(current.split(":", -1)).contains(directory) ? current : current + ":" + directory;
+    }
+
+    static void prepareCliEnvironment(ProcessBuilder builder) {
+        String before = builder.environment().get("PATH");
+        String after = macCliPath(builder.command().getFirst(), before, System.getProperty("os.name", ""));
+        if (!Objects.equals(before, after) && after != null) builder.environment().put("PATH", after);
+    }
+
     private static Probe probe(List<String> command, Path workspace, Duration timeout) throws IOException, InterruptedException {
         ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true);
+        if (workspace == null) prepareCliEnvironment(builder);
         if (workspace != null) {
             builder.directory(workspace.toFile());
             for (String key : List.of("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE")) builder.environment().remove(key);
