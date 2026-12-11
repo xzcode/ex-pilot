@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { ApiError, get, post, type Runtime } from './api'
 import { usePreferences } from './preferences'
 import { chooseNativePath, nativeChooserAvailable } from './nativeChooser'
 import { PROVIDER_KINDS, PROVIDER_NAMES, type AgentTemplate, type ApprovalPolicy, type ProviderKind, type WorkbenchModel, type WorkbenchProvider, type WorkbenchSnapshot } from './workbench'
 import './workbench.css'
-const props=defineProps<{parentBusy:boolean;hasProject:boolean}>()
+const props=defineProps<{parentBusy:boolean;hasProject:boolean;initialQuick?:boolean}>()
 const emit=defineEmits<{close:[];changed:[snapshot:WorkbenchSnapshot];use:[runtimeId:string]}>()
 const {t}=usePreferences()
 const snapshot=ref<WorkbenchSnapshot>(), tab=ref<'providers'|'models'|'templates'>('providers'), editing=ref(false)
@@ -21,6 +21,7 @@ async function pickExecutable(){
   finally{choosingExecutable.value=false}
 }
 const quickOpen=ref(false)
+const cliPaths=reactive<Partial<Record<ProviderKind,string>>>({})
 const apiPresets=[
   {id:'openai',name:'OpenAI',models:['gpt-4.1','gpt-4.1-mini','gpt-4o']},
   {id:'deepseek',name:'DeepSeek',models:['deepseek-flash','deepseek-v4-pro']},
@@ -52,7 +53,13 @@ async function addQuick(preset:string,executable=''){
   }
   const result=await mutate('/workbench/quick-agent',body)
   quick.apiKey=''
-  if(result){closeQuick();tab.value='models'}
+  if(result){
+    closeQuick();tab.value='models'
+    if(cli){
+      const configured=result.providers.find(p=>p.kind===preset)
+      if(configured){tab.value='providers';await probe(configured)}
+    }
+  }
 }
 function cliProviders(kind:ProviderKind){return snapshot.value?.providers.filter(p=>p.kind===kind)??[]}
 function hasModel(providerId:string){return snapshot.value?.models.some(m=>m.providerId===providerId)??false}
@@ -172,7 +179,8 @@ async function probe(item:WorkbenchProvider){
   finally{busy.value=false}
 }
 function useProfile(runtimeId:string){if(blocked.value || !props.hasProject || !enabledProfile(runtimeId))return;emit('use',runtimeId)}
-onMounted(()=>void load())
+onMounted(async()=>{await load();if(!disposed&&props.initialQuick&&snapshot.value)openQuick()})
+watch(()=>props.initialQuick,value=>{if(value&&snapshot.value&&!disposed)openQuick()})
 onUnmounted(()=>{disposed=true;++epoch;clearSecret();closeQuick()})
 </script>
 <template>
@@ -192,17 +200,26 @@ onUnmounted(()=>{disposed=true;++epoch;clearSecret();closeQuick()})
         <article v-for="item in snapshot.discovery" :key="item.kind">
           <b>{{PROVIDER_NAMES[item.kind]}}</b>
           <small>{{item.configured?t('workbenchQuickConfigured'):item.found?t('workbenchDetected'):t('workbenchNotDetected')}}</small>
+          <code v-if="item.found" style="overflow-wrap:anywhere">{{item.executable}}</code>
           <template v-if="item.configured">
             <template v-for="configured in cliProviders(item.kind)" :key="configured.id">
-              <small>{{configured.name}}</small>
-              <button v-if="hasModel(configured.id)" :disabled="blocked" @click="changeTab('models')">{{t('workbenchModels')}}</button>
-              <button v-else-if="configured.enabled" :disabled="blocked" @click="addExistingCliModel(configured)">{{t('workbenchQuickDefaultModel')}}</button>
-              <button v-else :disabled="blocked" @click="tab='providers';editProvider(configured)">{{t('workbenchEdit')}}</button>
+              <small>{{configured.name}} · {{configured.enabled?t('workbenchEnabled'):t('notAvailable')}}</small>
+              <code style="overflow-wrap:anywhere">{{configured.executable}}</code>
+              <div v-if="probes[configured.id]" class="workbench-probe" role="status"><b>{{probes[configured.id]?.available?t('workbenchCliReady'):t('notAvailable')}}</b><p>{{probes[configured.id]?.version}}</p><p>{{probes[configured.id]?.message}}</p></div>
+              <button v-if="!configured.enabled" :disabled="blocked" @click="tab='providers';editProvider(configured)">{{t('workbenchEdit')}}</button>
+              <template v-else>
+                <button :disabled="blocked" @click="probe(configured)">{{t('workbenchProbe')}}</button>
+                <button v-if="hasModel(configured.id)" :disabled="blocked" @click="changeTab('models')">{{t('workbenchModels')}}</button>
+                <button v-else :disabled="blocked" @click="addExistingCliModel(configured)">{{t('workbenchQuickDefaultModel')}}</button>
+              </template>
             </template>
           </template>
-          <button v-else-if="item.found" :disabled="blocked" @click="addQuick(item.kind)">{{t('workbenchQuickInstall')}}</button>
-          <button v-else-if="canChooseNative" :disabled="blocked" @click="browseQuickCli(item.kind)">{{t('workspaceChooseExecutable')}}</button>
-          <button v-else :disabled="blocked" @click="editMissingCli(item.kind)">{{t('workbenchAdvanced')}}</button>
+          <template v-else>
+            <label>{{t('workbenchCliPath')}}<input v-model="cliPaths[item.kind]" :placeholder="item.found?item.executable:(item.kind==='codex'?'/opt/homebrew/bin/codex':'')" :disabled="blocked" maxlength="4096" spellcheck="false"></label>
+            <button :disabled="blocked||(!item.found&&!cliPaths[item.kind]?.trim())" @click="addQuick(item.kind,cliPaths[item.kind]?.trim()??'')">{{t('workbenchQuickInstall')}}</button>
+            <button v-if="canChooseNative" :disabled="blocked" @click="browseQuickCli(item.kind)">{{t('workspaceChooseExecutable')}}</button>
+            <button :disabled="blocked" @click="editMissingCli(item.kind)">{{t('workbenchAdvanced')}}</button>
+          </template>
         </article>
       </div>
       <p class="muted">{{t('workbenchQuickCliNote')}}</p>
@@ -236,7 +253,7 @@ onUnmounted(()=>{disposed=true;++epoch;clearSecret();closeQuick()})
             <p>{{PROVIDER_NAMES[item.kind]}}</p>
             <code>{{item.kind==='native-api'?item.endpoint:item.executable||item.kind}}</code>
             <p v-if="item.kind==='native-api'" class="muted">{{item.hasApiKey?t('workbenchKeyConfigured'):item.apiKeyEnvironment||t('workbenchKeyMissing')}}</p>
-            <div v-if="probes[item.id]" class="workbench-probe" role="status"><b>{{probes[item.id]?.available?PROVIDER_NAMES[item.kind]:t('notAvailable')}}</b><p>{{probes[item.id]?.version}}</p><p>{{probes[item.id]?.message}}</p></div>
+            <div v-if="probes[item.id]" class="workbench-probe" role="status"><b>{{probes[item.id]?.available?(item.kind==='native-api'?PROVIDER_NAMES[item.kind]:t('workbenchCliReady')):t('notAvailable')}}</b><p>{{probes[item.id]?.version}}</p><p>{{probes[item.id]?.message}}</p></div>
             <div class="actions"><button :disabled="blocked" @click="editProvider(item)">{{t('workbenchEdit')}}</button><button :disabled="blocked" @click="probe(item)">{{t('workbenchProbe')}}</button><button :disabled="blocked" @click="remove('providers',item.id)">{{t('workbenchDelete')}}</button></div>
           </article>
           <p class="muted">{{t('workbenchProbeNote')}}</p>

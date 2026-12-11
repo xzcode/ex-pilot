@@ -55,7 +55,10 @@ const showWorkbench = computed({
 const workbench = ref<WorkbenchSnapshot>()
 const quickSetupRequested = ref(false), showSimulationRuntimes = ref(false)
 watch(managementView, value=>{if(value!=='workbench')quickSetupRequested.value=false})
-function openAgentSetup(){quickSetupRequested.value=true;showWorkbench.value=true}
+function openAgentSetup(){
+  if(showWorkbench.value){quickSetupRequested.value=false;void nextTick(()=>{if(showWorkbench.value)quickSetupRequested.value=true})}
+  else{quickSetupRequested.value=true;showWorkbench.value=true}
+}
 const showWorkers = computed({
   get:() => managementView.value === 'workers',
   set:(open:boolean) => { if (open) managementView.value = 'workers'; else if (managementView.value === 'workers') managementView.value = undefined }
