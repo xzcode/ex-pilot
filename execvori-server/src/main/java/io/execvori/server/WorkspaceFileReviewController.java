@@ -44,10 +44,14 @@ class WorkspaceFileReviewController {
             @RequestHeader("If-Match") String expected, ServerWebExchange exchange) {
         if (!expected.matches("\"[a-f0-9]{64}\"")) throw new IllegalArgumentException("A current quoted file revision is required");
         if (!WorkspaceFileReview.allowsFile(path)) throw new IllegalArgumentException("Choose an ordinary workspace-relative file");
+        if (exchange.getRequest().getHeaders().getContentLength() > WorkspaceFileReview.MAX_TEXT_BYTES)
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Text exceeds 256 KiB");
         // Dedicated bounded UTF-8 payload; keep the existing 64 KiB JSON limit unchanged.
         return DataBufferUtils.join(exchange.getRequest().getBody(), WorkspaceFileReview.MAX_TEXT_BYTES)
                 .map(buffer -> {
                     try {
+                        if (buffer.readableByteCount() > WorkspaceFileReview.MAX_TEXT_BYTES)
+                            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Text exceeds 256 KiB");
                         byte[] bytes = new byte[buffer.readableByteCount()];
                         buffer.read(bytes);
                         return bytes;

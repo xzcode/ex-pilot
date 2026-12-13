@@ -53,7 +53,8 @@ public final class WorkspaceFileReview {
     /** Never creates a path or silently overwrites a revision that the operator has not read. */
     public static Save save(Path workspace, String path, String expectedRevision, String content) throws IOException {
         NativeWorkspace.validatePath(path, true, false);
-        NativeWorkspace.utf8(content); // Reject binary or malformed Unicode before any mutation.
+        if (NativeWorkspace.utf8(content).length > MAX_TEXT_BYTES)
+            throw new IllegalArgumentException("Text exceeds the 256 KiB edit limit");
         if (expectedRevision == null || !expectedRevision.matches("[a-f0-9]{64}"))
             throw new IllegalArgumentException("A current file revision is required");
         var files = new NativeWorkspace(workspace, MAX_TEXT_BYTES);

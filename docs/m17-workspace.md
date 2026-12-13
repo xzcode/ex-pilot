@@ -48,8 +48,7 @@ tabs does not retain a checked review box as authorization for a later action.
 
 An activity log is a read view of task events, not an interactive shell. Output files are the
 artifacts reported by a task, not a general workspace file explorer. The separate Files & changes
-view provides read-only browsing and Git review (see below). File editing, attachment upload and
-an interactive PTY terminal remain subsequent work.
+view provides read-only browsing and Git review (see below). Manual text editing is covered below; attachment upload and an interactive PTY terminal remain subsequent work.
 
 ## Project tools and settings
 
@@ -166,7 +165,7 @@ HEAD → index, or index → working tree. Inline comparison preserves line endi
 additions/removals; large comparisons fall back to exact side-by-side text snapshots.
 File mode and absence are distinct from an empty file. This is text review, not an applyable patch.
 
-No model, task, write, stage, commit, restore or shell operation is available through this UI.
+The review and diff controls never start a model/task or stage, commit, restore or execute a shell operation. The separate explicit text editor below is the only local write in this follow-up.
 The local management API rechecks the existing explicit workspace grant and root identity
 before returning a read. The separate remote-human listener does not expose these routes.
 Text reads reuse the secure native file boundary: POSIX link counts, secure directory access,
@@ -190,3 +189,38 @@ native file write policy is changed. CI acceptance for this candidate is tracked
 不支持安全目录访问的文件系统（包括当前 Windows 限制）、链接工作树的 Git 对比、
 二进制、未合并索引及不安全 Git 配置均不会伪装为可读结果。当前仅本地只读审阅，
 不自动发送内容给模型，不进行写入、暂存、提交或回滚。文件编辑、附件及终端后续实现。
+
+
+## Manual text editing (M17 follow-up candidate, pending acceptance)
+
+In Files & changes, open an ordinary existing UTF-8 text file and choose Edit text file.
+The modal shows the original revision, editable text, byte count and unsaved state. A save
+must explicitly supply the current revision, including the observed file/parent identity,
+mode, content and modification metadata. The server checks current workspace authorization
+and excludes unfinished Agent tasks, retained guards, active workflows and overlapping
+workspace ownership under the existing dispatch gate. It then checks the exact snapshot
+again before same-directory replacement. No Git index operation or model request occurs.
+A stale/missing file is a conflict, not permission to create or force-overwrite it.
+
+The dedicated raw UTF-8 request permits up to 256 KiB without expanding the existing 64 KiB
+JSON request limit. Empty text is valid and preserves the file. The editor preserves uniform
+CRLF or LF and final-newline state; mixed/unsupported newline formats remain view-only.
+Protected instruction/metadata paths, links, binary files, special permission bits and files
+with detectable extended attributes or explicit ACLs are not replacement candidates. The
+save verifies ordinary owner/group/mode compatibility, but atomic replacement is not a
+general metadata-preserving editor (platform-specific metadata and concurrent external
+processes are not fully controlled by the application). No guarantee of cross-process
+atomic compare-and-swap is made.
+
+Failed or unconfirmed saves retain the draft, disable another save until the file is reloaded,
+and offer Copy draft. No automatic retry or force overwrite is available. Cancel/reload
+requires explicit discard confirmation for dirty text. Authorization revocation removes the
+file view and its in-memory editor state; no file contents are persisted in browser storage.
+The existing secure-directory platform limitation remains, including Windows. File creation,
+deletion, renaming, stage/unstage/revert, attachment upload and an interactive PTY terminal
+are not implemented by this slice.
+
+中文：新增普通文本文件的手动编辑与保存，保存前校验读取时的文件版本，并通过现有执行
+门锁拒绝正在执行或尚未协调的工作区。支持 256 KiB UTF-8 文本和统一 LF／CRLF 换行；
+旧版本、已删除文件、受保护路径等拒绝写入。失败保留草稿，需复制或重新读取后继续。
+不改变 Git 暂存区，不自动重试；仍有平台安全文件访问及外部进程竞态边界。

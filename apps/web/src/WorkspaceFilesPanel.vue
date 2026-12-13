@@ -74,7 +74,7 @@ async function saveEdit(){
     if(epoch!==editEpoch)return
     // The server may have committed the replacement before a response was lost.
     // Never automatically retry or discard the draft when the outcome is uncertain.
-    saveNeedsReload.value=!(error instanceof ApiError)||error.status===409||error.status===403||error.status===401||error.status===408||error.status===429||error.status>=500
+    saveNeedsReload.value=true
     saveError.value=(saveNeedsReload.value?t('fileEditRecheck')+' ':'')+errorMessage(error)
   }finally{if(epoch===editEpoch)saving.value=false}
 }

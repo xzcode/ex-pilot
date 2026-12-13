@@ -180,6 +180,66 @@ class ControlApiTest {
     }
 
     @Test
+    void operatorTextSaveRequiresMatchingRevisionAndIdleAuthorizedWorkspace() throws Exception {
+        Path root = Files.createDirectory(directory.resolve("file-edit-" + UUID.randomUUID())).toRealPath();
+        Path file = Files.writeString(root.resolve("source.txt"), "before\r\n");
+        String id = post("/api/v1/projects", Map.of("name", "File edit fixture", "workspace", root.toString())).path("id").asText();
+        String base = "/api/v1/projects/" + id;
+        String endpoint = base + "/files/text?path=source.txt";
+        client.post().uri(endpoint).contentType(MediaType.TEXT_PLAIN).header("If-Match", "\"" + "0".repeat(64) + "\"")
+                .bodyValue("unauthorized").exchange().expectStatus().isForbidden().expectBody(Void.class);
+        post(base + "/execution-authorization", Map.of("workspace", root.toString(), "authorized", true));
+        try (var entries = Files.newDirectoryStream(root)) {
+            if (!(entries instanceof java.nio.file.SecureDirectoryStream<?>)
+                    || !root.getFileSystem().supportedFileAttributeViews().contains("unix")) {
+                client.post().uri(endpoint).contentType(MediaType.TEXT_PLAIN).header("If-Match", "\"" + "0".repeat(64) + "\"")
+                        .bodyValue("unsupported").exchange().expectStatus().is4xxClientError().expectBody(Void.class);
+                assertEquals("before\r\n", Files.readString(file));
+                return;
+            }
+        }
+        JsonNode initial = client.get().uri(endpoint).exchange().expectStatus().isOk()
+                .expectBody(JsonNode.class).returnResult().getResponseBody();
+        assertNotNull(initial);
+        assertTrue(initial.path("editable").asBoolean());
+        String first = "\"" + initial.path("revision").asText() + "\"";
+        client.post().uri(endpoint).contentType(MediaType.TEXT_PLAIN).bodyValue("no revision")
+                .exchange().expectStatus().isBadRequest().expectBody(Void.class);
+        String large = "abc 世界\r\n".repeat(9000); // >64 KiB JSON limit, within dedicated 256 KiB text limit.
+        JsonNode saved = client.post().uri(endpoint).contentType(new MediaType("text", "plain", java.nio.charset.StandardCharsets.UTF_8))
+                .header("If-Match", first).bodyValue(large).exchange().expectStatus().isOk()
+                .expectBody(JsonNode.class).returnResult().getResponseBody();
+        assertNotNull(saved);
+        assertEquals(large, saved.path("content").asText());
+        assertEquals(large, Files.readString(file));
+        String latest = "\"" + saved.path("revision").asText() + "\"";
+        assertTrue(!first.equals(latest));
+        client.post().uri(endpoint).contentType(MediaType.TEXT_PLAIN).header("If-Match", first)
+                .bodyValue("stale").exchange().expectStatus().isEqualTo(409).expectBody(Void.class);
+        client.post().uri(endpoint).contentType(MediaType.TEXT_PLAIN).header("If-Match", latest)
+                .bodyValue("x".repeat(256 * 1024 + 1)).exchange().expectStatus().isEqualTo(413).expectBody(Void.class);
+        assertEquals(large, Files.readString(file));
+        String session = post("/api/v1/sessions", Map.of("projectId", id, "runtimeId", "stub")).path("id").asText();
+        String run = post("/api/v1/runs", Map.of("sessionId", session, "prompt", "Keep workspace occupied", "scenario", "approval"))
+                .path("run").path("id").asText();
+        awaitState(run, "WAITING_APPROVAL");
+        client.post().uri(endpoint).contentType(MediaType.TEXT_PLAIN).header("If-Match", latest)
+                .bodyValue("blocked by active task").exchange().expectStatus().isEqualTo(409).expectBody(Void.class);
+        post("/api/v1/runs/" + run + "/cancel", Map.of());
+        awaitState(run, "CANCELED");
+        assertEquals(large, Files.readString(file));
+        // An explicit empty text body represents an existing file with zero bytes, never deletion.
+        client.post().uri(endpoint).contentType(MediaType.TEXT_PLAIN).header("If-Match", latest)
+                .exchange().expectStatus().isOk().expectBody().jsonPath("$.bytes").isEqualTo(0);
+        assertTrue(Files.isRegularFile(file));
+        assertEquals("", Files.readString(file));
+        post(base + "/execution-authorization/revoke", Map.of());
+        client.post().uri(endpoint).contentType(MediaType.TEXT_PLAIN).header("If-Match", latest)
+                .bodyValue("revoked").exchange().expectStatus().isForbidden().expectBody(Void.class);
+        assertEquals("", Files.readString(file));
+    }
+
+    @Test
     void demoReturnsTypedEventsAndTerminalStateWithoutProviderCredentials() {
         client.post().uri("/api/v1/demo/run").contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"prompt\":\"Verify M0\"}").exchange().expectStatus().isOk()
