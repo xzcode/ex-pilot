@@ -1,24 +1,86 @@
 <script setup lang="ts">
 import {computed,onBeforeUnmount,ref,watch} from 'vue'
-import {get,ApiError,type Project} from './api'
+import {get,ApiError,saveWorkspaceText,type Project} from './api'
+import CreationDialog from './CreationDialog.vue'
 import {usePreferences,type MessageKey} from './preferences'
 import WorkspaceIcon from './WorkspaceIcon.vue'
 import {compareLines} from './workspaceDiff'
 type Entry={name:string;type:'directory'|'file'}
 type Directory={path:string;entries:Entry[];truncated:boolean}
 type Revision={present:boolean;mode:string;content:string}
-type FileText=Revision&{path:string;bytes:number;modified:number}
+type FileText=Revision&{path:string;bytes:number;modified:number;revision:string;editable:boolean}
 type Change={path:string;index:string;working:string}
 type Changes={head:string;changes:Change[];truncated:boolean}
 type Diff={path:string;head:string;committed:Revision;staged:Revision;working:FileText}
 type Comparison='all'|'staged'|'unstaged'
-const props=defineProps<{project:Project;authorized:boolean}>()
+const props=defineProps<{project:Project;authorized:boolean;guarded?:boolean}>()
 const emit=defineEmits<{openAuthorization:[]}>()
 const {t}=usePreferences()
 const mode=ref<'files'|'changes'>('files'),directory=ref('.'),filter=ref(''),list=ref<Directory>(),changes=ref<Changes>()
 const selected=ref(''),text=ref<FileText>(),diff=ref<Diff>(),comparison=ref<Comparison>('all')
 const navigationBusy=ref(false),detailBusy=ref(false),navigationError=ref(''),detailError=ref(''),copyStatus=ref('')
 const sideBySide=ref(false),wrap=ref(false)
+const editSource=ref<FileText>(),draft=ref(''),saving=ref(false),saveError=ref(''),saveNeedsReload=ref(false),editCopyStatus=ref('')
+const maxTextBytes=256*1024
+let editEpoch=0
+function lineEnding(value:string):'lf'|'crlf'|'unsupported'{
+  const remaining=value.replace(/\r\n/g,'')
+  if(remaining.includes('\r')||(value.includes('\r\n')&&remaining.includes('\n')))return 'unsupported'
+  return value.includes('\r\n')?'crlf':'lf'
+}
+const dirty=computed(()=>!!editSource.value&&draft.value!==editSource.value.content.replace(/\r\n/g,'\n'))
+const saveContent=computed(()=>editSource.value&&lineEnding(editSource.value.content)==='crlf'?draft.value.replace(/\n/g,'\r\n'):draft.value)
+const editBytes=computed(()=>new TextEncoder().encode(saveContent.value).byteLength)
+const validText=computed(()=>editBytes.value<=maxTextBytes&&!saveContent.value.includes('\0')&&!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(saveContent.value))
+const editableText=computed(()=>!!text.value?.editable&&lineEnding(text.value.content)!=='unsupported')
+function resetEditor(){
+  ++editEpoch;editSource.value=undefined;draft.value='';saving.value=false;saveError.value='';saveNeedsReload.value=false;editCopyStatus.value=''
+}
+function beginEdit(){
+  if(!text.value||!editableText.value||!props.authorized||props.guarded)return
+  resetEditor();editSource.value={...text.value};draft.value=text.value.content.replace(/\r\n/g,'\n')
+}
+function discardEdit(){
+  if(saving.value)return
+  if(dirty.value&&!window.confirm(t('fileEditDiscard')))return
+  resetEditor()
+}
+async function copyDraft(){
+  try{await navigator.clipboard.writeText(saveContent.value);editCopyStatus.value=t('fileReviewCopied')}
+  catch{editCopyStatus.value=t('fileReviewCopyFailed')}
+}
+async function reloadEdit(){
+  const current=editSource.value
+  if(!current||saving.value||!props.authorized)return
+  if(dirty.value&&!window.confirm(t('fileEditDiscard')))return
+  resetEditor()
+  await openFile(current.path)
+}
+async function saveEdit(){
+  const current=editSource.value
+  if(!current||saving.value||!dirty.value||!validText.value||saveNeedsReload.value||!props.authorized||props.guarded)return
+  const epoch=++editEpoch,projectId=props.project.id,content=saveContent.value
+  saving.value=true;saveError.value='';editCopyStatus.value=''
+  try{
+    const result=await saveWorkspaceText<FileText>(projectId,current.path,current.revision,content)
+    if(epoch!==editEpoch||props.project.id!==projectId||!props.authorized)return
+    if(!result.present||result.path!==current.path||result.content!==content||!/^[a-f0-9]{64}$/.test(result.revision))
+      throw new Error(t('fileEditUncertain'))
+    text.value=result
+    resetEditor()
+    copyStatus.value=t('fileEditSaved')
+    void loadNavigation()
+  }catch(error){
+    if(epoch!==editEpoch)return
+    // The server may have committed the replacement before a response was lost.
+    // Never automatically retry or discard the draft when the outcome is uncertain.
+    saveNeedsReload.value=!(error instanceof ApiError)||error.status===409||error.status===403||error.status===401||error.status===408||error.status===429||error.status>=500
+    saveError.value=(saveNeedsReload.value?t('fileEditRecheck')+' ':'')+errorMessage(error)
+  }finally{if(epoch===editEpoch)saving.value=false}
+}
+function beforeUnload(event:BeforeUnloadEvent){
+  if(dirty.value||saving.value){event.preventDefault();event.returnValue=''}
+}
 let nav:AbortController|undefined,detail:AbortController|undefined
 const endpoint=computed(()=>'/projects/'+encodeURIComponent(props.project.id)+'/files')
 const visibleEntries=computed(()=>list.value?.entries.filter(entry=>entry.name.toLocaleLowerCase().includes(filter.value.toLocaleLowerCase()))??[])
@@ -38,6 +100,7 @@ function cancelDetail(){
   selected.value='';text.value=undefined;diff.value=undefined;detailError.value='';copyStatus.value=''
 }
 function clear(){
+  resetEditor()
   nav?.abort();nav=undefined;navigationBusy.value=false;list.value=undefined;changes.value=undefined;navigationError.value=''
   cancelDetail();filter.value=''
 }
@@ -112,14 +175,15 @@ async function copy(value:string){
 watch(()=>[props.project.id,props.authorized] as const,()=>{
   clear();directory.value='.';mode.value='files';if(props.authorized)void loadNavigation()
 },{immediate:true,flush:'sync'})
-onBeforeUnmount(clear)
+window.addEventListener('beforeunload',beforeUnload)
+onBeforeUnmount(()=>{window.removeEventListener('beforeunload',beforeUnload);clear()})
 </script>
 
 <template>
 <section class="file-review" data-testid="workspace-files-panel" :aria-label="t('fileReviewTitle')">
   <header class="file-review-header">
     <div><h2>{{t('fileReviewTitle')}}</h2><p class="muted">{{t('fileReviewIntro')}}</p></div>
-    <span class="file-review-readonly"><WorkspaceIcon name="shield" :size="15"/>{{t('fileReviewReadOnly')}}</span>
+    <span class="file-review-readonly"><WorkspaceIcon name="shield" :size="15"/>{{t('fileEditManual')}}</span>
   </header>
   <div v-if="!authorized" class="file-review-empty" role="status">
     <WorkspaceIcon name="shield" :size="28"/><p>{{t('fileReviewProtected')}}</p>
@@ -158,7 +222,7 @@ onBeforeUnmount(clear)
       <section class="file-review-detail">
         <div v-if="selected" class="file-review-detail-head">
           <div><small class="muted">{{t('fileReviewPath')}}</small><strong>{{selected}}</strong></div>
-          <div class="file-review-actions"><button @click="copy(selected)">{{t('fileReviewCopyPath')}}</button><button v-if="text" @click="copy(text.content)">{{t('fileReviewCopy')}}</button></div>
+          <div class="file-review-actions"><button @click="copy(selected)">{{t('fileReviewCopyPath')}}</button><button v-if="text" @click="copy(text.content)">{{t('fileReviewCopy')}}</button><button v-if="editableText" class="primary" data-testid="workspace-edit-file" :disabled="guarded" @click="beginEdit">{{t('fileEditOpen')}}</button></div>
         </div>
         <span v-if="copyStatus" class="file-review-copy-status" role="status">{{copyStatus}}</span>
         <p v-if="detailBusy" class="file-review-message" role="status">{{t('fileReviewLoading')}}</p>
@@ -168,6 +232,8 @@ onBeforeUnmount(clear)
         </div>
         <div v-else-if="text" class="file-review-content">
           <div class="file-review-content-bar"><span>{{t('fileReviewPreview')}} · {{text.bytes.toLocaleString()}} B</span><button @click="openFile(selected,true)">{{t('fileReviewCompare')}}</button><label><input v-model="wrap" type="checkbox"/>{{t('fileReviewWrap')}}</label></div>
+          <p v-if="guarded" class="file-review-message">{{t('fileEditGuarded')}}</p>
+          <p v-else-if="!editableText" class="file-review-message">{{t('fileEditUnsupported')}}</p>
           <pre class="file-review-code" :class="{wrap}" data-testid="workspace-file-text">{{text.content}}</pre>
         </div>
         <div v-else-if="diff&&pair&&lines" class="file-review-content">
@@ -204,11 +270,34 @@ onBeforeUnmount(clear)
     </div>
     <footer class="file-review-footer muted">{{t('fileReviewObserved')}} {{t('fileReviewLimit')}}</footer>
   </template>
+  <CreationDialog v-if="editSource&&authorized" :title="t('fileEditOpen')" :busy="saving||dirty" @close="discardEdit">
+    <form class="workspace-edit-form form-stack" @submit.prevent="saveEdit">
+      <div class="file-edit-head"><strong>{{editSource.path}}</strong><span class="muted">{{t('fileEditRevision')}} {{editSource.revision.slice(0,12)}}</span></div>
+      <p class="muted">{{t('fileEditNote')}}</p>
+      <label>{{t('fileEditContent')}}<textarea v-model="draft" data-testid="workspace-edit-content" spellcheck="false" :disabled="saving" rows="18"></textarea></label>
+      <div class="file-edit-meta"><span>{{editBytes.toLocaleString()}} / {{maxTextBytes.toLocaleString()}} B</span><span>{{lineEnding(editSource.content)==='crlf'?'CRLF':'LF'}}</span><span v-if="dirty">{{t('fileEditUnsaved')}}</span></div>
+      <p v-if="!validText" role="alert" class="file-review-error">{{t('fileEditInvalid')}}</p>
+      <p v-if="guarded" class="file-review-error" role="status">{{t('fileEditGuarded')}}</p>
+      <p v-if="saveError" class="file-review-error" role="alert">{{saveError}}</p>
+      <p v-if="editCopyStatus" class="muted" role="status">{{editCopyStatus}}</p>
+      <div class="file-review-actions">
+        <button type="button" :disabled="saving" @click="copyDraft">{{t('fileEditCopyDraft')}}</button>
+        <button type="button" :disabled="saving" @click="reloadEdit">{{t('fileEditReload')}}</button>
+        <button type="button" :disabled="saving" @click="discardEdit">{{t('cancel')}}</button>
+        <button class="primary" :disabled="saving||!dirty||!validText||saveNeedsReload||guarded">{{saving?t('busy'):t('fileEditSave')}}</button>
+      </div>
+    </form>
+  </CreationDialog>
 </section>
 </template>
 
 <style scoped>
 .file-review{min-width:0;display:flex;flex-direction:column;gap:16px}
+:global(.creation-dialog:has(.workspace-edit-form)){width:min(880px,calc(100vw - 32px));max-width:calc(100vw - 32px)}
+.workspace-edit-form{min-width:0}
+.workspace-edit-form textarea{width:100%;min-height:220px;max-height:52vh;resize:vertical;tab-size:4;font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre;overflow:auto}
+.file-edit-head,.file-edit-meta{display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:12px;overflow-wrap:anywhere}
+.file-edit-meta{color:var(--muted);justify-content:space-between}
 .file-review-header{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap}
 .file-review-header h2{margin:0 0 7px;font-size:19px}.file-review-header p{margin:0;font-size:12px}
 .file-review-readonly{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
