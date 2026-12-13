@@ -83,12 +83,32 @@ final class NativeWorkspace {
     }
 
     boolean write(Snapshot expected, String content) throws IOException {
+        return write(expected, content, false);
+    }
+
+    /** Existing ordinary operator file only; leave the native Agent write contract unchanged. */
+    boolean replaceExisting(Snapshot expected, String content) throws IOException {
+        if (!expected.exists()) return false;
+        return write(expected, content, true);
+    }
+
+    private boolean write(Snapshot expected, String content, boolean operatorEdit) throws IOException {
         byte[] bytes = utf8(content);
         if (bytes.length > maximum) throw new IOException("File content exceeds the configured byte limit");
         Path relative = relative(expected.relative(), true, false);
         try (Directory parent = directory(relative.getParent())) {
             Snapshot current = snapshot(parent, relative, true);
             if (!expected.equals(current)) return false;
+            PosixFileAttributeView originalView = null;
+            java.nio.file.attribute.PosixFileAttributes original = null;
+            if (operatorEdit) {
+                if (!current.exists() || !Files.isWritable(root.resolve(relative)))
+                    throw new IOException("Existing writable text file required");
+                originalView = parent.stream.getFileAttributeView(relative.getFileName(), PosixFileAttributeView.class,
+                        LinkOption.NOFOLLOW_LINKS);
+                original = originalView.readAttributes();
+                requireOrdinaryEditMode(relative);
+            }
             Path temporary = Path.of(".execvori-native-" + UUID.randomUUID() + ".tmp");
             boolean temporaryExists = false;
             try {
@@ -101,9 +121,25 @@ final class NativeWorkspace {
                     ByteBuffer input = ByteBuffer.wrap(bytes);
                     while (input.hasRemaining()) channel.write(input);
                 }
+                if (operatorEdit) {
+                    var replacement = parent.stream.getFileAttributeView(temporary, PosixFileAttributeView.class,
+                            LinkOption.NOFOLLOW_LINKS);
+                    // File creation is subject to umask. Restore the exact ordinary mode.
+                    replacement.setPermissions(expected.permissions());
+                    var attributes = replacement.readAttributes();
+                    if (!attributes.owner().equals(original.owner()) || !attributes.group().equals(original.group())
+                            || !attributes.permissions().equals(expected.permissions()))
+                        throw new IOException("Replacement cannot preserve ordinary file ownership and mode");
+                }
                 checkRoot();
                 // An approval is consumed only for this exact parent identity and file snapshot.
                 if (!expected.equals(snapshot(parent, relative, true))) return false;
+                if (operatorEdit) {
+                    requireOrdinaryEditMode(relative);
+                    var attributes = originalView.readAttributes();
+                    if (!attributes.owner().equals(original.owner()) || !attributes.group().equals(original.group())
+                            || !Files.isWritable(root.resolve(relative))) return false;
+                }
                 parent.stream.move(temporary, parent.stream, relative.getFileName());
                 temporaryExists = false;
                 return true;
@@ -111,6 +147,21 @@ final class NativeWorkspace {
                 if (temporaryExists) parent.stream.deleteFile(temporary);
             }
         }
+    }
+
+    private void requireOrdinaryEditMode(Path relative) throws IOException {
+        // Do not replace setuid/setgid/sticky files or known extended attributes.
+        Path file = root.resolve(relative);
+        int mode = ((Number) Files.getAttribute(file, "unix:mode", LinkOption.NOFOLLOW_LINKS)).intValue();
+        if ((mode & 07000) != 0) throw new IOException("Special permission bits are unsupported");
+        var extended = Files.getFileAttributeView(file, java.nio.file.attribute.UserDefinedFileAttributeView.class,
+                LinkOption.NOFOLLOW_LINKS);
+        if (extended != null && !extended.list().isEmpty())
+            throw new IOException("Files with extended attributes are unsupported for replacement");
+        var acl = Files.getFileAttributeView(file, java.nio.file.attribute.AclFileAttributeView.class,
+                LinkOption.NOFOLLOW_LINKS);
+        if (acl != null && !acl.getAcl().isEmpty())
+            throw new IOException("Files with explicit ACLs are unsupported for replacement");
     }
 
     List<Entry> list(String supplied, int limit) throws IOException {

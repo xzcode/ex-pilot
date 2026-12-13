@@ -246,6 +246,17 @@ public final class ExecutionService implements AutoCloseable {
         return result;
     }
 
+    /** Operator text save shares admission/authorization exclusion with local Agent dispatch.
+     *  The callback performs only the reviewed, bounded file replacement, never a provider call. */
+    public <T> T editWorkspace(UUID projectId, java.util.function.Function<Path, T> edit) {
+        synchronized (dispatchGate) {
+            return inspectWorkspace(projectId, root -> {
+                requireWorktreeIdle(projectId);
+                return edit.apply(root);
+            });
+        }
+    }
+
     private static Object workspaceFileIdentity(Path root) {
         try {
             var value = Files.readAttributes(root, java.nio.file.attribute.BasicFileAttributes.class, java.nio.file.LinkOption.NOFOLLOW_LINKS);
