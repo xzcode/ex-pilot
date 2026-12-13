@@ -225,6 +225,37 @@ public final class ExecutionService implements AutoCloseable {
         return view;
     }
 
+    /** Local, read-only presentation operations; never creates a runtime session or starts a task. */
+    public <T> T inspectWorkspace(UUID projectId, java.util.function.Function<Path, T> inspect) {
+        ensureOpen();
+        Project source = project(projectId);
+        requireManagedWorktreeReady(projectId);
+        WorkspaceAuthorization grant = workspaceAuthorization(projectId);
+        if (!grant.authorized()) throw new WorkspaceAuthorizationException("Authorize the workspace before inspecting its files");
+        Path root = canonicalWorkspace(source);
+        requireUnprotectedWorkspace(root);
+        if (!Path.of(grant.workspace()).equals(root))
+            throw new WorkspaceAuthorizationException("Workspace authorization no longer matches the canonical directory");
+        Object identity = workspaceFileIdentity(root);
+        T result = inspect.apply(root);
+        requireManagedWorktreeReady(projectId);
+        if (!workspaceAuthorization(projectId).equals(grant) || !canonicalWorkspace(source).equals(root)
+                || !Objects.equals(identity, workspaceFileIdentity(root)))
+            throw new WorkspaceAuthorizationException("Workspace authorization or directory identity changed during inspection");
+        requireUnprotectedWorkspace(root);
+        return result;
+    }
+
+    private static Object workspaceFileIdentity(Path root) {
+        try {
+            var value = Files.readAttributes(root, java.nio.file.attribute.BasicFileAttributes.class, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+            if (!value.isDirectory() || value.fileKey() == null) throw new IOException("Unverifiable directory");
+            return List.of(value.fileKey(), value.creationTime());
+        } catch (IOException error) {
+            throw new WorkspaceAuthorizationException("Cannot establish the workspace directory identity");
+        }
+    }
+
     public WorkspaceAuthorization workspaceAuthorization(UUID projectId) {
         Project project = project(projectId);
         return store.findWorkspaceAuthorization(projectId).orElseGet(() ->

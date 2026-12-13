@@ -111,6 +111,57 @@ public final class WorkflowGitEvidence {
                 before.head(), before.branch(), before.identity(), before.caseInsensitive(), changes, ignored, indexDigest, fingerprint);
     }
 
+    /** Current local Git observations for the file-review UI, independent of workflow state. */
+    public record ReviewChange(String path, String index, String working) { }
+    public record ReviewChanges(String head, List<ReviewChange> changes) {
+        public ReviewChanges { changes = List.copyOf(changes); }
+    }
+    public record ReviewRevision(boolean present, String mode, String content) { }
+    public record ReviewFile(String head, ReviewRevision committed, ReviewRevision staged) { }
+
+    public static ReviewChanges reviewChanges(Path workspace) {
+        Inspection git = reviewInspection(workspace);
+        ReviewIdentity before = git.reviewIdentity();
+        String status = git.text("status", "--porcelain=v1", "-z", "--untracked-files=all",
+                "--no-renames", "--ignore-submodules=all");
+        List<ReviewChange> result = new ArrayList<>();
+        for (String entry : zeroSeparated(status)) {
+            if (entry.length() < 4 || entry.charAt(2) != ' ')
+                throw conflict("Git returned an unsupported status entry");
+            String path = entry.substring(3);
+            // Status names are observations only; the controller applies the file-review path policy.
+            result.add(new ReviewChange(path, entry.substring(0, 1), entry.substring(1, 2)));
+            if (result.size() > MAX_PATHS) throw conflict("Git review exceeds its 4096 changed-path limit");
+        }
+        if (!before.equals(git.reviewIdentity()))
+            throw conflict("Repository identity or HEAD changed during status review; refresh");
+        return new ReviewChanges(before.head(), result);
+    }
+
+    public static ReviewFile reviewFile(Path workspace, String path, int maximumBytes) {
+        requireRelativePath(path);
+        if (maximumBytes < 1 || maximumBytes > 256 * 1024) throw conflict("Invalid Git review byte bound");
+        Inspection git = reviewInspection(workspace);
+        ReviewIdentity before = git.reviewIdentity();
+        String index = git.text("ls-files", "--stage", "-z", "--", path);
+        String tree = before.head().isEmpty() ? "" : git.text("ls-tree", "-z", "--full-tree", before.head(), "--", path);
+        ReviewRevision committed = git.reviewBlob(path, tree, false, maximumBytes);
+        ReviewRevision staged = git.reviewBlob(path, index, true, maximumBytes);
+        if (!before.equals(git.reviewIdentity()) || !index.equals(git.text("ls-files", "--stage", "-z", "--", path)))
+            throw conflict("HEAD or the selected index entry changed during review; refresh");
+        return new ReviewFile(before.head(), committed, staged);
+    }
+
+    private static Inspection reviewInspection(Path workspace) {
+        // This slice deliberately supports a direct local checkout, not arbitrary .git pointers.
+        Inspection git = new Inspection(workspace, "0".repeat(40), System.nanoTime() + TimeUnit.SECONDS.toNanos(30), true);
+        git.reviewIdentity();
+        git.requireSafeReadConfiguration();
+        return git;
+    }
+
+    private record ReviewIdentity(String head, String rootIdentity, String metadataIdentity) { }
+
     /** Conservative path ownership overlaps, including file/directory replacement, never a Git merge verdict. */
     public static List<Overlap> overlaps(Map<String, Snapshot> snapshots) {
         List<Map.Entry<String, Snapshot>> nodes = List.copyOf(snapshots.entrySet());
@@ -283,11 +334,17 @@ public final class WorkflowGitEvidence {
         private final Path workspace;
         private final String baseCommit;
         private final long deadline;
+        private final boolean fileReview;
 
         Inspection(Path workspace, String baseCommit, long deadline) {
+            this(workspace, baseCommit, deadline, false);
+        }
+
+        Inspection(Path workspace, String baseCommit, long deadline, boolean fileReview) {
             this.workspace = Objects.requireNonNull(workspace, "workspace").normalize();
             this.baseCommit = baseCommit;
             this.deadline = deadline;
+            this.fileReview = fileReview;
             if (!this.workspace.isAbsolute() || baseCommit == null || !baseCommit.matches("[a-f0-9]{40}|[a-f0-9]{64}")) {
                 throw conflict("Workflow evidence requires a canonical absolute checkout and exact base commit");
             }
@@ -300,6 +357,87 @@ public final class WorkflowGitEvidence {
             } catch (IOException missing) {
                 throw conflict("The authorized workflow checkout is not accessible");
             }
+        }
+
+        private ReviewIdentity reviewIdentity() {
+            requireTime();
+            try {
+                Path metadata = workspace.resolve(".git");
+                if (!workspace.toRealPath().equals(workspace) || !Files.isDirectory(metadata, LinkOption.NOFOLLOW_LINKS)
+                        || !metadata.toRealPath().equals(metadata)
+                        || Files.exists(metadata.resolve("commondir"), LinkOption.NOFOLLOW_LINKS))
+                    throw conflict("Git file review currently requires a direct local repository root, not a linked worktree");
+                Path objects = metadata.resolve("objects");
+                if (!Files.isDirectory(objects, LinkOption.NOFOLLOW_LINKS) || !objects.toRealPath().equals(objects))
+                    throw conflict("Git object directory is not an ordinary local directory");
+                for (String name : List.of("info", "pack")) {
+                    Path child = objects.resolve(name);
+                    if (Files.exists(child, LinkOption.NOFOLLOW_LINKS)
+                            && (!Files.isDirectory(child, LinkOption.NOFOLLOW_LINKS) || !child.toRealPath().equals(child)))
+                        throw conflict("Git object metadata uses an unsupported link");
+                }
+                for (String name : List.of("alternates", "http-alternates")) {
+                    if (Files.exists(objects.resolve("info").resolve(name), LinkOption.NOFOLLOW_LINKS))
+                        throw conflict("Git review does not read alternate object stores");
+                }
+                for (String name : List.of("HEAD", "index", "config", "config.worktree")) {
+                    Path entry = metadata.resolve(name);
+                    if (Files.exists(entry, LinkOption.NOFOLLOW_LINKS)
+                            && (!Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)
+                                || Files.isSymbolicLink(entry)))
+                        throw conflict("Git metadata uses an unsupported link");
+                }
+                String rootKey = fileIdentity(workspace), metadataKey = fileIdentity(metadata);
+                if (!workspace.equals(Path.of(text("rev-parse", "--show-toplevel").stripTrailing()).toRealPath())
+                        || !metadata.equals(Path.of(text("rev-parse", "--absolute-git-dir").stripTrailing()).toRealPath())
+                        || !metadata.equals(Path.of(text("rev-parse", "--path-format=absolute", "--git-common-dir").stripTrailing()).toRealPath()))
+                    throw conflict("Git directory does not match the selected direct repository");
+                CommandResult current = command("rev-parse", "--verify", "--quiet", "HEAD^{commit}");
+                String head = current.output().strip();
+                if (current.exit() == 1) {
+                    // An unborn branch has no committed content yet.
+                    CommandResult branch = command("symbolic-ref", "--quiet", "HEAD");
+                    if (branch.exit() != 0 || !branch.output().strip().startsWith("refs/heads/"))
+                        throw conflict("Cannot establish Git HEAD");
+                    head = "";
+                } else if (current.exit() != 0 || !head.matches("[a-f0-9]{40}|[a-f0-9]{64}")) {
+                    throw conflict("Cannot establish Git HEAD");
+                }
+                if (!workspace.toRealPath().equals(workspace) || !metadata.toRealPath().equals(metadata)
+                        || !rootKey.equals(fileIdentity(workspace)) || !metadataKey.equals(fileIdentity(metadata)))
+                    throw conflict("Repository directories changed during inspection");
+                return new ReviewIdentity(head, rootKey, metadataKey);
+            } catch (IOException | java.nio.file.InvalidPathException failure) {
+                throw conflict("Cannot safely inspect the selected local Git repository");
+            }
+        }
+
+        private ReviewRevision reviewBlob(String path, String entries, boolean index, int maximumBytes) {
+            String mode = null, object = null;
+            for (String entry : zeroSeparated(entries)) {
+                int tab = entry.indexOf('\t');
+                if (tab < 0) throw conflict("Git returned an invalid file entry");
+                if (!entry.substring(tab + 1).equals(path))
+                    throw conflict("Select an individual file, not a directory");
+                String[] fields = entry.substring(0, tab).split(" ");
+                if (fields.length != 3 || (index ? !fields[2].equals("0") : !fields[1].equals("blob"))
+                        || !Set.of("100644", "100755").contains(fields[0]) || mode != null)
+                    throw conflict("Git review supports ordinary files without unresolved merge stages");
+                mode = fields[0];
+                object = index ? fields[1] : fields[2];
+            }
+            if (object == null) return new ReviewRevision(false, "", "");
+            if (!object.matches("[a-f0-9]{40}|[a-f0-9]{64}"))
+                throw conflict("Git returned an invalid object identity");
+            String size = text("cat-file", "-s", object).strip();
+            long length;
+            try { length = Long.parseLong(size); }
+            catch (NumberFormatException invalid) { throw conflict("Git object size is invalid"); }
+            if (length < 0 || length > maximumBytes) throw conflict("Git file exceeds the 256 KiB text review limit");
+            String content = text("cat-file", "blob", object);
+            if (content.indexOf('\0') >= 0 || content.getBytes(StandardCharsets.UTF_8).length != length)
+                throw conflict("Git review supports bounded UTF-8 text, not binary objects");
+            return new ReviewRevision(true, mode, content);
         }
 
         private Identity identity() {
@@ -393,6 +531,10 @@ public final class WorkflowGitEvidence {
             try {
                 List<String> argv = new ArrayList<>(List.of("git", "--no-optional-locks", "-c", "core.fsmonitor=false",
                         "-c", "submodule.recurse=false", "-C", workspace.toString()));
+                if (fileReview) {
+                    argv.add(1, "--literal-pathspecs");
+                    argv.add(1, "--no-replace-objects");
+                }
                 argv.addAll(List.of(args));
                 ProcessBuilder builder = new ProcessBuilder(argv).directory(workspace.toFile()).redirectError(ProcessBuilder.Redirect.DISCARD);
                 for (String key : List.of("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
@@ -402,6 +544,13 @@ public final class WorkflowGitEvidence {
                 builder.environment().put("GIT_OPTIONAL_LOCKS", "0");
                 builder.environment().put("GIT_TERMINAL_PROMPT", "0");
                 builder.environment().put("GIT_NO_LAZY_FETCH", "1");
+                if (fileReview) {
+                    builder.environment().put("GIT_NO_REPLACE_OBJECTS", "1");
+                    builder.environment().put("GIT_PAGER", "cat");
+                    builder.environment().remove("GIT_CONFIG");
+                    builder.environment().remove("GIT_CONFIG_PARAMETERS");
+                    builder.environment().remove("GIT_CONFIG_COUNT");
+                }
                 process = builder.start(); owned = new OwnedGitProcess(process); process.getOutputStream().close();
                 var input = process.getInputStream();
                 AtomicReference<byte[]> bytes = new AtomicReference<>();
