@@ -191,6 +191,57 @@ class WorkflowGitEvidenceTest {
         }
     }
 
+    @Test
+    void fileReviewSeparatesCommittedAndIndexTextWithoutRunningFilters() throws Exception {
+        Path root = repository();
+        String base = head(root);
+        Files.writeString(root.resolve("source.txt"), "staged text\n");
+        git(root, "add", "--", "source.txt");
+        Files.writeString(root.resolve("source.txt"), "working text\n");
+        Files.delete(root.resolve("delete-me.txt"));
+        Files.writeString(root.resolve("new.txt"), "new text\n");
+        Files.writeString(root.resolve("literal[1].txt"), "literal\n");
+        git(root, "--literal-pathspecs", "add", "--", "literal[1].txt");
+        var changes = WorkflowGitEvidence.reviewChanges(root);
+        assertEquals(base, changes.head());
+        assertTrue(changes.changes().contains(new WorkflowGitEvidence.ReviewChange("source.txt", "M", "M")));
+        assertTrue(changes.changes().contains(new WorkflowGitEvidence.ReviewChange("delete-me.txt", " ", "D")));
+        assertTrue(changes.changes().contains(new WorkflowGitEvidence.ReviewChange("new.txt", "?", "?")));
+        var file = WorkflowGitEvidence.reviewFile(root, "source.txt", 256 * 1024);
+        assertEquals(base, file.head());
+        assertEquals("base\n", file.committed().content());
+        assertEquals("staged text\n", file.staged().content());
+        assertEquals("working text\n", Files.readString(root.resolve("source.txt")));
+        var deleted = WorkflowGitEvidence.reviewFile(root, "delete-me.txt", 256 * 1024);
+        assertTrue(deleted.committed().present());
+        assertTrue(deleted.staged().present());
+        var untracked = WorkflowGitEvidence.reviewFile(root, "new.txt", 256 * 1024);
+        assertFalse(untracked.committed().present());
+        assertFalse(untracked.staged().present());
+        var literal = WorkflowGitEvidence.reviewFile(root, "literal[1].txt", 256 * 1024);
+        assertEquals("literal\n", literal.staged().content());
+        assertThrows(WorktreeConflictException.class, () -> WorkflowGitEvidence.reviewFile(root, "source.txt", 1));
+        git(root, "config", "filter.must-not-run.clean", "must-not-run");
+        assertThrows(WorktreeConflictException.class, () -> WorkflowGitEvidence.reviewChanges(root));
+        assertThrows(WorktreeConflictException.class, () -> WorkflowGitEvidence.reviewFile(root, "source.txt", 256 * 1024));
+        git(root, "config", "--unset", "filter.must-not-run.clean");
+        assertThrows(WorktreeConflictException.class, () -> WorkflowGitEvidence.reviewChanges(checkout(root, "linked-review")));
+    }
+
+    @Test
+    void fileReviewSupportsUnbornHeadAndRejectsAlternateObjectStores() throws Exception {
+        Path root = Files.createDirectory(temporary.resolve("unborn")).toRealPath();
+        git(root, "init", "-b", "main");
+        Files.writeString(root.resolve("new.txt"), "first\n");
+        git(root, "add", "--", "new.txt");
+        var file = WorkflowGitEvidence.reviewFile(root, "new.txt", 256 * 1024);
+        assertEquals("", file.head());
+        assertFalse(file.committed().present());
+        assertEquals("first\n", file.staged().content());
+        Files.writeString(root.resolve(".git/objects/info/alternates"), root.resolve("missing").toString());
+        assertThrows(WorktreeConflictException.class, () -> WorkflowGitEvidence.reviewChanges(root));
+    }
+
     private Path repository() throws Exception {
         Path root = Files.createDirectory(temporary.resolve("repository")).toRealPath();
         git(root, "init", "-b", "main");

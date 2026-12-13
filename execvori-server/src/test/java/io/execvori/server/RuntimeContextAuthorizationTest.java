@@ -44,6 +44,26 @@ class RuntimeContextAuthorizationTest {
         }
     }
 
+    @Test
+    void fileInspectionDiscardsResultWhenAuthorizationIsRevokedDuringRead() throws Exception {
+        Path workspace = Files.createDirectory(directory.resolve("file-workspace")).toRealPath();
+        var attributes = Files.readAttributes(workspace, java.nio.file.attribute.BasicFileAttributes.class);
+        org.junit.jupiter.api.Assumptions.assumeTrue(attributes.fileKey() != null);
+        PreviewRuntime runtime = new PreviewRuntime();
+        try (SqliteExecutionStore store = new SqliteExecutionStore(directory.resolve("files.db"));
+             ExecutionService service = new ExecutionService(store, 1, List.of(runtime))) {
+            Project project = service.createProject("File authority", workspace.toString());
+            assertThrows(WorkspaceAuthorizationException.class,
+                    () -> service.inspectWorkspace(project.id(), root -> { throw new AssertionError("No unauthorized read"); }));
+            service.authorizeWorkspace(project.id(), workspace.toString(), true);
+            assertEquals(workspace, service.inspectWorkspace(project.id(), root -> root));
+            assertThrows(WorkspaceAuthorizationException.class, () -> service.inspectWorkspace(project.id(), root -> {
+                service.authorizeWorkspace(project.id(), workspace.toString(), false);
+                return "must not be returned";
+            }));
+        }
+    }
+
     private static final class PreviewRuntime implements AgentRuntime {
         int reads;
         Path scope;

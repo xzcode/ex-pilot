@@ -72,7 +72,14 @@ async function openFile(path:string,review=false){
       const response=await get<FileText>(url+'/text?path='+encodeURIComponent(path),request.signal)
       if(detail===request&&props.authorized)text.value=response
     }
-  }catch(error){if(detail===request&&!request.signal.aborted)detailError.value=errorMessage(error)}
+  }catch(error){
+    if(detail===request&&!request.signal.aborted){
+      detailError.value=errorMessage(error)
+      if(error instanceof ApiError&&error.status===403){
+        nav?.abort();nav=undefined;navigationBusy.value=false;list.value=undefined;changes.value=undefined
+      }
+    }
+  }
   finally{if(detail===request){detailBusy.value=false;detail=undefined}}
 }
 function navigate(path:string){directory.value=path;filter.value='';cancelDetail();void loadNavigation()}
@@ -148,7 +155,7 @@ onBeforeUnmount(clear)
         </template>
         <p v-if="list?.truncated||changes?.truncated" class="file-review-message" role="status">{{t('fileReviewTruncated')}}</p>
       </aside>
-      <main class="file-review-detail">
+      <section class="file-review-detail">
         <div v-if="selected" class="file-review-detail-head">
           <div><small class="muted">{{t('fileReviewPath')}}</small><strong>{{selected}}</strong></div>
           <div class="file-review-actions"><button @click="copy(selected)">{{t('fileReviewCopyPath')}}</button><button v-if="text" @click="copy(text.content)">{{t('fileReviewCopy')}}</button></div>
@@ -193,7 +200,7 @@ onBeforeUnmount(clear)
           </div>
         </div>
         <div v-else class="file-review-empty"><WorkspaceIcon name="file" :size="28"/><p>{{t('fileReviewSelect')}}</p></div>
-      </main>
+      </section>
     </div>
     <footer class="file-review-footer muted">{{t('fileReviewObserved')}} {{t('fileReviewLimit')}}</footer>
   </template>
