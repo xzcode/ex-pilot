@@ -1,0 +1,247 @@
+<script setup lang="ts">
+import {computed,onBeforeUnmount,ref,watch} from 'vue'
+import {get,ApiError,type Project} from './api'
+import {usePreferences,type MessageKey} from './preferences'
+import WorkspaceIcon from './WorkspaceIcon.vue'
+import {compareLines} from './workspaceDiff'
+type Entry={name:string;type:'directory'|'file'}
+type Directory={path:string;entries:Entry[];truncated:boolean}
+type Revision={present:boolean;mode:string;content:string}
+type FileText=Revision&{path:string;bytes:number;modified:number}
+type Change={path:string;index:string;working:string}
+type Changes={head:string;changes:Change[];truncated:boolean}
+type Diff={path:string;head:string;committed:Revision;staged:Revision;working:FileText}
+type Comparison='all'|'staged'|'unstaged'
+const props=defineProps<{project:Project;authorized:boolean}>()
+const emit=defineEmits<{openAuthorization:[]}>()
+const {t}=usePreferences()
+const mode=ref<'files'|'changes'>('files'),directory=ref('.'),filter=ref(''),list=ref<Directory>(),changes=ref<Changes>()
+const selected=ref(''),text=ref<FileText>(),diff=ref<Diff>(),comparison=ref<Comparison>('all')
+const navigationBusy=ref(false),detailBusy=ref(false),navigationError=ref(''),detailError=ref(''),copyStatus=ref('')
+const sideBySide=ref(false),wrap=ref(false)
+let nav:AbortController|undefined,detail:AbortController|undefined
+const endpoint=computed(()=>'/projects/'+encodeURIComponent(props.project.id)+'/files')
+const visibleEntries=computed(()=>list.value?.entries.filter(entry=>entry.name.toLocaleLowerCase().includes(filter.value.toLocaleLowerCase()))??[])
+const visibleChanges=computed(()=>changes.value?.changes.filter(entry=>entry.path.toLocaleLowerCase().includes(filter.value.toLocaleLowerCase()))??[])
+const crumbs=computed(()=>directory.value==='.'?[]:directory.value.split('/').map((name,i,all)=>({name,path:all.slice(0,i+1).join('/')})))
+const pair=computed(()=>{
+  const value=diff.value
+  if(!value)return undefined
+  if(comparison.value==='staged')return {before:value.committed,after:value.staged,left:'fileReviewHead',right:'fileReviewIndex'} as const
+  if(comparison.value==='unstaged')return {before:value.staged,after:value.working,left:'fileReviewIndex',right:'fileReviewWorking'} as const
+  return {before:value.committed,after:value.working,left:'fileReviewHead',right:'fileReviewWorking'} as const
+})
+const lines=computed(()=>pair.value?compareLines(pair.value.before.content,pair.value.after.content):undefined)
+function errorMessage(error:unknown){return error instanceof Error?error.message:t('fileReviewUnavailable')}
+function cancelDetail(){
+  detail?.abort();detail=undefined;detailBusy.value=false
+  selected.value='';text.value=undefined;diff.value=undefined;detailError.value='';copyStatus.value=''
+}
+function clear(){
+  nav?.abort();nav=undefined;navigationBusy.value=false;list.value=undefined;changes.value=undefined;navigationError.value=''
+  cancelDetail();filter.value=''
+}
+async function loadNavigation(){
+  if(!props.authorized)return
+  nav?.abort()
+  const request=new AbortController(),url=endpoint.value,view=mode.value,path=directory.value
+  nav=request;navigationBusy.value=true;navigationError.value=''
+  list.value=undefined;changes.value=undefined
+  try{
+    if(view==='files'){
+      const response=await get<Directory>(url+'?path='+encodeURIComponent(path),request.signal)
+      if(nav===request&&props.authorized&&mode.value===view&&directory.value===path)list.value=response
+    }else{
+      const response=await get<Changes>(url+'/git/changes',request.signal)
+      if(nav===request&&props.authorized&&mode.value===view)changes.value=response
+    }
+  }catch(error){
+    if(nav===request&&!request.signal.aborted){navigationError.value=errorMessage(error);if(error instanceof ApiError&&error.status===403)cancelDetail()}
+  }finally{if(nav===request){navigationBusy.value=false;nav=undefined}}
+}
+async function openFile(path:string,review=false){
+  if(!props.authorized)return
+  detail?.abort()
+  const request=new AbortController(),url=endpoint.value
+  detail=request;selected.value=path;detailBusy.value=true;detailError.value='';text.value=undefined;diff.value=undefined;copyStatus.value=''
+  try{
+    if(review){
+      const response=await get<Diff>(url+'/git/diff?path='+encodeURIComponent(path),request.signal)
+      if(detail===request&&props.authorized)diff.value=response
+    }else{
+      const response=await get<FileText>(url+'/text?path='+encodeURIComponent(path),request.signal)
+      if(detail===request&&props.authorized)text.value=response
+    }
+  }catch(error){if(detail===request&&!request.signal.aborted)detailError.value=errorMessage(error)}
+  finally{if(detail===request){detailBusy.value=false;detail=undefined}}
+}
+function navigate(path:string){directory.value=path;filter.value='';cancelDetail();void loadNavigation()}
+function changeMode(value:'files'|'changes'){
+  if(mode.value===value)return
+  mode.value=value;filter.value='';cancelDetail();void loadNavigation()
+}
+function selectEntry(entry:Entry){const path=directory.value==='.'?entry.name:directory.value+'/'+entry.name;if(entry.type==='directory')navigate(path);else void openFile(path)}
+function selectChange(entry:Change){
+  comparison.value=entry.index!==' '&&entry.index!=='?'&&entry.working===' '?'staged':entry.index===' '||entry.index==='?'?'unstaged':'all'
+  void openFile(entry.path,true)
+}
+function refresh(){
+  const path=selected.value,review=!!diff.value||mode.value==='changes'
+  void loadNavigation()
+  if(path)void openFile(path,review)
+}
+function statusLabel(change:Change):string{
+  if(change.index==='?'&&change.working==='?')return t('fileReviewUntracked')
+  if(change.index==='U'||change.working==='U'||['AA','DD'].includes(change.index+change.working))return t('fileReviewUnmerged')
+  const labels:Record<string,MessageKey>={A:'fileReviewAddedFile',M:'fileReviewModified',D:'fileReviewDeleted',T:'fileReviewTypeChanged'}
+  const describe=(value:string)=>labels[value]?t(labels[value]):value
+  return [change.index===' '?'':t('fileReviewIndex')+' · '+describe(change.index),change.working===' '?'':t('fileReviewWorking')+' · '+describe(change.working)].filter(Boolean).join(' / ')
+}
+function rowText(value:string){return value.replace(/\r?\n$/,'')}
+async function copy(value:string){
+  try{await navigator.clipboard.writeText(value);copyStatus.value=t('fileReviewCopied')}
+  catch{copyStatus.value=t('fileReviewCopyFailed')}
+}
+watch(()=>[props.project.id,props.authorized] as const,()=>{
+  clear();directory.value='.';mode.value='files';if(props.authorized)void loadNavigation()
+},{immediate:true,flush:'sync'})
+onBeforeUnmount(clear)
+</script>
+
+<template>
+<section class="file-review" data-testid="workspace-files-panel" :aria-label="t('fileReviewTitle')">
+  <header class="file-review-header">
+    <div><h2>{{t('fileReviewTitle')}}</h2><p class="muted">{{t('fileReviewIntro')}}</p></div>
+    <span class="file-review-readonly"><WorkspaceIcon name="shield" :size="15"/>{{t('fileReviewReadOnly')}}</span>
+  </header>
+  <div v-if="!authorized" class="file-review-empty" role="status">
+    <WorkspaceIcon name="shield" :size="28"/><p>{{t('fileReviewProtected')}}</p>
+    <button class="primary" @click="emit('openAuthorization')">{{t('fileReviewAuthorization')}}</button>
+  </div>
+  <template v-else>
+    <div class="file-review-grid">
+      <aside class="file-review-nav">
+        <div class="file-review-tabs" role="group" :aria-label="t('workspaceFiles')">
+          <button :aria-pressed="mode==='files'" @click="changeMode('files')"><WorkspaceIcon name="folder" :size="16"/>{{t('fileReviewFiles')}}</button>
+          <button :aria-pressed="mode==='changes'" @click="changeMode('changes')"><WorkspaceIcon name="code" :size="16"/>{{t('fileReviewChanges')}}</button>
+        </div>
+        <div class="file-review-filter"><input v-model="filter" :aria-label="t('fileReviewFilter')" :placeholder="t('fileReviewFilter')"/><button class="file-review-icon" :aria-label="t('fileReviewRefresh')" :title="t('fileReviewRefresh')" @click="refresh"><WorkspaceIcon name="refresh" :size="17"/></button></div>
+        <nav v-if="mode==='files'" class="file-review-crumbs" :aria-label="t('fileReviewPath')">
+          <button @click="navigate('.')">{{t('fileReviewRoot')}}</button>
+          <template v-for="crumb in crumbs" :key="crumb.path"><span>/</span><button @click="navigate(crumb.path)">{{crumb.name}}</button></template>
+        </nav>
+        <button v-if="mode==='files'&&directory!=='.'" class="file-review-entry" :aria-label="t('fileReviewParent')" @click="navigate(crumbs.length>1?crumbs[crumbs.length-2].path:'.')"><WorkspaceIcon name="folder" :size="16"/><span>..</span></button>
+        <p v-if="mode==='changes'&&changes" class="file-review-meta"><span>{{t('fileReviewHead')}}</span> <code>{{changes.head?changes.head.slice(0,12):t('fileReviewUnborn')}}</code></p>
+        <p v-if="navigationBusy" class="file-review-message" role="status">{{t('fileReviewLoading')}}</p>
+        <p v-else-if="navigationError" class="file-review-error" role="alert">{{navigationError}}</p>
+        <template v-else-if="mode==='files'">
+          <p v-if="!visibleEntries.length" class="file-review-message">{{t('fileReviewEmpty')}}</p>
+          <button v-for="entry in visibleEntries" :key="entry.name" class="file-review-entry" :class="{chosen:selected===(directory==='.'?entry.name:directory+'/'+entry.name)}" @click="selectEntry(entry)">
+            <WorkspaceIcon :name="entry.type==='directory'?'folder':'file'" :size="17"/><span>{{entry.name}}</span><WorkspaceIcon v-if="entry.type==='directory'" name="chevron" :size="14"/>
+          </button>
+        </template>
+        <template v-else>
+          <p v-if="!visibleChanges.length" class="file-review-message">{{t('fileReviewClean')}}</p>
+          <button v-for="change in visibleChanges" :key="change.path" class="file-review-entry file-review-change" :class="{chosen:selected===change.path}" @click="selectChange(change)">
+            <span class="file-review-status" :title="statusLabel(change)">{{(change.index+change.working).replace(/ /g,'·')}}</span><span class="file-review-name">{{change.path}}<small>{{statusLabel(change)}}</small></span>
+          </button>
+        </template>
+        <p v-if="list?.truncated||changes?.truncated" class="file-review-message" role="status">{{t('fileReviewTruncated')}}</p>
+      </aside>
+      <main class="file-review-detail">
+        <div v-if="selected" class="file-review-detail-head">
+          <div><small class="muted">{{t('fileReviewPath')}}</small><strong>{{selected}}</strong></div>
+          <div class="file-review-actions"><button @click="copy(selected)">{{t('fileReviewCopyPath')}}</button><button v-if="text" @click="copy(text.content)">{{t('fileReviewCopy')}}</button></div>
+        </div>
+        <span v-if="copyStatus" class="file-review-copy-status" role="status">{{copyStatus}}</span>
+        <p v-if="detailBusy" class="file-review-message" role="status">{{t('fileReviewLoading')}}</p>
+        <div v-else-if="detailError" class="file-review-error" role="alert">
+          {{detailError}}
+          <div v-if="mode==='files'&&selected" class="file-review-actions"><button @click="openFile(selected)">{{t('fileReviewPreview')}}</button><button @click="openFile(selected,true)">{{t('fileReviewCompare')}}</button></div>
+        </div>
+        <div v-else-if="text" class="file-review-content">
+          <div class="file-review-content-bar"><span>{{t('fileReviewPreview')}} · {{text.bytes.toLocaleString()}} B</span><button @click="openFile(selected,true)">{{t('fileReviewCompare')}}</button><label><input v-model="wrap" type="checkbox"/>{{t('fileReviewWrap')}}</label></div>
+          <pre class="file-review-code" :class="{wrap}" data-testid="workspace-file-text">{{text.content}}</pre>
+        </div>
+        <div v-else-if="diff&&pair&&lines" class="file-review-content">
+          <div class="file-review-content-bar">
+            <select v-model="comparison" :aria-label="t('fileReviewCompare')">
+              <option value="all">{{t('fileReviewAll')}}</option><option value="staged">{{t('fileReviewStaged')}}</option><option value="unstaged">{{t('fileReviewUnstaged')}}</option>
+            </select>
+            <button :aria-pressed="sideBySide" @click="sideBySide=!sideBySide">{{sideBySide?t('fileReviewInline'):t('fileReviewSide')}}</button>
+            <label><input v-model="wrap" type="checkbox"/>{{t('fileReviewWrap')}}</label><button v-if="mode==='files'&&diff.working.present" @click="openFile(selected)">{{t('fileReviewPreview')}}</button>
+          </div>
+          <div class="file-review-diff-meta">
+            <span><b>{{t(pair.left)}}</b> · {{pair.before.present?pair.before.mode:t('fileReviewAbsent')}}</span>
+            <span><b>{{t(pair.right)}}</b> · {{pair.after.present?pair.after.mode:t('fileReviewAbsent')}}</span>
+            <span v-if="!lines.limited" class="diff-added">+{{lines.added}} {{t('fileReviewAdded')}}</span><span v-if="!lines.limited" class="diff-removed">−{{lines.removed}} {{t('fileReviewRemoved')}}</span>
+          </div>
+          <p v-if="pair.before.present&&pair.after.present&&pair.before.mode!==pair.after.mode" class="file-review-message">{{t('fileReviewModeChanged')}}</p>
+          <p v-if="!lines.limited&&lines.added===0&&lines.removed===0" class="file-review-message">{{t('fileReviewNoDiff')}}</p>
+          <p v-if="lines.limited" class="file-review-message" role="status">{{t('fileReviewLargeDiff')}}</p>
+          <div v-if="sideBySide||lines.limited" class="file-review-sides">
+            <div v-for="side in [{label:pair.left,revision:pair.before},{label:pair.right,revision:pair.after}]" :key="side.label">
+              <div class="file-review-content-bar"><b>{{t(side.label)}}</b><button v-if="side.revision.present" @click="copy(side.revision.content)">{{t('fileReviewCopy')}}</button></div>
+              <pre v-if="side.revision.present" class="file-review-code" :class="{wrap}">{{side.revision.content}}</pre><p v-else class="file-review-message">{{t('fileReviewAbsent')}}</p>
+            </div>
+          </div>
+          <div v-else class="file-review-diff" :class="{wrap}" role="table" :aria-label="t('fileReviewCompare')" data-testid="workspace-file-diff">
+            <div v-for="(line,i) in lines.rows" :key="i" role="row" class="file-review-line" :class="'line-'+line.kind">
+              <span role="cell" class="line-number">{{line.before??''}}</span><span role="cell" class="line-number">{{line.after??''}}</span><span role="cell" class="line-sign">{{line.kind==='added'?'+':line.kind==='removed'?'−':' '}}</span>
+              <code role="cell">{{rowText(line.text)}}<small v-if="!line.text.endsWith('\n')" class="line-ending"> · {{t('fileReviewNoNewline')}}</small><small v-else-if="line.text.endsWith('\r\n')&&line.kind!=='same'" class="line-ending"> · {{t('fileReviewCr')}}</small></code>
+            </div>
+          </div>
+        </div>
+        <div v-else class="file-review-empty"><WorkspaceIcon name="file" :size="28"/><p>{{t('fileReviewSelect')}}</p></div>
+      </main>
+    </div>
+    <footer class="file-review-footer muted">{{t('fileReviewObserved')}} {{t('fileReviewLimit')}}</footer>
+  </template>
+</section>
+</template>
+
+<style scoped>
+.file-review{min-width:0;display:flex;flex-direction:column;gap:16px}
+.file-review-header{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.file-review-header h2{margin:0 0 7px;font-size:19px}.file-review-header p{margin:0;font-size:12px}
+.file-review-readonly{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
+.file-review-grid{display:grid;grid-template-columns:minmax(220px,29%) minmax(0,1fr);border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel);min-height:440px}
+.file-review-nav{min-width:0;background:var(--side);border-right:1px solid var(--line);max-height:70vh;overflow:auto;padding:10px}
+.file-review-tabs{display:flex;gap:4px;margin:0 0 10px}.file-review-tabs button{display:flex;align-items:center;justify-content:center;gap:5px;flex:1;padding:5px;font-size:11px;border:0;background:transparent;min-height:34px;white-space:normal}
+.file-review-tabs button[aria-pressed=true]{background:var(--selected);color:var(--ink)}
+.file-review-filter{display:flex;align-items:center;gap:5px;margin-bottom:10px}.file-review-filter input{min-width:0;width:100%;font-size:11px}
+.file-review-icon{padding:5px;display:flex;align-items:center;justify-content:center;flex:none}
+.file-review-crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:2px;margin-bottom:6px;color:var(--muted);font-size:11px}
+.file-review-crumbs button{padding:2px 4px;min-height:24px;background:transparent;border:0;font-size:11px;overflow-wrap:anywhere;white-space:normal}
+.file-review-entry{display:flex;align-items:center;gap:7px;text-align:left;width:100%;background:none;border:0;padding:7px 6px;font-size:12px;min-height:34px}
+.file-review-entry>span:not(.file-review-status){min-width:0;flex:1;overflow-wrap:anywhere;white-space:normal}
+.file-review-entry:hover,.file-review-entry.chosen{background:var(--selected)}.file-review-entry svg{color:var(--muted);flex:none}
+.file-review-status{font-family:monospace;min-width:26px;text-align:center;color:var(--accent)}
+.file-review-name{display:flex;flex-direction:column;gap:3px}.file-review-name small{font-size:10px;color:var(--muted)}
+.file-review-detail{min-width:0;overflow:hidden;display:flex;flex-direction:column}
+.file-review-detail-head{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+.file-review-detail-head>div:first-child{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1;overflow-wrap:anywhere}
+.file-review-detail-head strong{font-size:13px}
+.file-review-actions{display:flex;flex-wrap:wrap;gap:6px}.file-review-actions button,.file-review-content-bar button{font-size:11px;min-height:28px;padding:5px 8px}
+.file-review-content-bar,.file-review-diff-meta{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);font-size:11px}
+.file-review-content-bar select{font-size:11px;max-width:100%;min-width:0}.file-review-content-bar label{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.file-review-content{min-width:0;overflow:hidden}.file-review-code{margin:0;padding:14px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;line-height:1.65;max-height:58vh;overflow:auto;white-space:pre;tab-size:4;color:var(--ink)}
+.file-review-code.wrap{white-space:pre-wrap;overflow-wrap:anywhere}
+.file-review-diff{overflow:auto;max-height:58vh;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;line-height:1.65}
+.file-review-line{display:grid;grid-template-columns:38px 38px 20px minmax(max-content,1fr);min-width:max-content}
+.file-review-line .line-number{color:var(--muted);text-align:right;padding-right:8px;user-select:none}
+.file-review-line .line-sign{font-weight:700;user-select:none}
+.file-review-line code{white-space:pre;padding-right:10px;tab-size:4;min-width:0}
+.file-review-diff.wrap .file-review-line{min-width:0;grid-template-columns:38px 38px 20px minmax(0,1fr)}
+.file-review-diff.wrap code{white-space:pre-wrap;overflow-wrap:anywhere}
+.line-added{background:var(--success-soft)}.line-removed{background:color-mix(in srgb,var(--danger) 12%,var(--panel))}
+.line-added .line-sign,.diff-added{color:var(--success)}.line-removed .line-sign,.diff-removed{color:var(--danger)}
+.line-ending{color:var(--muted);font-size:10px;user-select:none}
+.file-review-sides{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.file-review-sides>div+div{border-left:1px solid var(--line)}
+.file-review-sides .file-review-content-bar{justify-content:space-between}
+.file-review-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:40px 16px;min-height:220px;color:var(--muted);text-align:center;flex:1}
+.file-review-message,.file-review-meta,.file-review-error,.file-review-copy-status{font-size:12px;padding:10px;margin:0;overflow-wrap:anywhere}
+.file-review-message,.file-review-meta,.file-review-copy-status{color:var(--muted)}
+.file-review-error{color:var(--danger)}.file-review-footer{font-size:11px}
+@media(max-width:780px){.file-review-grid{grid-template-columns:minmax(0,1fr)}.file-review-nav{border-right:0;border-bottom:1px solid var(--line);max-height:270px}.file-review-sides{grid-template-columns:minmax(0,1fr)}.file-review-sides>div+div{border-left:0;border-top:1px solid var(--line)}}
+</style>
