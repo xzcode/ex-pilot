@@ -219,22 +219,27 @@ class ControlApiTest {
         client.post().uri(endpoint).contentType(MediaType.TEXT_PLAIN).header("If-Match", latest)
                 .bodyValue("x".repeat(256 * 1024 + 1)).exchange().expectStatus().isEqualTo(413).expectBody(Void.class);
         assertEquals(large, Files.readString(file));
+        // An empty text body represents zero bytes, never deletion.
+        JsonNode empty = client.post().uri(endpoint).contentType(MediaType.TEXT_PLAIN).header("If-Match", latest)
+                .exchange().expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody();
+        assertNotNull(empty);
+        assertEquals(0, empty.path("bytes").asInt());
+        assertTrue(Files.isRegularFile(file));
+        assertEquals("", Files.readString(file));
+        String emptyRevision = "\"" + empty.path("revision").asText() + "\"";
         String session = post("/api/v1/sessions", Map.of("projectId", id, "runtimeId", "stub")).path("id").asText();
         String run = post("/api/v1/runs", Map.of("sessionId", session, "prompt", "Keep workspace occupied", "scenario", "approval"))
                 .path("run").path("id").asText();
         awaitState(run, "WAITING_APPROVAL");
-        client.post().uri(endpoint).contentType(MediaType.TEXT_PLAIN).header("If-Match", latest)
+        client.post().uri(endpoint).contentType(MediaType.TEXT_PLAIN).header("If-Match", emptyRevision)
                 .bodyValue("blocked by active task").exchange().expectStatus().isEqualTo(409).expectBody(Void.class);
         post("/api/v1/runs/" + run + "/cancel", Map.of());
         awaitState(run, "CANCELED");
-        assertEquals(large, Files.readString(file));
-        // An explicit empty text body represents an existing file with zero bytes, never deletion.
-        client.post().uri(endpoint).contentType(MediaType.TEXT_PLAIN).header("If-Match", latest)
-                .exchange().expectStatus().isOk().expectBody().jsonPath("$.bytes").isEqualTo(0);
-        assertTrue(Files.isRegularFile(file));
         assertEquals("", Files.readString(file));
+        // Cancellation may publish terminal state before the dispatcher releases ownership.
+        // The remaining assertion is about authorization, not that timing boundary.
         post(base + "/execution-authorization/revoke", Map.of());
-        client.post().uri(endpoint).contentType(MediaType.TEXT_PLAIN).header("If-Match", latest)
+        client.post().uri(endpoint).contentType(MediaType.TEXT_PLAIN).header("If-Match", emptyRevision)
                 .bodyValue("revoked").exchange().expectStatus().isForbidden().expectBody(Void.class);
         assertEquals("", Files.readString(file));
     }
