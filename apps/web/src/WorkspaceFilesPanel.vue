@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import {computed,onBeforeUnmount,ref,watch} from 'vue'
-import {get,ApiError,saveWorkspaceText,type Project} from './api'
+import {get,post,ApiError,saveWorkspaceText,type Project} from './api'
 import CreationDialog from './CreationDialog.vue'
 import {usePreferences,type MessageKey} from './preferences'
 import WorkspaceIcon from './WorkspaceIcon.vue'
 import {compareLines} from './workspaceDiff'
 type Entry={name:string;type:'directory'|'file'}
-type Directory={path:string;entries:Entry[];truncated:boolean}
+type Directory={path:string;entries:Entry[];truncated:boolean;revision:string;empty:boolean;manageable:boolean}
 type Revision={present:boolean;mode:string;content:string}
 type FileText=Revision&{path:string;bytes:number;modified:number;revision:string;editable:boolean}
 type Change={path:string;index:string;working:string}
@@ -21,6 +21,68 @@ const selected=ref(''),text=ref<FileText>(),diff=ref<Diff>(),comparison=ref<Comp
 const navigationBusy=ref(false),detailBusy=ref(false),navigationError=ref(''),detailError=ref(''),copyStatus=ref('')
 const sideBySide=ref(false),wrap=ref(false)
 const editSource=ref<FileText>(),draft=ref(''),saving=ref(false),saveError=ref(''),saveNeedsReload=ref(false),editCopyStatus=ref('')
+type FileOperation='create'|'copy'|'delete-file'|'delete-directory'
+type OperationReview={operation:FileOperation;directory:string;directoryRevision:string;source?:string;sourceRevision?:string;path?:string;revision?:string}
+const operation=ref<OperationReview>(),operationName=ref(''),operationConfirmation=ref(''),operationBusy=ref(false),operationError=ref(''),operationUnconfirmed=ref(false),operationStatus=ref('')
+let operationEpoch=0
+const operationTitle=computed<MessageKey>(()=>operation.value?.operation==='copy'?'fileManageCopy':operation.value?.operation==='delete-file'?'fileManageDeleteFile':operation.value?.operation==='delete-directory'?'fileManageDeleteFolder':'fileManageNew')
+const destructive=computed(()=>!!operation.value?.operation.startsWith('delete-'))
+const operationValid=computed(()=>{
+  const item=operation.value
+  if(!item||operationUnconfirmed.value||operationBusy.value||!props.authorized||props.guarded)return false
+  if(destructive.value)return operationConfirmation.value===item.path
+  const name=operationName.value
+  return !!name.trim()&&name.length<=255&&!name.includes('/')&&!name.includes(String.fromCharCode(92))&&name!=='.'&&name!=='..'&&!name.endsWith('.')&&!name.endsWith(' ')
+})
+function resetOperation(){
+  ++operationEpoch;operation.value=undefined;operationName.value='';operationConfirmation.value='';operationBusy.value=false;operationError.value='';operationUnconfirmed.value=false
+}
+function beginOperation(kind:FileOperation){
+  const folder=list.value,source=text.value
+  if(!props.authorized||props.guarded||!folder||mode.value!=='files'||folder.path!==directory.value||!folder.manageable||operationBusy.value)return
+  if((kind==='copy'||kind==='delete-file')&&(!source||source.path!==selected.value))return
+  if(kind==='delete-file'&&!source?.editable)return
+  if(kind==='delete-directory'&&(folder.path==='.'||!folder.empty))return
+  resetOperation();operationStatus.value=''
+  operation.value={operation:kind,directory:folder.path,directoryRevision:folder.revision,
+    ...(kind==='copy'?{source:source!.path,sourceRevision:source!.revision}:{}),
+    ...(kind==='delete-file'?{path:source!.path,revision:source!.revision}:{}),
+    ...(kind==='delete-directory'?{path:folder.path,revision:folder.revision}:{})}
+  if(kind==='copy')operationName.value=source!.path.split('/').at(-1)??''
+}
+function closeOperation(){
+  if(operationBusy.value)return
+  const refreshNeeded=operationUnconfirmed.value
+  resetOperation()
+  if(refreshNeeded)refresh()
+}
+async function submitOperation(){
+  const item=operation.value
+  if(!item||!operationValid.value)return
+  const projectId=props.project.id,epoch=++operationEpoch
+  const name=operationName.value
+  const expected=destructive.value?item.path!:(item.directory==='.'?name:item.directory+'/'+name)
+  const body=destructive.value?{operation:item.operation,path:item.path,revision:item.revision,confirmation:operationConfirmation.value}:
+    {operation:item.operation,directory:item.directory,directoryRevision:item.directoryRevision,name,
+      ...(item.operation==='copy'?{source:item.source,sourceRevision:item.sourceRevision}:{})}
+  operationBusy.value=true;operationError.value='';operationStatus.value=''
+  try{
+    const result=await post<{operation:FileOperation;path:string}>('/projects/'+encodeURIComponent(projectId)+'/files/entries',body)
+    if(epoch!==operationEpoch||props.project.id!==projectId||!props.authorized)return
+    if(result.operation!==item.operation||result.path!==expected)throw new Error(t('fileManageUnconfirmed'))
+    resetOperation();operationStatus.value=t('fileManageDone')
+    if(item.operation==='delete-directory'){
+      const segments=item.directory.split('/');segments.pop();navigate(segments.join('/')||'.')
+    }else if(item.operation==='delete-file'){
+      cancelDetail();void loadNavigation()
+    }else{
+      void loadNavigation();void openFile(result.path)
+    }
+  }catch(error){
+    if(epoch!==operationEpoch)return
+    operationUnconfirmed.value=true;operationError.value=t('fileManageUnconfirmed')+' '+errorMessage(error)
+  }finally{if(epoch===operationEpoch)operationBusy.value=false}
+}
 const maxTextBytes=256*1024
 let editEpoch=0
 function lineEnding(value:string):'lf'|'crlf'|'unsupported'{
@@ -79,7 +141,7 @@ async function saveEdit(){
   }finally{if(epoch===editEpoch)saving.value=false}
 }
 function beforeUnload(event:BeforeUnloadEvent){
-  if(dirty.value||saving.value){event.preventDefault();event.returnValue=''}
+  if(dirty.value||saving.value||operationBusy.value){event.preventDefault();event.returnValue=''}
 }
 let nav:AbortController|undefined,detail:AbortController|undefined
 const endpoint=computed(()=>'/projects/'+encodeURIComponent(props.project.id)+'/files')
@@ -100,7 +162,7 @@ function cancelDetail(){
   selected.value='';text.value=undefined;diff.value=undefined;detailError.value='';copyStatus.value=''
 }
 function clear(){
-  resetEditor()
+  resetEditor();resetOperation();operationStatus.value=''
   nav?.abort();nav=undefined;navigationBusy.value=false;list.value=undefined;changes.value=undefined;navigationError.value=''
   cancelDetail();filter.value=''
 }
@@ -196,6 +258,10 @@ onBeforeUnmount(()=>{window.removeEventListener('beforeunload',beforeUnload);cle
           <button :aria-pressed="mode==='files'" @click="changeMode('files')"><WorkspaceIcon name="folder" :size="16"/>{{t('fileReviewFiles')}}</button>
           <button :aria-pressed="mode==='changes'" @click="changeMode('changes')"><WorkspaceIcon name="code" :size="16"/>{{t('fileReviewChanges')}}</button>
         </div>
+        <div v-if="mode==='files'&&list?.manageable" class="file-review-actions file-manage-tools">
+          <button data-testid="workspace-new-file" :disabled="guarded||navigationBusy" @click="beginOperation('create')"><WorkspaceIcon name="plus" :size="14"/>{{t('fileManageNew')}}</button>
+          <button v-if="list.empty&&list.path!=='.'" data-testid="workspace-delete-folder" :disabled="guarded||navigationBusy" @click="beginOperation('delete-directory')">{{t('fileManageDeleteFolder')}}</button>
+        </div>
         <div class="file-review-filter"><input v-model="filter" :aria-label="t('fileReviewFilter')" :placeholder="t('fileReviewFilter')"/><button class="file-review-icon" :aria-label="t('fileReviewRefresh')" :title="t('fileReviewRefresh')" @click="refresh"><WorkspaceIcon name="refresh" :size="17"/></button></div>
         <nav v-if="mode==='files'" class="file-review-crumbs" :aria-label="t('fileReviewPath')">
           <button @click="navigate('.')">{{t('fileReviewRoot')}}</button>
@@ -222,8 +288,11 @@ onBeforeUnmount(()=>{window.removeEventListener('beforeunload',beforeUnload);cle
       <section class="file-review-detail">
         <div v-if="selected" class="file-review-detail-head">
           <div><small class="muted">{{t('fileReviewPath')}}</small><strong>{{selected}}</strong></div>
-          <div class="file-review-actions"><button @click="copy(selected)">{{t('fileReviewCopyPath')}}</button><button v-if="text" @click="copy(text.content)">{{t('fileReviewCopy')}}</button><button v-if="editableText" class="primary" data-testid="workspace-edit-file" :disabled="guarded" @click="beginEdit">{{t('fileEditOpen')}}</button></div>
+          <div class="file-review-actions"><button @click="copy(selected)">{{t('fileReviewCopyPath')}}</button><button v-if="text" @click="copy(text.content)">{{t('fileReviewCopy')}}</button><button v-if="editableText" class="primary" data-testid="workspace-edit-file" :disabled="guarded" @click="beginEdit">{{t('fileEditOpen')}}</button>
+            <template v-if="mode==='files'&&list?.manageable&&text"><button :disabled="guarded" data-testid="workspace-copy-file" @click="beginOperation('copy')">{{t('fileManageCopy')}}</button><button v-if="text.editable" :disabled="guarded" data-testid="workspace-delete-file" @click="beginOperation('delete-file')">{{t('fileManageDeleteFile')}}</button></template>
+          </div>
         </div>
+        <span v-if="operationStatus" class="file-review-copy-status" role="status">{{operationStatus}}</span>
         <span v-if="copyStatus" class="file-review-copy-status" role="status">{{copyStatus}}</span>
         <p v-if="detailBusy" class="file-review-message" role="status">{{t('fileReviewLoading')}}</p>
         <div v-else-if="detailError" class="file-review-error" role="alert">
@@ -270,6 +339,23 @@ onBeforeUnmount(()=>{window.removeEventListener('beforeunload',beforeUnload);cle
     </div>
     <footer class="file-review-footer muted">{{t('fileReviewObserved')}} {{t('fileReviewLimit')}}</footer>
   </template>
+  <CreationDialog v-if="operation&&authorized" :title="t(operationTitle)" :busy="operationBusy" @close="closeOperation">
+    <form class="form-stack" @submit.prevent="submitOperation">
+      <template v-if="destructive">
+        <p class="muted">{{t('fileManageDeleteNote')}}</p>
+        <code class="file-manage-path">{{operation.path}}</code>
+        <label>{{t('fileManageConfirmPath')}}<input v-model="operationConfirmation" data-testid="workspace-file-confirm" :disabled="operationBusy||operationUnconfirmed" autocomplete="off" spellcheck="false" maxlength="4096"/></label>
+      </template>
+      <template v-else>
+        <p class="muted">{{t(operation.operation==='copy'?'fileManageCopyNote':'fileManageNewNote')}}</p>
+        <code class="file-manage-path">{{operation.directory}}</code>
+        <label>{{t('fileManageName')}}<input v-model="operationName" data-testid="workspace-file-name" :disabled="operationBusy||operationUnconfirmed" autocomplete="off" spellcheck="false" maxlength="255"/></label>
+      </template>
+      <p v-if="guarded" class="file-review-error" role="status">{{t('fileEditGuarded')}}</p>
+      <p v-if="operationError" role="alert" class="file-review-error">{{operationError}}</p>
+      <div class="file-review-actions"><button type="button" :disabled="operationBusy" @click="closeOperation">{{t('cancel')}}</button><button class="primary" :disabled="!operationValid" data-testid="workspace-file-operation-submit">{{t(operationTitle)}}</button></div>
+    </form>
+  </CreationDialog>
   <CreationDialog v-if="editSource&&authorized" :title="t('fileEditOpen')" :busy="saving||dirty" @close="discardEdit">
     <form class="workspace-edit-form form-stack" @submit.prevent="saveEdit">
       <div class="file-edit-head"><strong>{{editSource.path}}</strong><span class="muted">{{t('fileEditRevision')}} {{editSource.revision.slice(0,12)}}</span></div>
@@ -293,6 +379,8 @@ onBeforeUnmount(()=>{window.removeEventListener('beforeunload',beforeUnload);cle
 
 <style scoped>
 .file-review{min-width:0;display:flex;flex-direction:column;gap:16px}
+.file-manage-tools{margin-bottom:8px}.file-manage-tools button{display:inline-flex;align-items:center;gap:5px;white-space:normal}
+.file-manage-path{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
 :global(.creation-dialog:has(.workspace-edit-form)){width:min(880px,calc(100vw - 32px));max-width:calc(100vw - 32px)}
 .workspace-edit-form{min-width:0}
 .workspace-edit-form textarea{width:100%;min-height:220px;max-height:52vh;resize:vertical;tab-size:4;font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre;overflow:auto}
