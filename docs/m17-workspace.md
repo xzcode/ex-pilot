@@ -47,14 +47,16 @@ Paused work may require separate stopped-process and workspace review before rec
 tabs does not retain a checked review box as authorization for a later action.
 
 An activity log is a read view of task events, not an interactive shell. Output files are the
-artifacts reported by a task, not a general workspace file explorer. Attachment upload, a full
-file tree/diff editor and PTY terminal are subsequent work and are not exposed as working controls.
+artifacts reported by a task, not a general workspace file explorer. The separate Files & changes
+view provides read-only browsing and Git review (see below). File editing, attachment upload and
+an interactive PTY terminal remain subsequent work.
 
 ## Project tools and settings
 
 | Entry | Use |
 | --- | --- |
 | Workspace | Review execution access, retained workspace ownership and managed Git worktrees |
+| Files & changes | Navigate authorized directories, preview text and compare committed/index/working revisions |
 | Repository instructions, Skills and MCP | Inspect the already configured context sources after authorizing the workspace |
 | Workflows | Configure and inspect existing local dependency graphs |
 | Delivery | Run the existing approved engineering build/test/review and configured integration actions |
@@ -150,3 +152,41 @@ the reason. The authorization shortcut still requires the existing explicit fold
 支持已检测程序或手动绝对路径，并在用户明确添加后检查本机就绪状态。Stub 默认隐藏，开发者
 可在新建会话或运行时诊断中显式显示。工作区授权仍须明确确认。真实账号、实际 CLI 协议、
 用户机器验收及本次改造的集成 CI 结果须分别记录。
+
+
+## Workspace files and Git review (M17 candidate)
+
+Open **Project tools → Files & changes**. In Files, navigate the workspace by directory, use
+breadcrumbs or the parent entry, filter the currently loaded list and select a text file.
+Copy its relative path or contents, toggle line wrapping and refresh after an Agent modifies it.
+The Git changes tab shows Git porcelain status for visible paths, including staged, unstaged,
+untracked and deleted paths. Rename detection is disabled (a rename appears as a deletion and
+addition). Select a change or compare a browsed file to inspect HEAD → working tree,
+HEAD → index, or index → working tree. Inline comparison preserves line endings and marks
+additions/removals; large comparisons fall back to exact side-by-side text snapshots.
+File mode and absence are distinct from an empty file. This is text review, not an applyable patch.
+
+No model, task, write, stage, commit, restore or shell operation is available through this UI.
+The local management API rechecks the existing explicit workspace grant and root identity
+before returning a read. The separate remote-human listener does not expose these routes.
+Text reads reuse the secure native file boundary: POSIX link counts, secure directory access,
+workspace-relative paths and no protected metadata/credential names, symlinks or hard links.
+It is not a secret scanner for otherwise ordinary files. Platforms or file systems without
+these guarantees (including the existing Windows native-file limitation) fail closed.
+Text previews and Git blobs are limited to 256 KiB of valid UTF-8 per revision; directory
+scans show at most 2048 entries, and Git inventory returns at most 500 visible paths from a
+bounded 4096-change inspection. Limits are explicit, not silent full-repository claims.
+Git review currently requires a direct local checkout root with its own ordinary .git
+directory; linked worktrees, alternate object stores, configured executable filters, partial
+clones and unsupported or unmerged/binary file revisions are refused. Git status follows normal
+Git index/ignore semantics. File snapshots are bounded observations, not a transaction across
+all files; refresh after external changes. Repository and selected index identity are checked
+around revision reads; file contents are checked before and after. No provider login or
+native file write policy is changed. CI acceptance for this candidate is tracked separately.
+
+中文：通过「项目工具 → 文件与变更」浏览已授权目录、筛选当前列表、预览并复制文本，
+以及查看 Git 已暂存、未暂存、未跟踪和删除文件。支持 HEAD、暂存区、工作区三种比较基准，
+行内增删标记、并排原文、换行切换及刷新。每版本 256 KiB UTF-8 文本上限；
+不支持安全目录访问的文件系统（包括当前 Windows 限制）、链接工作树的 Git 对比、
+二进制、未合并索引及不安全 Git 配置均不会伪装为可读结果。当前仅本地只读审阅，
+不自动发送内容给模型，不进行写入、暂存、提交或回滚。文件编辑、附件及终端后续实现。

@@ -70,6 +70,18 @@ final class NativeWorkspace {
         try (Directory parent = directory(relative.getParent())) { return snapshot(parent, relative, write); }
     }
 
+    /** Read an absent path as absent, not as writable; all existing-file read checks remain. */
+    Snapshot optionalSnapshot(String supplied) throws IOException {
+        Path relative = relative(supplied, false, false);
+        Directory parent;
+        try { parent = directory(relative.getParent()); }
+        catch (java.nio.file.NoSuchFileException absent) { checkRoot(); return null; }
+        try (parent) {
+            Snapshot value = snapshot(parent, relative, false, true);
+            return value.exists() ? value : null;
+        }
+    }
+
     boolean write(Snapshot expected, String content) throws IOException {
         byte[] bytes = utf8(content);
         if (bytes.length > maximum) throw new IOException("File content exceeds the configured byte limit");
@@ -127,12 +139,17 @@ final class NativeWorkspace {
     }
 
     private Snapshot snapshot(Directory parent, Path relative, boolean write) throws IOException {
+        return snapshot(parent, relative, write, write);
+    }
+
+    private Snapshot snapshot(Directory parent, Path relative, boolean write, boolean allowMissing) throws IOException {
         checkParent(relative.getParent(), parent.key);
         Path name = relative.getFileName();
         BasicFileAttributes initial;
         try { initial = parent.stream.getFileAttributeView(name, BasicFileAttributeView.class, LinkOption.NOFOLLOW_LINKS).readAttributes(); }
         catch (java.nio.file.NoSuchFileException absent) {
-            if (!write) throw new IOException("The requested file does not exist");
+            if (!allowMissing) throw new IOException("The requested file does not exist");
+            checkParent(relative.getParent(), parent.key);
             return new Snapshot(relative.toString().replace('\\', '/'), false, "", null, 0, 0, parent.key, Set.of());
         }
         if (!initial.isRegularFile() || initial.isSymbolicLink() || initial.fileKey() == null || initial.size() > maximum)

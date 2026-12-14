@@ -1,11 +1,12 @@
 import { test, expect, type Page } from '@playwright/test'
-import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdtemp, mkdir, rm } from 'node:fs/promises'
+import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
+import { mkdtemp, mkdir, rm, writeFile, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { serverJar } from './support/server'
 import type { Project, Session, ManagedRun } from '../src/api'
+import { compareLines } from '../src/workspaceDiff'
 
 let server:ChildProcess|undefined, temporary:string, base:string, log=''
 let project:Project, otherProject:Project, first:Session, second:Session, other:Session
@@ -212,4 +213,63 @@ test('native chooser bridge fills a project folder, handles cancel, and preserve
   await expect(page.locator('.conversation-head h2')).toHaveText('Chosen workspace')
   const projects=await api<Project[]>('/projects?limit=40&offset=0')
   expect(projects.some(p=>p.name==='Chosen workspace'&&p.workspace===chosen)).toBe(true)
+})
+
+test('workspace file browser and three Git comparisons preserve local scope and show actual staged and working text',async({page})=>{
+  const folder=join(temporary,'review-project');await mkdir(folder);const root=await realpath(folder)
+  const git=(...args:string[])=>execFileSync('git',['-C',root,...args],{encoding:'utf8'})
+  git('init','-b','main');git('config','core.autocrlf','false')
+  await mkdir(join(root,'src'))
+  await writeFile(join(root,'src/main.txt'),'one\nold\n')
+  await writeFile(join(root,'delete.txt'),'removed later\n')
+  git('add','.');git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','-c','commit.gpgsign=false','commit','-m','seed')
+  await writeFile(join(root,'src/main.txt'),'one\nstaged\n')
+  git('add','src/main.txt')
+  await writeFile(join(root,'src/main.txt'),'one\nworking\n')
+  await rm(join(root,'delete.txt'))
+  await writeFile(join(root,'new.txt'),'new\n')
+  await writeFile(join(root,'.env'),'private fixture')
+  const fixture=await api<Project>('/projects',{name:'Review fixture',workspace:root})
+  const open=async()=>{
+    await page.locator('.sidebar .nav-item').filter({hasText:'Review fixture'}).click()
+    await page.getByTestId('open-project-tools').click()
+    await page.getByTestId('open-workspace-files').click()
+  }
+  await page.setViewportSize({width:1440,height:900});await page.goto(base);await open()
+  const panel=page.getByTestId('workspace-files-panel')
+  await expect(panel.getByRole('button',{name:'Review workspace authorization'})).toBeVisible()
+  await api('/projects/'+fixture.id+'/execution-authorization',{workspace:root,authorized:true})
+  await page.reload();await open()
+  await expect(panel.locator('.file-review-entry').filter({hasText:'.env'})).toHaveCount(0)
+  await panel.getByRole('button',{name:'src',exact:true}).click()
+  await panel.getByRole('button',{name:'main.txt',exact:true}).click()
+  await expect(panel.getByTestId('workspace-file-text')).toHaveText('one\nworking\n')
+  await panel.getByRole('button',{name:'Compare Git revisions',exact:true}).click()
+  const selector=panel.getByRole('combobox',{name:'Compare Git revisions'})
+  const diff=panel.getByTestId('workspace-file-diff')
+  await expect(diff.locator('.line-removed')).toContainText('old')
+  await expect(diff.locator('.line-added')).toContainText('working')
+  await selector.selectOption('staged')
+  await expect(diff.locator('.line-added')).toContainText('staged')
+  await selector.selectOption('unstaged')
+  await expect(diff.locator('.line-removed')).toContainText('staged')
+  await expect(diff.locator('.line-added')).toContainText('working')
+  await panel.getByRole('button',{name:'Side by side',exact:true}).click()
+  await expect(panel.locator('.file-review-sides')).toContainText('staged')
+  await expect(panel.locator('.file-review-sides')).toContainText('working')
+  await panel.getByRole('button',{name:'Inline diff',exact:true}).click()
+  await panel.getByRole('button',{name:'Git changes',exact:true}).click()
+  await panel.locator('.file-review-change').filter({hasText:'delete.txt'}).click()
+  await expect(diff.locator('.line-removed')).toContainText('removed later')
+  await panel.locator('.file-review-change').filter({hasText:'new.txt'}).click()
+  await expect(diff.locator('.line-added')).toContainText('new')
+  await expect(panel.locator('.file-review-change').filter({hasText:'.env'})).toHaveCount(0)
+  expect(git('show',':src/main.txt')).toBe('one\nstaged\n')
+  await api('/projects/'+fixture.id+'/execution-authorization/revoke',{})
+  await panel.getByRole('button',{name:'Refresh files',exact:true}).click()
+  await expect(diff).toHaveCount(0)
+  expect(await fetch(base+'/api/v1/projects/'+fixture.id+'/files').then(r=>r.status)).toBe(403)
+  expect(compareLines('a\n','a').rows.map(row=>row.kind)).toEqual(['removed','added'])
+  expect(compareLines('a\r\n','a\n').removed).toBe(1)
+  expect(compareLines('a\n'.repeat(2000),'b\n'.repeat(2000)).limited).toBe(true)
 })

@@ -134,6 +134,52 @@ class ControlApiTest {
     }
 
     @Test
+    void workspaceFileReviewRequiresGrantAndRejectsUnsafeOrOversizedReads() throws Exception {
+        Path root = Files.createDirectory(directory.resolve("file-review-" + UUID.randomUUID())).toRealPath();
+        Files.createDirectory(root.resolve("src"));
+        Files.writeString(root.resolve("src/hello.txt"), "hello 世界\n");
+        Files.writeString(root.resolve(".env"), "private fixture");
+        Files.createDirectory(root.resolve(".git"));
+        Files.writeString(root.resolve(".git/config"), "private metadata");
+        Files.write(root.resolve("binary.dat"), new byte[] {0, 1, (byte) 255});
+        Files.writeString(root.resolve("large.txt"), "a".repeat(256 * 1024 + 1));
+        Path outside = Files.writeString(directory.resolve("outside-" + UUID.randomUUID() + ".txt"), "not in workspace");
+        String id = post("/api/v1/projects", Map.of("name", "File review fixture", "workspace", root.toString())).path("id").asText();
+        String base = "/api/v1/projects/" + id;
+        for (String suffix : List.of("/files", "/files/text?path=src/hello.txt", "/files/git/changes", "/files/git/diff?path=src/hello.txt"))
+            client.get().uri(base + suffix).exchange().expectStatus().isForbidden().expectBody(Void.class);
+        post(base + "/execution-authorization", Map.of("workspace", root.toString(), "authorized", true));
+        boolean supported;
+        try (var entries = Files.newDirectoryStream(root)) {
+            supported = entries instanceof java.nio.file.SecureDirectoryStream<?>
+                    && root.getFileSystem().supportedFileAttributeViews().contains("unix");
+        }
+        if (!supported) {
+            client.get().uri(base + "/files").exchange().expectStatus().is4xxClientError().expectBody(Void.class);
+        } else {
+            Files.createSymbolicLink(root.resolve("linked.txt"), outside);
+            Files.createLink(root.resolve("hard.txt"), outside);
+            JsonNode listed = client.get().uri(base + "/files").exchange().expectStatus().isOk()
+                    .expectHeader().valueEquals("Cache-Control", "no-store")
+                    .expectBody(JsonNode.class).returnResult().getResponseBody();
+            assertNotNull(listed);
+            var names = new java.util.HashSet<String>();
+            listed.path("entries").forEach(entry -> names.add(entry.path("name").asText()));
+            assertEquals(java.util.Set.of("src", "binary.dat", "large.txt"), names);
+            client.get().uri(base + "/files?path=src").exchange().expectStatus().isOk()
+                    .expectBody().jsonPath("$.entries[0].name").isEqualTo("hello.txt");
+            client.get().uri(base + "/files/text?path=src/hello.txt").exchange().expectStatus().isOk()
+                    .expectBody().jsonPath("$.present").isEqualTo(true).jsonPath("$.content").isEqualTo("hello 世界\n");
+            for (String path : List.of(".env", ".git/config", "../outside.txt", "linked.txt", "hard.txt", "binary.dat", "large.txt", "src/missing.txt"))
+                client.get().uri(uriBuilder -> uriBuilder.path(base + "/files/text").queryParam("path", path).build())
+                        .exchange().expectStatus().isBadRequest().expectBody(Void.class);
+            assertEquals("not in workspace", Files.readString(outside));
+        }
+        post(base + "/execution-authorization/revoke", Map.of());
+        client.get().uri(base + "/files").exchange().expectStatus().isForbidden().expectBody(Void.class);
+    }
+
+    @Test
     void demoReturnsTypedEventsAndTerminalStateWithoutProviderCredentials() {
         client.post().uri("/api/v1/demo/run").contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"prompt\":\"Verify M0\"}").exchange().expectStatus().isOk()
