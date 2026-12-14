@@ -27,6 +27,11 @@ public final class WorkspaceFileReview {
         catch (IOException | RuntimeException rejected) { return false; }
     }
 
+    public static boolean allowsMutation(String relative) {
+        try { NativeWorkspace.validatePath(relative, true, false); return true; }
+        catch (IOException | RuntimeException rejected) { return false; }
+    }
+
     public static Directory list(Path workspace, String path) throws IOException {
         var files = new NativeWorkspace(workspace, MAX_TEXT_BYTES);
         var before = files.folderState(path);

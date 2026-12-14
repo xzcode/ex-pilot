@@ -142,14 +142,106 @@ public final class WorkflowGitEvidence {
         requireRelativePath(path);
         if (maximumBytes < 1 || maximumBytes > 256 * 1024) throw conflict("Invalid Git review byte bound");
         Inspection git = reviewInspection(workspace);
-        ReviewIdentity before = git.reviewIdentity();
-        String index = git.text("ls-files", "--stage", "-z", "--", path);
-        String tree = before.head().isEmpty() ? "" : git.text("ls-tree", "-z", "--full-tree", before.head(), "--", path);
-        ReviewRevision committed = git.reviewBlob(path, tree, false, maximumBytes);
-        ReviewRevision staged = git.reviewBlob(path, index, true, maximumBytes);
-        if (!before.equals(git.reviewIdentity()) || !index.equals(git.text("ls-files", "--stage", "-z", "--", path)))
-            throw conflict("HEAD or the selected index entry changed during review; refresh");
-        return new ReviewFile(before.head(), committed, staged);
+        return git.reviewFile(path, maximumBytes);
+    }
+
+    /**
+     * Change only the selected index entry. Stage the exact observed bytes, never a newly
+     * traversed directory or a path supplied to a shell. Unstage restores the HEAD entry
+     * (or removes an entry absent from HEAD) and does not check out any working-tree file.
+     * Local Git's own index lock protects publication; external editors are not covered by
+     * the application's execution gate. An uncertain result is never automatically replayed.
+     */
+    public static ReviewFile editReviewedIndex(Path workspace, String path, ReviewFile expected,
+            ReviewRevision working, String operation, int maximumBytes, Runnable verifyWorking) {
+        requireRelativePath(path);
+        if (!Set.of("stage", "unstage").contains(operation) || expected == null || working == null
+                || maximumBytes < 1 || maximumBytes > 256 * 1024)
+            throw conflict("A reviewed index operation is required");
+        Inspection git = reviewInspection(workspace);
+        ReviewIdentity identity = git.reviewIdentity();
+        git.requireIndexWritePolicy(path);
+        ReviewFile before = git.reviewFile(path, maximumBytes);
+        if (!before.equals(expected)) throw conflict("The selected Git revision changed; refresh before editing the index");
+        String inventory = git.text("ls-files", "--stage", "-z");
+        ReviewRevision target;
+        if (operation.equals("stage")) {
+            if (before.staged().equals(working)) throw conflict("The selected file has no reviewed unstaged text or mode change");
+            target = working;
+            if (!before.staged().present() && working.present()) {
+                CommandResult ignored = git.command("check-ignore", "--quiet", "--", path);
+                if (ignored.exit() != 1) throw conflict("Ignored or unverifiable untracked files cannot be staged here");
+            }
+            if (working.present()) {
+                CommandResult mode = git.command("config", "--bool", "--get", "core.filemode");
+                if (mode.exit() != 1 && (mode.exit() != 0 || !Set.of("true","false").contains(mode.output().strip())))
+                    throw conflict("Cannot verify Git executable-bit policy");
+                if (mode.exit() == 0 && mode.output().strip().equals("false"))
+                    target = new ReviewRevision(true, before.staged().present() ? before.staged().mode() : "100644", working.content());
+            }
+        } else {
+            if (before.committed().equals(before.staged())) throw conflict("The selected file has no staged change");
+            target = before.committed();
+        }
+        verifyWorking.run();
+        Path emptyHooks = null;
+        try {
+            // Refuse active hooks first, and protect the exact write commands against a
+            // hook appearing after that inspection. No repository-provided command runs.
+            emptyHooks = Files.createTempDirectory("execvori-index-hooks-");
+            String object = null;
+            if (target.present()) {
+                byte[] content = target.content().getBytes(StandardCharsets.UTF_8);
+                if (!Set.of("100644", "100755").contains(target.mode()) || content.length > maximumBytes
+                        || target.content().indexOf('\0') >= 0)
+                    throw conflict("Only reviewed bounded ordinary text files can be staged");
+                String raw = git.inputText(content, emptyHooks, "hash-object", "--stdin", "--no-filters").strip();
+                if (!raw.matches("[a-f0-9]{40}|[a-f0-9]{64}")) throw conflict("Git returned an invalid blob identity");
+                if (operation.equals("stage")) {
+                    // Refuse configured filter attributes; compare the normal Git conversion
+                    // with the raw reviewed bytes. Do not silently stage transformed content.
+                    git.requireNoFilterAttribute(path);
+                    String converted = git.inputText(content, emptyHooks, "hash-object", "--stdin", "--path=" + path).strip();
+                    if (!raw.equals(converted))
+                        throw conflict("Git would transform the reviewed text (for example CRLF or encoding); use your Git client for this file");
+                    object = git.inputText(content, emptyHooks, "hash-object", "-w", "--stdin", "--no-filters").strip();
+                    if (!raw.equals(object)) throw conflict("The written blob identity did not match the reviewed content");
+                } else {
+                    // The committed object already exists. Verify its identity without writing a blob.
+                    object = raw;
+                    if (!git.text("cat-file", "-t", object).strip().equals("blob"))
+                        throw conflict("The committed blob is unavailable");
+                }
+            }
+            if (!identity.equals(git.reviewIdentity()) || !before.equals(git.reviewFile(path, maximumBytes))
+                    || !inventory.equals(git.text("ls-files", "--stage", "-z")))
+                throw conflict("HEAD or the index changed while preparing the operation; refresh");
+            git.requireIndexWritePolicy(path);
+            verifyWorking.run();
+            if (target.present())
+                git.inputText(null, emptyHooks, "update-index", "--add", "--cacheinfo", target.mode(), object, path);
+            else
+                git.inputText(null, emptyHooks, "update-index", "--force-remove", "--", path);
+            ReviewFile after = git.reviewFile(path, maximumBytes);
+            if (!identity.equals(git.reviewIdentity()) || !after.committed().equals(before.committed())
+                    || !after.staged().equals(target)
+                    || !otherIndexEntries(inventory, path).equals(otherIndexEntries(git.text("ls-files", "--stage", "-z"), path)))
+                throw conflict("Index operation could not be verified; inspect Git status before retrying");
+            verifyWorking.run();
+            return after;
+        } catch (IOException unavailable) {
+            throw conflict("Index operation refused or not confirmed; inspect Git status before retrying");
+        } finally {
+            if (emptyHooks != null) try { Files.deleteIfExists(emptyHooks); } catch (IOException ignored) { }
+        }
+    }
+
+    private static List<String> otherIndexEntries(String inventory, String path) {
+        return zeroSeparated(inventory).stream().filter(entry -> {
+            int tab = entry.indexOf('\t');
+            if (tab < 0) throw conflict("Git returned an invalid index inventory");
+            return !entry.substring(tab + 1).equals(path);
+        }).toList();
     }
 
     private static Inspection reviewInspection(Path workspace) {
@@ -412,6 +504,63 @@ public final class WorkflowGitEvidence {
             }
         }
 
+        private ReviewFile reviewFile(String path, int maximumBytes) {
+            ReviewIdentity before = reviewIdentity();
+            String index = text("ls-files", "--stage", "-z", "--", path);
+            String tree = before.head().isEmpty() ? "" : text("ls-tree", "-z", "--full-tree", before.head(), "--", path);
+            ReviewRevision committed = reviewBlob(path, tree, false, maximumBytes);
+            ReviewRevision staged = reviewBlob(path, index, true, maximumBytes);
+            if (!before.equals(reviewIdentity()) || !index.equals(text("ls-files", "--stage", "-z", "--", path)))
+                throw conflict("HEAD or the selected index entry changed during review; refresh");
+            return new ReviewFile(before.head(), committed, staged);
+        }
+
+        private void requireIndexWritePolicy(String path) {
+            requireSafeReadConfiguration();
+            Path metadata = workspace.resolve(".git");
+            for (String operation : INTERRUPTED) {
+                if (Files.exists(metadata.resolve(operation), LinkOption.NOFOLLOW_LINKS))
+                    throw conflict("Finish or abort the current Git operation before changing the index");
+            }
+            // A separate operator Git policy must not be silently bypassed.
+            if (command("config", "--get", "core.hooksPath").exit() != 1)
+                throw conflict("A configured Git hooks path requires your own Git client");
+            Path hooks = metadata.resolve("hooks");
+            if (Files.exists(hooks, LinkOption.NOFOLLOW_LINKS)) {
+                try {
+                    if (!Files.isDirectory(hooks, LinkOption.NOFOLLOW_LINKS) || !hooks.toRealPath().equals(hooks))
+                        throw conflict("Git hook directory identity is unsupported");
+                    try (var entries = Files.list(hooks)) {
+                        if (entries.anyMatch(entry -> !entry.getFileName().toString().endsWith(".sample")
+                                && !Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)))
+                            throw conflict("Active Git hooks require your own Git client");
+                    }
+                } catch (IOException failure) { throw conflict("Cannot establish the Git hook policy"); }
+            }
+            for (String option : List.of("core.sparseCheckout", "index.sparse", "core.splitIndex")) {
+                CommandResult value = command("config", "--bool", "--get", option);
+                if (value.exit() != 1 && (value.exit() != 0 || !value.output().strip().equals("false")))
+                    throw conflict("Sparse or split-index configuration requires your own Git client");
+            }
+            for (String entry : zeroSeparated(text("ls-files", "-v", "-z", "--", path))) {
+                if (entry.length() < 3 || entry.charAt(0) != 'H' || !entry.substring(2).equals(path))
+                    throw conflict("Clear hidden index flags and select a single ordinary file");
+            }
+        }
+
+        private void requireNoFilterAttribute(String path) {
+            List<String> fields = zeroSeparated(text("check-attr", "-z", "filter", "--", path));
+            if (fields.size() != 3 || !fields.get(0).equals(path) || !fields.get(1).equals("filter")
+                    || !Set.of("unspecified", "unset").contains(fields.get(2)))
+                throw conflict("Configured file filters require your own Git client");
+        }
+
+        private String inputText(byte[] input, Path hooks, String... args) {
+            CommandResult result = command(input, hooks, args);
+            if (result.exit() != 0) throw conflict("Git refused the selected index operation; refresh before retrying");
+            return result.output();
+        }
+
         private ReviewRevision reviewBlob(String path, String entries, boolean index, int maximumBytes) {
             String mode = null, object = null;
             for (String entry : zeroSeparated(entries)) {
@@ -524,10 +673,14 @@ public final class WorkflowGitEvidence {
         }
 
         private CommandResult command(String... args) {
+            return command(null, null, args);
+        }
+
+        private CommandResult command(byte[] inputBytes, Path emptyHooks, String... args) {
             requireTime();
             Process process = null;
             OwnedGitProcess owned = null;
-            Thread reader = null;
+            Thread reader = null, writer = null;
             try {
                 List<String> argv = new ArrayList<>(List.of("git", "--no-optional-locks", "-c", "core.fsmonitor=false",
                         "-c", "submodule.recurse=false", "-C", workspace.toString()));
@@ -535,6 +688,7 @@ public final class WorkflowGitEvidence {
                     argv.add(1, "--literal-pathspecs");
                     argv.add(1, "--no-replace-objects");
                 }
+                if (emptyHooks != null) argv.addAll(1, List.of("-c", "core.hooksPath=" + emptyHooks));
                 argv.addAll(List.of(args));
                 ProcessBuilder builder = new ProcessBuilder(argv).directory(workspace.toFile()).redirectError(ProcessBuilder.Redirect.DISCARD);
                 for (String key : List.of("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
@@ -551,7 +705,16 @@ public final class WorkflowGitEvidence {
                     builder.environment().remove("GIT_CONFIG_PARAMETERS");
                     builder.environment().remove("GIT_CONFIG_COUNT");
                 }
-                process = builder.start(); owned = new OwnedGitProcess(process); process.getOutputStream().close();
+                process = builder.start(); owned = new OwnedGitProcess(process);
+                var writeFailure = new java.util.concurrent.atomic.AtomicBoolean();
+                if (inputBytes == null) process.getOutputStream().close();
+                else {
+                    var output = process.getOutputStream();
+                    writer = Thread.ofPlatform().daemon().name("git-index-input").start(() -> {
+                        try (output) { output.write(inputBytes); output.flush(); }
+                        catch (IOException failure) { writeFailure.set(true); }
+                    });
+                }
                 var input = process.getInputStream();
                 AtomicReference<byte[]> bytes = new AtomicReference<>();
                 reader = Thread.ofPlatform().daemon().name("git-evidence-output").start(() -> {
@@ -561,6 +724,10 @@ public final class WorkflowGitEvidence {
                 long remaining = Math.max(1, Math.min(TimeUnit.SECONDS.toMillis(10), TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())));
                 if (!owned.waitFor(remaining, TimeUnit.MILLISECONDS)) throw conflict("Git workflow evidence inspection timed out");
                 reader.join(1000);
+                if (writer != null) {
+                    writer.join(1000);
+                    if (writer.isAlive() || writeFailure.get()) throw conflict("Git did not accept the complete reviewed input");
+                }
                 if (reader.isAlive() || bytes.get() == null || bytes.get().length > MAX_GIT_BYTES) {
                     throw conflict("Git workflow evidence exceeded its output limit");
                 }
@@ -577,6 +744,7 @@ public final class WorkflowGitEvidence {
             } finally {
                 boolean cleanupUnconfirmed = !OwnedGitProcess.stop(owned, process);
                 if (reader != null && reader.isAlive()) reader.interrupt();
+                if (writer != null && writer.isAlive()) writer.interrupt();
                 if (cleanupUnconfirmed) throw conflict("Git evidence process cleanup was not confirmed; inspect its owned processes");
             }
         }

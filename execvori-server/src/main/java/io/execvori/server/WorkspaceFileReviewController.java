@@ -144,22 +144,65 @@ class WorkspaceFileReviewController {
 
     @GetMapping("/git/diff")
     Mono<Diff> diff(@PathVariable UUID id, @RequestParam String path) {
-        return blocking(() -> executions.inspectWorkspace(id, root -> {
-            if (!WorkspaceFileReview.allowsFile(path))
-                throw new IllegalArgumentException("Choose an ordinary workspace-relative file");
-            var working = safely(() -> WorkspaceFileReview.read(root, path, true));
-            var revisions = WorkflowGitEvidence.reviewFile(root, path, WorkspaceFileReview.MAX_TEXT_BYTES);
-            var after = safely(() -> WorkspaceFileReview.read(root, path, true));
-            if (!working.equals(after)) throw new io.execvori.control.WorktreeConflictException("Working file changed during review; refresh");
-            if (!working.present() && !revisions.committed().present() && !revisions.staged().present())
-                throw new IllegalArgumentException("No current or recorded file exists at the selected path");
-            return new Diff(path, revisions.head(), revisions.committed(), revisions.staged(), after);
+        return blocking(() -> executions.inspectWorkspace(id, root -> captureDiff(root, path)));
+    }
+
+    @PostMapping(value = "/git/index", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Mono<Diff> editIndex(@PathVariable UUID id, @RequestBody JsonNode body) {
+        if (body == null || !body.isObject() || body.size() != 3
+                || !body.has("operation") || !body.has("path") || !body.has("reviewRevision"))
+            throw new IllegalArgumentException("Provide only operation, path and reviewRevision");
+        String operation = field(body, "operation"), path = field(body, "path"), revision = field(body, "reviewRevision");
+        if (!Set.of("stage", "unstage").contains(operation) || !revision.matches("[a-f0-9]{64}")
+                || !WorkspaceFileReview.allowsMutation(path))
+            throw new IllegalArgumentException("Choose a reviewed ordinary file and a supported index operation");
+        return blocking(() -> executions.editWorkspace(id, root -> {
+            Diff before = captureDiff(root, path);
+            if (!before.reviewRevision().equals(revision))
+                throw new io.execvori.control.WorktreeConflictException("The reviewed Git change is stale; refresh");
+            var expected = new WorkflowGitEvidence.ReviewFile(before.head(), before.committed(), before.staged());
+            var working = new WorkflowGitEvidence.ReviewRevision(before.working().present(), before.working().mode(), before.working().content());
+            WorkflowGitEvidence.ReviewFile updated = WorkflowGitEvidence.editReviewedIndex(root, path, expected, working,
+                    operation, WorkspaceFileReview.MAX_TEXT_BYTES, () -> {
+                        var latest = safely(() -> WorkspaceFileReview.read(root, path, true));
+                        if (!before.working().equals(latest))
+                            throw new io.execvori.control.WorktreeConflictException("The working file changed; inspect Git status before retrying");
+                    });
+            return makeDiff(path, updated, before.working());
         }));
+    }
+
+    private static Diff captureDiff(java.nio.file.Path root, String path) {
+        if (!WorkspaceFileReview.allowsFile(path)) throw new IllegalArgumentException("Choose an ordinary workspace-relative file");
+        var working = safely(() -> WorkspaceFileReview.read(root, path, true));
+        var revisions = WorkflowGitEvidence.reviewFile(root, path, WorkspaceFileReview.MAX_TEXT_BYTES);
+        var after = safely(() -> WorkspaceFileReview.read(root, path, true));
+        if (!working.equals(after)) throw new io.execvori.control.WorktreeConflictException("Working file changed during review; refresh");
+        if (!working.present() && !revisions.committed().present() && !revisions.staged().present())
+            throw new IllegalArgumentException("No current or recorded file exists at the selected path");
+        return makeDiff(path, revisions, after);
+    }
+
+    private static Diff makeDiff(String path, WorkflowGitEvidence.ReviewFile revisions, WorkspaceFileReview.Text working) {
+        try {
+            var hash = java.security.MessageDigest.getInstance("SHA-256");
+            var head = revisions.committed();
+            var index = revisions.staged();
+            for (String field : List.of(path, revisions.head(), Boolean.toString(head.present()), head.mode(), head.content(),
+                    Boolean.toString(index.present()), index.mode(), index.content(), Boolean.toString(working.present()), working.revision())) {
+                byte[] bytes = field.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                hash.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.length).array());
+                hash.update(bytes);
+            }
+            return new Diff(path, revisions.head(), head, index, working,
+                    java.util.HexFormat.of().formatHex(hash.digest()), WorkspaceFileReview.allowsMutation(path));
+        } catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
     }
 
     record Changes(String head, List<WorkflowGitEvidence.ReviewChange> changes, boolean truncated) { }
     record Diff(String path, String head, WorkflowGitEvidence.ReviewRevision committed,
-                WorkflowGitEvidence.ReviewRevision staged, WorkspaceFileReview.Text working) { }
+                WorkflowGitEvidence.ReviewRevision staged, WorkspaceFileReview.Text working,
+                String reviewRevision, boolean indexEditable) { }
 
     private static <T> T safely(IoOperation<T> operation) {
         try { return operation.read(); }
