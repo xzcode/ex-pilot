@@ -232,6 +232,24 @@ class CodexRuntimeTest {
     }
 
     @Test
+    void structuredImageInputReachesCodexAsExactInlineBytes() throws Exception {
+        Path workspace = repository("image");
+        var output = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(8, 8, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", output);
+        byte[] bytes = output.toByteArray();
+        String sha = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+        var image = new io.execvori.runtime.spi.RunImage(UUID.randomUUID(), "screenshot.png", "image/png", sha, bytes);
+        List<RuntimeEvent> events = new ArrayList<>();
+        try (CodexRuntime runtime = runtime("image-input", workspace, 100000); var session = runtime.openSession(new SessionRequest(project(workspace)))) {
+            assertTrue(runtime.descriptor().capabilities().contains(io.execvori.runtime.spi.RuntimeCapability.IMAGE_INPUT));
+            assertEquals(RunState.SUCCEEDED, session.executeWithImages(request(), List.of(image), events::add,
+                    CancellationToken.NONE, (approval, token) -> false).state());
+            assertEquals(sha, Files.readString(workspace.resolve("image-sha256")));
+            assertFalse(events.toString().contains("data:image/"));
+        }
+    }
+
+    @Test
     void toolOutputHonorsUtf8ByteCapAndAggregateRetentionBudget() throws Exception {
         Path workspace = repository("large");
         List<RuntimeEvent> events = new ArrayList<>();

@@ -160,6 +160,10 @@ public final class ProfileRuntime implements AgentRuntime {
                 };
                 return session.execute(input(request), events(observer), cancellation, approvals, bound);
             }
+            @Override public Run executeWithImages(RunRequest request, java.util.List<RunImage> images,
+                                                   Consumer<RuntimeEvent> observer, CancellationToken cancellation, ApprovalHandler approvals) {
+                return session.executeWithImages(input(request), images, events(observer), cancellation, approvals);
+            }
             @Override public void cancel() { session.cancel(); }
             @Override public void close() { session.close(); }
         };

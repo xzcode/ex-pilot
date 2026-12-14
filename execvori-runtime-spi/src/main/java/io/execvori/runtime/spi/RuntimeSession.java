@@ -19,6 +19,12 @@ public interface RuntimeSession extends AutoCloseable {
         return execute(request, observer, cancellation);
     }
 
+    /** An unsupported runtime must never silently drop structured input. */
+    default Run executeWithImages(RunRequest request, java.util.List<RunImage> images,
+                                  Consumer<RuntimeEvent> observer, CancellationToken cancellation, ApprovalHandler approvals) {
+        throw new UnsupportedCapabilityException(session().runtimeId(), RuntimeCapability.IMAGE_INPUT);
+    }
+
     /** Durable operation/checkpoint execution is explicit; it does not imply checkpoint continuation. */
     default Run execute(RunRequest request, Consumer<RuntimeEvent> observer, CancellationToken cancellation,
                         ApprovalHandler approvals, RuntimeJournal journal) {

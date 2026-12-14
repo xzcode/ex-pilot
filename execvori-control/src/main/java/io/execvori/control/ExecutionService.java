@@ -2,6 +2,8 @@ package io.execvori.control;
 
 import io.execvori.control.store.EventPage;
 import io.execvori.control.store.ExecutionStore;
+import io.execvori.control.store.AttachmentStore;
+import io.execvori.runtime.spi.RunImage;
 import io.execvori.control.store.IdempotencyRequest;
 import io.execvori.control.store.RunCheckpoint;
 import io.execvori.control.store.RunOperation;
@@ -822,10 +824,21 @@ public final class ExecutionService implements AutoCloseable {
     }
 
     public ManagedRun startRun(UUID sessionId, String prompt, String scenario, String idempotencyKey) {
+        return startRun(sessionId, prompt, scenario, idempotencyKey, List.of());
+    }
+
+    public ManagedRun startRun(UUID sessionId, String prompt, String scenario, String idempotencyKey,
+                               List<AttachmentStore.Reference> images) {
         ensureOpen();
         String selected = scenario == null ? "normal" : scenario;
         validateInput(prompt, selected);
-        IdempotencyRequest request = IdempotencyRequest.of("start", sessionId, idempotencyKey, prompt, selected);
+        var references = AttachmentStore.validateReferences(images);
+        List<String> fingerprint = new ArrayList<>(List.of(prompt, selected));
+        if (!references.isEmpty()) {
+            fingerprint.add("reviewed-image-input-v1");
+            for (var image : references) { fingerprint.add(image.id().toString()); fingerprint.add(image.sha256()); }
+        }
+        IdempotencyRequest request = IdempotencyRequest.of("start", sessionId, idempotencyKey, fingerprint.toArray(String[]::new));
         var existing = store.findIdempotentRun(request);
         if (existing.isPresent()) return existing.get();
         Session session = session(sessionId);
@@ -843,8 +856,28 @@ public final class ExecutionService implements AutoCloseable {
             }
             Path workspace = validateWorkspaceExecution(session, selected, runtime);
             validatePrompt(runtime, session, workspace, prompt);
+            if (!references.isEmpty()) {
+                requireImageInput(runtime, selected);
+                if (!(store instanceof AttachmentStore attachments))
+                    throw new StoreConflictException("Attachment storage is unavailable");
+                return attachments.createImageRun(new ManagedRun(Run.queued(UUID.randomUUID(), sessionId, Instant.now()),
+                        prompt, selected, null), request, references);
+            }
             return newAttempt(sessionId, prompt, selected, null, request);
         }
+    }
+
+    private static void requireImageInput(AgentRuntime runtime, String scenario) {
+        var capabilities = runtime.descriptor().capabilities();
+        if (!"normal".equals(scenario) || !capabilities.contains(RuntimeCapability.IMAGE_INPUT)
+                || capabilities.contains(RuntimeCapability.REMOTE_EXECUTION)
+                || capabilities.contains(RuntimeCapability.RESUME) || capabilities.contains(RuntimeCapability.DURABLE_OPERATIONS))
+            throw new IllegalArgumentException("The selected runtime/scenario does not support reviewed image input");
+    }
+
+    public List<AttachmentStore.Metadata> runAttachments(UUID id) {
+        run(id);
+        return store instanceof AttachmentStore attachments ? attachments.runAttachments(id) : List.of();
     }
 
     /** Creates all graph attempts and their dependency bindings in one storage transaction. */
@@ -1370,6 +1403,8 @@ public final class ExecutionService implements AutoCloseable {
             if (existing.isPresent()) return existing.get();
             Path workspace = validateWorkspaceExecution(session, previous.scenario(), runtime);
             validatePrompt(runtime, session, workspace, previous.prompt());
+            if (store instanceof AttachmentStore attachments && !attachments.runAttachments(id).isEmpty())
+                requireImageInput(runtime, previous.scenario());
             return newAttempt(previous.run().sessionId(), previous.prompt(), previous.scenario(), id, request);
         }
     }
@@ -1665,6 +1700,11 @@ public final class ExecutionService implements AutoCloseable {
             Project project = store.findProject(metadata.projectId()).orElseThrow();
             validateExecution(metadata, attempt.scenario());
             var seed = store.findResumeCheckpoint(id);
+            List<RunImage> images = store instanceof AttachmentStore attachments ? attachments.runImages(id) : List.of();
+            if (!images.isEmpty()) {
+                requireImageInput(runtime, attempt.scenario());
+                if (seed.isPresent()) throw new IllegalStateException("Image inputs do not support checkpoint continuation");
+            }
             try (RuntimeSession runtimeSession = seed.isPresent()
                     ? runtime.resumeSession(new SessionRequest(project), seed.get().checkpoint().content())
                     : runtime.openSession(new SessionRequest(project))) {
@@ -1679,7 +1719,9 @@ public final class ExecutionService implements AutoCloseable {
                         return approve(request, token);
                     }
                 };
-                Run result = (runtime.descriptor().capabilities().contains(RuntimeCapability.RESUME)
+                Run result = !images.isEmpty()
+                        ? runtimeSession.executeWithImages(new RunRequest(id, attempt.prompt()), images, observer, cancellation, approvals)
+                        : (runtime.descriptor().capabilities().contains(RuntimeCapability.RESUME)
                         || runtime.descriptor().capabilities().contains(RuntimeCapability.DURABLE_OPERATIONS))
                         ? runtimeSession.execute(new RunRequest(id, attempt.prompt()), observer, cancellation,
                                 approvals, journal(id))

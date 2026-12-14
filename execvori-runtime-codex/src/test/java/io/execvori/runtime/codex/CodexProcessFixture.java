@@ -80,6 +80,17 @@ public final class CodexProcessFixture {
                         result(message, response);
                     }
                     case "turn/start" -> {
+                        if (mode.equals("image-input")) {
+                            var items = params.path("input");
+                            if (items.size() != 2 || !"text".equals(items.get(0).path("type").asText())
+                                    || !"image".equals(items.get(1).path("type").asText()))
+                                throw new IllegalArgumentException("Fixture requires structured image input");
+                            String image = items.get(1).path("url").asText();
+                            if (!image.startsWith("data:image/png;base64,")) throw new IllegalArgumentException("Missing inline PNG");
+                            byte[] original = java.util.Base64.getDecoder().decode(image.substring(image.indexOf(',')+1));
+                            Files.writeString(workspace.resolve("image-sha256"), java.util.HexFormat.of().formatHex(
+                                    java.security.MessageDigest.getInstance("SHA-256").digest(original)));
+                        }
                         Files.writeString(workspace.resolve("turn-started"), "yes");
                         ObjectNode response = obj(); response.putObject("turn").put("id", TURN).put("status", "inProgress");
                         result(message, response);

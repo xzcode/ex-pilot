@@ -72,7 +72,7 @@ class ControlApiTest {
                 .expectHeader().valueEquals("Cache-Control", "no-store")
                 .expectBody().jsonPath("$.product").isEqualTo("EX Pilot")
                 .jsonPath("$.version").isEqualTo("0.17.0")
-                .jsonPath("$.database.schemaVersion").isEqualTo(13)
+                .jsonPath("$.database.schemaVersion").isEqualTo(14)
                 .jsonPath("$.database.compatibility").isEqualTo("CURRENT")
                 .jsonPath("$.updates.mode").isEqualTo("MANUAL")
                 .jsonPath("$.updates.signed").isEqualTo(false)
