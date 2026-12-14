@@ -15,6 +15,7 @@ import io.execvori.control.access.RemoteAccessProtocol.Device;
 import io.execvori.control.access.RemoteAccessProtocol.InvitationView;
 import io.execvori.control.store.EventPage;
 import io.execvori.control.store.ExecutionStore;
+import io.execvori.control.store.AttachmentStore;
 import io.execvori.control.store.IdempotencyRequest;
 import io.execvori.control.store.RunCheckpoint;
 import io.execvori.control.store.RunOperation;
@@ -69,7 +70,7 @@ import java.util.HexFormat;
  * Single-owner local SQLite store. One synchronized JDBC connection serializes transactions;
  * every state transition and its canonical event commit together before a method returns.
  */
-public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerStore, RemoteAccessStore, EngineeringStore, TeamStore, WorkflowIntegrationStore {
+public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerStore, RemoteAccessStore, EngineeringStore, TeamStore, WorkflowIntegrationStore, AttachmentStore {
     private static final String CONTROL_SOURCE = "control";
     private static final java.time.format.DateTimeFormatter EVIDENCE_TIME = new java.time.format.DateTimeFormatterBuilder().appendInstant(9).toFormatter();
     private static final String WORKFLOW_RUN_ELIGIBLE = """
@@ -896,6 +897,94 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
         validatePage(limit, offset);
         return read(() -> rows("SELECT * FROM sessions WHERE project_id=? ORDER BY rowid LIMIT ? OFFSET ?",
                 this::sessionRow, projectId, limit, offset));
+    }
+
+    private static final String ATTACHMENT_METADATA = "session_id,id,name,declared_media_type,sha256,size_bytes,created_at";
+
+    private void requireAttachmentSession(UUID sessionId) throws SQLException {
+        Objects.requireNonNull(sessionId, "sessionId");
+        if (scalarLong("SELECT COUNT(*) FROM sessions WHERE id=?", sessionId) != 1)
+            throw new StoreNotFoundException("Session does not exist");
+    }
+
+    private AttachmentStore.Metadata attachmentRow(ResultSet row) throws SQLException {
+        return new AttachmentStore.Metadata(UUID.fromString(row.getString("session_id")),
+                UUID.fromString(row.getString("id")), row.getString("name"), row.getString("declared_media_type"),
+                row.getString("sha256"), row.getLong("size_bytes"), Instant.parse(row.getString("created_at")));
+    }
+
+    @Override
+    public synchronized AttachmentStore.Metadata stageAttachment(UUID sessionId, UUID id, String name,
+            String declaredMediaType, String expectedSha256, byte[] content, Instant now, AttachmentStore.Limits limits) {
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(now, "now");
+        Objects.requireNonNull(limits, "limits");
+        AttachmentStore.validateName(name);
+        AttachmentStore.validateMediaType(declaredMediaType);
+        if (content == null || content.length == 0 || content.length > limits.maxFileBytes())
+            throw new IllegalArgumentException("Attachment must be nonempty and within the configured file limit");
+        byte[] snapshot = content.clone();
+        String actual = AttachmentStore.sha256(snapshot);
+        if (!actual.equals(expectedSha256))
+            throw new IllegalArgumentException("Attachment SHA-256 does not match the uploaded bytes");
+        return transaction(() -> {
+            requireAttachmentSession(sessionId);
+            var previous = one("SELECT " + ATTACHMENT_METADATA + " FROM session_attachments WHERE session_id=? AND id=?",
+                    this::attachmentRow, sessionId, id);
+            if (previous.isPresent()) {
+                var saved = previous.get();
+                if (!saved.name().equals(name) || !saved.declaredMediaType().equals(declaredMediaType)
+                        || !saved.sha256().equals(actual) || saved.sizeBytes() != snapshot.length)
+                    throw new StoreConflictException("Attachment identity already belongs to different content");
+                return saved;
+            }
+            long sessionBytes = scalarLong("SELECT COALESCE(SUM(size_bytes),0) FROM session_attachments WHERE session_id=?", sessionId);
+            long totalBytes = scalarLong("SELECT COALESCE(SUM(size_bytes),0) FROM session_attachments");
+            long sessionCount = scalarLong("SELECT COUNT(*) FROM session_attachments WHERE session_id=?", sessionId);
+            if (snapshot.length > limits.maxSessionBytes() - sessionBytes
+                    || snapshot.length > limits.maxTotalBytes() - totalBytes
+                    || sessionCount >= limits.maxSessionCount())
+                throw new StoreConflictException("Configured attachment storage budget exceeded");
+            update("INSERT INTO session_attachments(session_id,id,name,declared_media_type,sha256,size_bytes,created_at,content) VALUES(?,?,?,?,?,?,?,?)",
+                    sessionId, id, name, declaredMediaType, actual, snapshot.length, now, snapshot);
+            return new AttachmentStore.Metadata(sessionId, id, name, declaredMediaType, actual, snapshot.length, now);
+        });
+    }
+
+    @Override
+    public synchronized List<AttachmentStore.Metadata> listAttachments(UUID sessionId, int limit, long offset) {
+        validatePage(limit, offset);
+        return read(() -> {
+            requireAttachmentSession(sessionId);
+            return rows("SELECT " + ATTACHMENT_METADATA + " FROM session_attachments WHERE session_id=? ORDER BY rowid DESC LIMIT ? OFFSET ?",
+                    this::attachmentRow, sessionId, limit, offset);
+        });
+    }
+
+    @Override
+    public synchronized AttachmentStore.Content readAttachment(UUID sessionId, UUID id) {
+        Objects.requireNonNull(id, "id");
+        return read(() -> {
+            requireAttachmentSession(sessionId);
+            return one("SELECT " + ATTACHMENT_METADATA + ",content FROM session_attachments WHERE session_id=? AND id=?", row -> {
+                var metadata = attachmentRow(row);
+                byte[] bytes = row.getBytes("content");
+                if (bytes == null || bytes.length != metadata.sizeBytes() || !AttachmentStore.sha256(bytes).equals(metadata.sha256()))
+                    throw new StoreException("Stored attachment integrity check failed");
+                return new AttachmentStore.Content(metadata, bytes);
+            }, sessionId, id).orElseThrow(() -> new StoreNotFoundException("Attachment does not exist in this session"));
+        });
+    }
+
+    @Override
+    public synchronized void deleteStagedAttachment(UUID sessionId, UUID id) {
+        Objects.requireNonNull(id, "id");
+        transaction(() -> {
+            requireAttachmentSession(sessionId);
+            if (update("DELETE FROM session_attachments WHERE session_id=? AND id=?", sessionId, id) != 1)
+                throw new StoreNotFoundException("Attachment does not exist in this session");
+            return null;
+        });
     }
 
     @Override public synchronized MemoryCatalog projectMemories(UUID projectId, int limit, long offset) {
@@ -1897,6 +1986,8 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
                 Object value = values[i];
                 if (value instanceof UUID || value instanceof Instant || value instanceof Path || value instanceof Enum<?>) {
                     statement.setString(i + 1, value.toString());
+                } else if (value instanceof byte[] bytes) {
+                    statement.setBytes(i + 1, bytes);
                 } else {
                     statement.setObject(i + 1, value);
                 }

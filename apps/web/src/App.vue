@@ -6,6 +6,7 @@ import { loadSubmission, saveSubmission, clearSubmission, type RunSubmission } f
 import { usePreferences, formatDate as date, type MessageKey } from './preferences'
 import WorkspaceIcon from './WorkspaceIcon.vue'
 import WorkspaceFilesPanel from './WorkspaceFilesPanel.vue'
+import SessionAttachments from './SessionAttachments.vue'
 import WorkspaceSplitter from './WorkspaceSplitter.vue'
 import WorkflowPanel from './WorkflowPanel.vue'
 import EngineeringPanel from './EngineeringPanel.vue'
@@ -1261,6 +1262,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
                   <span>{{t(sendBlockReason)}}</span><button v-if="sendBlockReason==='workspaceSendUnauthorized'||sendBlockReason==='workspaceSendGuard'" type="button" class="quiet" :disabled="busy" @click="openComposerAuthorization">{{t(sendBlockReason==='workspaceSendUnauthorized'?'authorize':'workspaceScope')}}</button>
                 </div>
                 <div class="composer-bottom" style="flex-wrap:wrap;justify-content:space-between">
+                  <SessionAttachments :key="session.id" :session-id="session.id" :disabled="busy || pendingExecution || (switchModel&&!!followupContext)"/>
                   <AgentPicker v-if="session.runtimeId!=='remote'" :key="session.id" :current-runtime="session.runtimeId" :pending-runtime="switchModel?followupRuntime:undefined" :runtimes="conversationRuntimes" :catalog="workbench" :disabled="pickerBlocked" @choose="chooseComposerRuntime" @configure="openAgentSetup" @manage="showWorkbench=true"/>
                   <ComposerTextImport :key="session.id" v-model="prompt" :disabled="busy || pendingExecution || (switchModel&&!!followupContext)"/>
                   <span class="composer-shortcut">{{t('workspaceShortcut')}}</span>

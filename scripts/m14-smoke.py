@@ -208,7 +208,7 @@ def exercise(args, jars, evidence, checks, facts, secret_values):
         try:
             controller, base = start("controller-initial")
             info = call("/api/v1/system/info")
-            require(info["milestone"] == "M17" and info["database"]["schemaVersion"] == 12, "Product/schema identity differs")
+            require(info["milestone"] == "M17" and info["database"]["schemaVersion"] == 13, "Product/schema identity differs")
             initial = snapshot()
             require(initial["revision"] == 0 and not initial["providers"] and not initial["profiles"], "New workbench is not empty")
             require({item["kind"] for item in initial["discovery"]} == {"codex", "claude-code", "opencode"}, "CLI discovery is incomplete")

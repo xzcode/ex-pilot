@@ -134,3 +134,58 @@ export async function artifactText(run: string, artifact: string, signal?: Abort
 export function stream(run: string, after: number) {
   return new EventSource(BASE + '/runs/' + encodeURIComponent(run) + '/events/stream?after=' + after)
 }
+
+/** Session-scoped staging; these bytes are not included in task submissions. */
+export interface SessionAttachment {
+  sessionId:string; id:string; name:string; declaredMediaType:string; sha256:string; sizeBytes:number; createdAt:string
+}
+export const MAX_ATTACHMENT_FILE_BYTES=32*1024*1024
+export function attachmentPath(sessionId:string,id?:string){
+  return '/sessions/'+encodeURIComponent(sessionId)+'/attachments'+(id?'/'+encodeURIComponent(id):'')
+}
+export function attachmentDownloadUrl(sessionId:string,id:string){
+  return BASE+attachmentPath(sessionId,id)+'/content'
+}
+export async function attachmentSha256(bytes:ArrayBuffer):Promise<string>{
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')
+}
+export async function stageSessionAttachment(sessionId:string,id:string,file:File):Promise<SessionAttachment>{
+  if(!file.size||file.size>MAX_ATTACHMENT_FILE_BYTES)throw new Error('Invalid attachment size')
+  const bytes=await file.arrayBuffer()
+  const sha256=await attachmentSha256(bytes)
+  const mediaType=/^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/.test(file.type)&&file.type.length<=127?file.type:'application/octet-stream'
+  const query=new URLSearchParams({name:file.name,mediaType})
+  const auth=await capability()
+  const response=await fetch(BASE+attachmentPath(sessionId,id)+'?'+query.toString(),{
+    method:'POST',headers:{'Content-Type':'application/octet-stream',Accept:'application/json',[BROWSER]:'1','X-Execvori-Token':auth,'X-Content-SHA256':sha256},
+    body:bytes,credentials:'same-origin',cache:'no-store'
+  })
+  if(!response.ok){
+    if(response.status===401||response.status===403)token=undefined
+    throw await errorOf(response)
+  }
+  const saved:SessionAttachment=await response.json()
+  if(saved.id!==id||saved.sessionId!==sessionId||saved.name!==file.name||saved.sha256!==sha256||saved.sizeBytes!==bytes.byteLength||saved.declaredMediaType!==mediaType)
+    throw new Error('Attachment receipt could not be verified')
+  return saved
+}
+export async function deleteSessionAttachment(sessionId:string,id:string){
+  const auth=await capability()
+  const response=await fetch(BASE+attachmentPath(sessionId,id),{
+    method:'DELETE',headers:{[BROWSER]:'1','X-Execvori-Token':auth},credentials:'same-origin',cache:'no-store'
+  })
+  if(!response.ok){
+    if(response.status===401||response.status===403)token=undefined
+    throw await errorOf(response)
+  }
+}
+export async function sessionAttachmentBytes(attachment:SessionAttachment,signal?:AbortSignal):Promise<ArrayBuffer>{
+  const response=await fetch(attachmentDownloadUrl(attachment.sessionId,attachment.id),{
+    headers:{Accept:'application/octet-stream'},credentials:'same-origin',cache:'no-store',signal
+  })
+  if(!response.ok)throw await errorOf(response)
+  const bytes=await response.arrayBuffer()
+  if(bytes.byteLength!==attachment.sizeBytes||await attachmentSha256(bytes)!==attachment.sha256)
+    throw new Error('Attachment content integrity check failed')
+  return bytes
+}
