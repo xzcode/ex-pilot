@@ -275,3 +275,27 @@ Darwin XNU sys/fcntl.h and sys/stat.h, https://github.com/apple/darwin-xnu/tree/
 中文：增加新建文件夹、普通文本文件重命名、空文件夹重命名。Linux x64 与两种 macOS
 架构使用原生目录句柄和不覆盖式重命名；不支持的平台或文件系统明确拒绝。原生实现尚需
 通过 CI 验收；非空目录重命名、跨目录移动、Windows 安全文件操作仍待实现。
+
+
+## Reviewed Git index operations (candidate)
+
+The per-file diff now offers Stage file and Unstage file, with a confirmation dialog bound to
+the displayed HEAD/index/working-text review revision. Stage writes the exact reviewed ordinary
+text blob (or records a reviewed deletion); unstage restores the selected HEAD entry, or removes
+the new index entry if the path was absent in HEAD. Neither changes working-tree contents.
+The server uses Git's index lock and the existing idle workspace/authorization gate and verifies
+the selected entry and other index entries before and after the operation. External processes
+may still race a check; an unconfirmed result requires fresh inspection, never automatic retry.
+
+No recursive add, force-add ignored files, commit, reset, working-tree checkout or shell invocation
+is offered. Filter-aware hashing is not used. Executable filters, custom/active hooks, partial
+clones, special index flags, sparse/split-index configuration, unsupported revisions and ambiguous
+CRLF or encoding conversions fail closed. Existing repository/secure file-access limits still
+apply. Operations update only the selected Git index entry; they are not an atomic transaction
+over HEAD, the object store, the working tree and external Git clients. File-content revert,
+hunk staging, linked worktree index operations and Windows secure file access remain separate work.
+
+中文：在单文件 Git Diff 界面支持暂存与取消暂存，执行前确认已审阅的 HEAD、暂存区和工作区
+版本；暂存已审阅文本或删除状态，取消暂存仅恢复对应索引条目，不覆盖工作区。仅支持普通
+文本文件，不递归暂存，不强制加入忽略文件，不自动提交或回滚。存在过滤器、Hook、特殊索引
+或不明确的文本转换策略时拒绝操作。尚待集成 CI 验收。

@@ -11,7 +11,7 @@ type Revision={present:boolean;mode:string;content:string}
 type FileText=Revision&{path:string;bytes:number;modified:number;revision:string;editable:boolean}
 type Change={path:string;index:string;working:string}
 type Changes={head:string;changes:Change[];truncated:boolean}
-type Diff={path:string;head:string;committed:Revision;staged:Revision;working:FileText}
+type Diff={path:string;head:string;committed:Revision;staged:Revision;working:FileText;reviewRevision:string;indexEditable:boolean}
 type Comparison='all'|'staged'|'unstaged'
 const props=defineProps<{project:Project;authorized:boolean;guarded?:boolean}>()
 const emit=defineEmits<{openAuthorization:[]}>()
@@ -20,6 +20,47 @@ const mode=ref<'files'|'changes'>('files'),directory=ref('.'),filter=ref(''),lis
 const selected=ref(''),text=ref<FileText>(),diff=ref<Diff>(),comparison=ref<Comparison>('all')
 const navigationBusy=ref(false),detailBusy=ref(false),navigationError=ref(''),detailError=ref(''),copyStatus=ref('')
 const sideBySide=ref(false),wrap=ref(false)
+type IndexOperation='stage'|'unstage'
+const indexReview=ref<{operation:IndexOperation;path:string;reviewRevision:string}>(),indexBusy=ref(false),indexError=ref(''),indexUnconfirmed=ref(false),indexStatus=ref('')
+let indexEpoch=0
+function sameRevision(a:Revision,b:Revision){return a.present===b.present&&a.mode===b.mode&&a.content===b.content}
+const canStage=computed(()=>!!diff.value?.indexEditable&&!sameRevision(diff.value.staged,diff.value.working))
+const canUnstage=computed(()=>!!diff.value?.indexEditable&&!sameRevision(diff.value.committed,diff.value.staged))
+const indexTitle=computed<MessageKey>(()=>indexReview.value?.operation==='unstage'?'fileGitUnstage':'fileGitStage')
+function resetIndexReview(){
+  ++indexEpoch;indexReview.value=undefined;indexBusy.value=false;indexError.value='';indexUnconfirmed.value=false
+}
+function beginIndexReview(operation:IndexOperation){
+  const current=diff.value
+  if(!current||!props.authorized||props.guarded||indexBusy.value||detailBusy.value||navigationBusy.value||
+      !(operation==='stage'?canStage.value:canUnstage.value))return
+  resetIndexReview();indexStatus.value=''
+  indexReview.value={operation,path:current.path,reviewRevision:current.reviewRevision}
+}
+function closeIndexReview(){
+  if(indexBusy.value)return
+  const shouldRefresh=indexUnconfirmed.value
+  resetIndexReview()
+  if(shouldRefresh)refresh()
+}
+async function submitIndexReview(){
+  const review=indexReview.value
+  if(!review||!props.authorized||props.guarded||indexBusy.value||indexUnconfirmed.value||diff.value?.reviewRevision!==review.reviewRevision)return
+  const projectId=props.project.id,epoch=++indexEpoch
+  indexBusy.value=true;indexError.value='';indexStatus.value=''
+  try{
+    const result=await post<Diff>('/projects/'+encodeURIComponent(projectId)+'/files/git/index',review)
+    if(epoch!==indexEpoch||props.project.id!==projectId||!props.authorized)return
+    if(result.path!==review.path||!/^[a-f0-9]{64}$/.test(result.reviewRevision))throw new Error(t('fileGitUnconfirmed'))
+    resetIndexReview()
+    diff.value=result;comparison.value=review.operation==='stage'?'staged':'unstaged'
+    indexStatus.value=t(review.operation==='stage'?'fileGitStagedDone':'fileGitUnstagedDone')
+    void loadNavigation()
+  }catch(error){
+    if(epoch!==indexEpoch)return
+    indexUnconfirmed.value=true;indexError.value=t('fileGitUnconfirmed')+' '+errorMessage(error)
+  }finally{if(epoch===indexEpoch)indexBusy.value=false}
+}
 const editSource=ref<FileText>(),draft=ref(''),saving=ref(false),saveError=ref(''),saveNeedsReload=ref(false),editCopyStatus=ref('')
 type FileOperation='create'|'copy'|'delete-file'|'delete-directory'|'create-directory'|'rename-file'|'rename-directory'
 type OperationReview={operation:FileOperation;directory:string;directoryRevision:string;source?:string;sourceRevision?:string;path?:string;revision?:string}
@@ -153,7 +194,7 @@ async function saveEdit(){
   }finally{if(epoch===editEpoch)saving.value=false}
 }
 function beforeUnload(event:BeforeUnloadEvent){
-  if(dirty.value||saving.value||operationBusy.value){event.preventDefault();event.returnValue=''}
+  if(dirty.value||saving.value||operationBusy.value||indexBusy.value){event.preventDefault();event.returnValue=''}
 }
 let nav:AbortController|undefined,detail:AbortController|undefined
 const endpoint=computed(()=>'/projects/'+encodeURIComponent(props.project.id)+'/files')
@@ -171,10 +212,10 @@ const lines=computed(()=>pair.value?compareLines(pair.value.before.content,pair.
 function errorMessage(error:unknown){return error instanceof Error?error.message:t('fileReviewUnavailable')}
 function cancelDetail(){
   detail?.abort();detail=undefined;detailBusy.value=false
-  selected.value='';text.value=undefined;diff.value=undefined;detailError.value='';copyStatus.value=''
+  selected.value='';text.value=undefined;diff.value=undefined;detailError.value='';copyStatus.value='';indexStatus.value=''
 }
 function clear(){
-  resetEditor();resetOperation();operationStatus.value=''
+  resetEditor();resetOperation();resetIndexReview();operationStatus.value=''
   nav?.abort();nav=undefined;navigationBusy.value=false;list.value=undefined;changes.value=undefined;navigationError.value=''
   cancelDetail();filter.value=''
 }
@@ -327,6 +368,12 @@ onBeforeUnmount(()=>{window.removeEventListener('beforeunload',beforeUnload);cle
             <button :aria-pressed="sideBySide" @click="sideBySide=!sideBySide">{{sideBySide?t('fileReviewInline'):t('fileReviewSide')}}</button>
             <label><input v-model="wrap" type="checkbox"/>{{t('fileReviewWrap')}}</label><button v-if="mode==='files'&&diff.working.present" @click="openFile(selected)">{{t('fileReviewPreview')}}</button>
           </div>
+          <div class="file-review-content-bar file-git-actions">
+            <button v-if="diff.indexEditable" data-testid="workspace-git-stage" :disabled="!canStage||guarded||navigationBusy||detailBusy||indexBusy" @click="beginIndexReview('stage')">{{t('fileGitStage')}}</button>
+            <button v-if="diff.indexEditable" data-testid="workspace-git-unstage" :disabled="!canUnstage||guarded||navigationBusy||detailBusy||indexBusy" @click="beginIndexReview('unstage')">{{t('fileGitUnstage')}}</button>
+            <span v-if="indexStatus" class="muted" role="status">{{indexStatus}}</span>
+            <span v-if="guarded" class="muted">{{t('fileEditGuarded')}}</span>
+          </div>
           <div class="file-review-diff-meta">
             <span><b>{{t(pair.left)}}</b> · {{pair.before.present?pair.before.mode:t('fileReviewAbsent')}}</span>
             <span><b>{{t(pair.right)}}</b> · {{pair.after.present?pair.after.mode:t('fileReviewAbsent')}}</span>
@@ -353,6 +400,18 @@ onBeforeUnmount(()=>{window.removeEventListener('beforeunload',beforeUnload);cle
     </div>
     <footer class="file-review-footer muted">{{t('fileReviewObserved')}} {{t('fileReviewLimit')}}</footer>
   </template>
+  <CreationDialog v-if="indexReview&&authorized" :title="t(indexTitle)" :busy="indexBusy" @close="closeIndexReview">
+    <form class="form-stack" @submit.prevent="submitIndexReview">
+      <p class="muted">{{t(indexReview.operation==='stage'?'fileGitStageNote':'fileGitUnstageNote')}}</p>
+      <code class="file-manage-path">{{indexReview.path}}</code>
+      <p v-if="guarded" class="file-review-error" role="status">{{t('fileEditGuarded')}}</p>
+      <p v-if="indexError" role="alert" class="file-review-error">{{indexError}}</p>
+      <div class="file-review-actions">
+        <button type="button" :disabled="indexBusy" @click="closeIndexReview">{{t('cancel')}}</button>
+        <button class="primary" data-testid="workspace-git-confirm" :disabled="indexBusy||guarded||indexUnconfirmed">{{indexBusy?t('busy'):t(indexTitle)}}</button>
+      </div>
+    </form>
+  </CreationDialog>
   <CreationDialog v-if="operation&&authorized" :title="t(operationTitle)" :busy="operationBusy" @close="closeOperation">
     <form class="form-stack" @submit.prevent="submitOperation">
       <template v-if="destructive">

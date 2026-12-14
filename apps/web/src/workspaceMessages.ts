@@ -1,5 +1,12 @@
 export const workspaceMessages = {
   en: {
+    fileGitStage:"Stage file",
+    fileGitUnstage:"Unstage file",
+    fileGitStageNote:"Stage the reviewed text or deletion for this file only. Existing staged content for this path is replaced by the reviewed working version. The working file is not overwritten.",
+    fileGitUnstageNote:"Restore this path's index entry to HEAD (or remove the new index entry if absent in HEAD). The working file remains unchanged.",
+    fileGitUnconfirmed:"Git index operation refused or unconfirmed. Close this dialog and refresh the Git status before retrying.",
+    fileGitStagedDone:"File staged",
+    fileGitUnstagedDone:"File unstaged",
     fileManageNewFolder:"New folder",
     fileManageRenameFile:"Rename file",
     fileManageRenameFolder:"Rename empty folder",
@@ -115,6 +122,13 @@ export const workspaceMessages = {
     workspaceSessionLabel:'Session', workspaceAppearance:'Appearance', workspaceThemeSystem:'Follow system', workspaceThemePreview:'Theme preview', workspaceConfigure:'Configure agents'
   },
   zh: {
+    fileGitStage:"暂存文件",
+    fileGitUnstage:"取消暂存",
+    fileGitStageNote:"只暂存已审阅的当前文件文本或删除状态。该路径原暂存内容由已审阅的工作区版本替换，不覆盖工作区文件。",
+    fileGitUnstageNote:"将此路径的暂存区恢复至 HEAD；若 HEAD 中不存在此文件，则移除新暂存条目。工作区文件保持不变。",
+    fileGitUnconfirmed:"Git 索引操作被拒绝或尚未确认。请关闭此窗口，刷新 Git 状态后再操作。",
+    fileGitStagedDone:"文件已暂存",
+    fileGitUnstagedDone:"已取消暂存",
     fileManageNewFolder:"新建文件夹",
     fileManageRenameFile:"重命名文件",
     fileManageRenameFolder:"重命名空文件夹",

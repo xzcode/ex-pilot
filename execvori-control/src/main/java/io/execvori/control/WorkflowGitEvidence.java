@@ -198,12 +198,9 @@ public final class WorkflowGitEvidence {
                 String raw = git.inputText(content, emptyHooks, "hash-object", "--stdin", "--no-filters").strip();
                 if (!raw.matches("[a-f0-9]{40}|[a-f0-9]{64}")) throw conflict("Git returned an invalid blob identity");
                 if (operation.equals("stage")) {
-                    // Refuse configured filter attributes; compare the normal Git conversion
-                    // with the raw reviewed bytes. Do not silently stage transformed content.
-                    git.requireNoFilterAttribute(path);
-                    String converted = git.inputText(content, emptyHooks, "hash-object", "--stdin", "--path=" + path).strip();
-                    if (!raw.equals(converted))
-                        throw conflict("Git would transform the reviewed text (for example CRLF or encoding); use your Git client for this file");
+                    // Refuse ambiguous conversion policies without ever running a
+                    // filter-aware Git hash command.
+                    git.requireRawTextPolicy(path, target.content());
                     object = git.inputText(content, emptyHooks, "hash-object", "-w", "--stdin", "--no-filters").strip();
                     if (!raw.equals(object)) throw conflict("The written blob identity did not match the reviewed content");
                 } else {
@@ -548,11 +545,35 @@ public final class WorkflowGitEvidence {
             }
         }
 
-        private void requireNoFilterAttribute(String path) {
-            List<String> fields = zeroSeparated(text("check-attr", "-z", "filter", "--", path));
-            if (fields.size() != 3 || !fields.get(0).equals(path) || !fields.get(1).equals("filter")
-                    || !Set.of("unspecified", "unset").contains(fields.get(2)))
-                throw conflict("Configured file filters require your own Git client");
+        private void requireRawTextPolicy(String path, String content) {
+            List<String> names = List.of("filter", "working-tree-encoding", "ident", "text", "eol", "crlf");
+            List<String> fields = zeroSeparated(text("check-attr", "-z", "filter", "working-tree-encoding", "ident", "text", "eol", "crlf", "--", path));
+            if (fields.size() != names.size() * 3) throw conflict("Cannot establish the selected file's Git attributes");
+            Map<String,String> values = new java.util.LinkedHashMap<>();
+            for (int i = 0; i < names.size(); i++) {
+                if (!fields.get(i * 3).equals(path) || !fields.get(i * 3 + 1).equals(names.get(i)))
+                    throw conflict("Cannot establish the selected file's Git attributes");
+                values.put(names.get(i), fields.get(i * 3 + 2));
+            }
+            for (String key : List.of("filter", "working-tree-encoding", "ident")) {
+                if (!Set.of("unspecified", "unset").contains(values.get(key)))
+                    throw conflict("Configured Git filters, encoding or ident transformations require your own Git client");
+            }
+            // LF-only content has no CRLF bytes for a clean conversion to remove.
+            // For any CR bytes, require an explicit non-converting policy rather
+            // than guessing at Git's text/auto, existing-index or autocrlf behavior.
+            if (content.indexOf('\r') >= 0) {
+                CommandResult automatic = command("config", "--get", "core.autocrlf");
+                boolean plain = (automatic.exit() == 1 || (automatic.exit() == 0 && automatic.output().strip().equalsIgnoreCase("false")))
+                        && values.get("text").equals("unspecified")
+                        && Set.of("unspecified", "unset").contains(values.get("eol"))
+                        && Set.of("unspecified", "unset").contains(values.get("crlf"));
+                boolean explicitlyRaw = values.get("text").equals("unset")
+                        && Set.of("unspecified", "unset").contains(values.get("eol"))
+                        && Set.of("unspecified", "unset").contains(values.get("crlf"));
+                if (!plain && !explicitlyRaw)
+                    throw conflict("The reviewed CR/CRLF bytes may require Git conversion; use your Git client");
+            }
         }
 
         private String inputText(byte[] input, Path hooks, String... args) {
