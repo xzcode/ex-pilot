@@ -1,5 +1,6 @@
 export const workspaceMessages = {
   en: {
+    composerImport:'Import text file',composerImportChoose:'Choose a UTF-8 text file',composerImportNote:'Review the text below before inserting it into your task draft. The file itself is not uploaded. The inserted text is sent and retained like any other task prompt only when you send the task. Do not import secrets.',composerImportPreview:'Text to insert',composerImportInsert:'Insert into draft',composerImportRead:'Reading text…',composerImportInvalid:'Choose a supported, non-empty UTF-8 text file. Images, PDF, Office and binary files are not supported by text import.',composerImportLimit:'The combined prompt would exceed the existing task input limit (16,384 UTF-16 code units or 64 KiB JSON). Shorten the draft or choose a smaller file.',composerImportReadError:'The file could not be read.',
     fileEditManual:"Local file review and manual save",
     fileEditOpen:"Edit text file",
     fileEditRevision:"Original revision",
@@ -98,6 +99,7 @@ export const workspaceMessages = {
     workspaceSessionLabel:'Session', workspaceAppearance:'Appearance', workspaceThemeSystem:'Follow system', workspaceThemePreview:'Theme preview', workspaceConfigure:'Configure agents'
   },
   zh: {
+    composerImport:'导入文本文件',composerImportChoose:'选择 UTF-8 文本文件',composerImportNote:'确认下方文本后再插入任务草稿。不会上传原始文件；插入的文本仅在你发送任务时按普通任务提示词发送和保存。请勿导入密钥等敏感信息。',composerImportPreview:'待插入文本',composerImportInsert:'插入草稿',composerImportRead:'正在读取文本…',composerImportInvalid:'请选择非空、受支持的 UTF-8 文本文件。文本导入不支持图片、PDF、Office 和二进制文件。',composerImportLimit:'合并后的提示词将超过现有任务输入限制（16,384 个 UTF-16 代码单元或 64 KiB JSON）。请缩短草稿或选择较小文件。',composerImportReadError:'无法读取文件。',
     fileEditManual:"本地文件审阅与手动保存",
     fileEditOpen:"编辑文本文件",
     fileEditRevision:"原始文件版本",

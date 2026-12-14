@@ -17,6 +17,7 @@ import AboutDialog from './AboutDialog.vue'
 import AppearanceDialog from './AppearanceDialog.vue'
 import CreationDialog from './CreationDialog.vue'
 import AgentPicker from './AgentPicker.vue'
+import ComposerTextImport from './ComposerTextImport.vue'
 import { chooseNativePath, nativeChooserAvailable } from './nativeChooser'
 const WorkbenchPanel=defineAsyncComponent(()=>import('./WorkbenchPanel.vue'))
 import ChatTranscript from './ChatTranscript.vue'
@@ -1261,6 +1262,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
                 </div>
                 <div class="composer-bottom" style="flex-wrap:wrap;justify-content:space-between">
                   <AgentPicker v-if="session.runtimeId!=='remote'" :key="session.id" :current-runtime="session.runtimeId" :pending-runtime="switchModel?followupRuntime:undefined" :runtimes="conversationRuntimes" :catalog="workbench" :disabled="pickerBlocked" @choose="chooseComposerRuntime" @configure="openAgentSetup" @manage="showWorkbench=true"/>
+                  <ComposerTextImport :key="session.id" v-model="prompt" :disabled="busy || pendingExecution || (switchModel&&!!followupContext)"/>
                   <span class="composer-shortcut">{{t('workspaceShortcut')}}</span>
                   <label v-if="session.runtimeId==='stub'" class="inline-label">{{t('scenario')}}<select v-model="scenario"><option value="normal">{{t('normal')}}</option><option value="approval">{{t('approval')}}</option><option value="wait">{{t('wait')}}</option></select></label>
                   <button class="primary" :disabled="!canSubmitComposer"><WorkspaceIcon name="send" :size="16" />{{t('startRun')}}</button>
