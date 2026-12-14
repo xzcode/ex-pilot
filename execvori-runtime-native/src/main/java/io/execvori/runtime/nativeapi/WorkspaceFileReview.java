@@ -14,7 +14,7 @@ public final class WorkspaceFileReview {
     private WorkspaceFileReview() { }
 
     public record Entry(String name, String type) { }
-    public record Directory(String path, List<Entry> entries, boolean truncated, String revision, boolean empty, boolean manageable) {
+    public record Directory(String path, List<Entry> entries, boolean truncated, String revision, boolean empty, boolean manageable, boolean nativeDirectoryOperations) {
         public Directory { entries = List.copyOf(entries); }
     }
     public record Text(String path, boolean present, long bytes, long modified, String mode, String content,
@@ -46,7 +46,7 @@ public final class WorkspaceFileReview {
         boolean manageable;
         try { NativeWorkspace.validatePath(path, true, true); manageable = true; }
         catch (IOException unsupported) { manageable = false; }
-        return new Directory(path, result, truncated, after.revision(), after.empty(), manageable);
+        return new Directory(path, result, truncated, after.revision(), after.empty(), manageable, manageable && PosixDirectoryOperations.supported());
     }
 
     public static Text read(Path workspace, String path, boolean allowMissing) throws IOException {
@@ -110,6 +110,30 @@ public final class WorkspaceFileReview {
         var files = new NativeWorkspace(workspace, MAX_TEXT_BYTES);
         if (!files.deleteEmptyFolder(path, expectedRevision)) return null;
         return new Mutation("delete-directory", path);
+    }
+
+    public static Mutation createDirectory(Path workspace, String directory, String directoryRevision, String name) throws IOException {
+        requireRevision(directoryRevision);
+        var files = new NativeWorkspace(workspace, MAX_TEXT_BYTES);
+        try { return new Mutation("create-directory", files.createFolder(directory, directoryRevision, name)); }
+        catch (NativeWorkspace.RevisionChanged changed) { return null; }
+    }
+
+    public static Mutation renameFile(Path workspace, String path, String expectedRevision, String name) throws IOException {
+        requireRevision(expectedRevision);
+        NativeWorkspace.validatePath(path, true, false);
+        var files = new NativeWorkspace(workspace, MAX_TEXT_BYTES);
+        var value = files.optionalSnapshot(path);
+        if (value == null || !revision(workspace, value).equals(expectedRevision)) return null;
+        try { return new Mutation("rename-file", files.renameReviewedText(value, name)); }
+        catch (NativeWorkspace.RevisionChanged changed) { return null; }
+    }
+
+    public static Mutation renameDirectory(Path workspace, String path, String expectedRevision, String name) throws IOException {
+        requireRevision(expectedRevision);
+        var files = new NativeWorkspace(workspace, MAX_TEXT_BYTES);
+        try { return new Mutation("rename-directory", files.renameEmptyFolder(path, expectedRevision, name)); }
+        catch (NativeWorkspace.RevisionChanged changed) { return null; }
     }
 
     private static void requireRevision(String value) {

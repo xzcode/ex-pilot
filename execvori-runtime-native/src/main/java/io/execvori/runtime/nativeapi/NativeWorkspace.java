@@ -259,6 +259,84 @@ final class NativeWorkspace {
         }
     }
 
+    private Path nativeParent(Path relative) { return relative == null ? root : root.resolve(relative); }
+
+    private Path newChild(String supplied, String name) throws IOException {
+        Path parent = relative(supplied, true, true);
+        Path target = relative(supplied.equals(".") ? name : supplied + "/" + name, true, false);
+        if (name.indexOf('/') >= 0 || !Objects.equals(parent, target.getParent()))
+            throw new IOException("Choose a single new entry name");
+        return target;
+    }
+
+    String createFolder(String supplied, String expectedDirectory, String name) throws IOException {
+        Path target = newChild(supplied, name);
+        Path parentPath = target.getParent();
+        try (Directory parent = directory(parentPath);
+             PosixDirectoryOperations operations = PosixDirectoryOperations.open(nativeParent(parentPath), parent.key)) {
+            if (!folderRevision(supplied, parentPath, parent).equals(expectedDirectory)) throw new RevisionChanged();
+            operations.verify(nativeParent(parentPath), parent.key);
+            checkParent(parentPath, parent.key);
+            operations.mkdir(name);
+            try (Directory created = directory(target)) {
+                if (created.stream.iterator().hasNext())
+                    throw new IOException("New folder is no longer empty; refresh before retrying");
+                checkParent(target, created.key);
+            }
+            checkParent(parentPath, parent.key);
+            return target.toString().replace('\\', '/');
+        }
+    }
+
+    String renameReviewedText(Snapshot expected, String name) throws IOException {
+        Path source = relative(expected.relative(), true, false);
+        Path parentPath = source.getParent();
+        String parentName = parentPath == null ? "." : parentPath.toString().replace('\\', '/');
+        Path target = newChild(parentName, name);
+        if (source.equals(target) || !expected.exists()) throw new IOException("A distinct destination is required");
+        try (Directory parent = directory(parentPath);
+             PosixDirectoryOperations operations = PosixDirectoryOperations.open(nativeParent(parentPath), parent.key)) {
+            if (!expected.equals(snapshot(parent, source, true, true))) throw new RevisionChanged();
+            requireOrdinaryEditMode(source);
+            operations.verify(nativeParent(parentPath), parent.key);
+            if (!expected.equals(snapshot(parent, source, true, true))) throw new RevisionChanged();
+            operations.renameExclusive(source.getFileName().toString(), name);
+            Snapshot moved = snapshot(parent, target, true);
+            if (!Objects.equals(expected.fileKey(), moved.fileKey()) || !expected.content().equals(moved.content())
+                    || !expected.permissions().equals(moved.permissions()) || snapshot(parent, source, true, true).exists())
+                throw new IOException("Rename outcome changed; inspect both names before retrying");
+            checkParent(parentPath, parent.key);
+            return moved.relative();
+        }
+    }
+
+    String renameEmptyFolder(String supplied, String expectedRevision, String name) throws IOException {
+        Path source = relative(supplied, true, false);
+        Path parentPath = source.getParent();
+        String parentName = parentPath == null ? "." : parentPath.toString().replace('\\', '/');
+        Path target = newChild(parentName, name);
+        if (source.equals(target)) throw new IOException("A distinct destination is required");
+        try (Directory parent = directory(parentPath); Directory opened = directory(source);
+             PosixDirectoryOperations operations = PosixDirectoryOperations.open(nativeParent(parentPath), parent.key)) {
+            if (!folderRevision(supplied, source, opened).equals(expectedRevision) || opened.stream.iterator().hasNext())
+                throw new RevisionChanged();
+            operations.verify(nativeParent(parentPath), parent.key);
+            checkParent(source, opened.key);
+            var actual = parent.stream.getFileAttributeView(source.getFileName(), BasicFileAttributeView.class,
+                    LinkOption.NOFOLLOW_LINKS).readAttributes();
+            if (!actual.isDirectory() || !Objects.equals(actual.fileKey(), opened.key)) throw new RevisionChanged();
+            operations.renameExclusive(source.getFileName().toString(), name);
+            try (Directory moved = directory(target)) {
+                if (!Objects.equals(moved.key, opened.key) || moved.stream.iterator().hasNext()
+                        || !Files.notExists(root.resolve(source), LinkOption.NOFOLLOW_LINKS))
+                    throw new IOException("Folder rename outcome changed; inspect both names");
+                checkParent(target, moved.key);
+            }
+            checkParent(parentPath, parent.key);
+            return target.toString().replace('\\', '/');
+        }
+    }
+
     List<Entry> list(String supplied, int limit) throws IOException {
         Path relative = relative(supplied, false, true);
         List<Entry> entries = new ArrayList<>();

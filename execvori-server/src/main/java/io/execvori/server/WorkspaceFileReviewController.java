@@ -87,9 +87,10 @@ class WorkspaceFileReviewController {
         if (body == null || !body.isObject()) throw new IllegalArgumentException("Provide a file operation object");
         String operation = field(body, "operation");
         Set<String> required = switch (operation) {
-            case "create" -> Set.of("operation", "directory", "directoryRevision", "name");
+            case "create", "create-directory" -> Set.of("operation", "directory", "directoryRevision", "name");
             case "copy" -> Set.of("operation", "directory", "directoryRevision", "name", "source", "sourceRevision");
             case "delete-file", "delete-directory" -> Set.of("operation", "path", "revision", "confirmation");
+            case "rename-file", "rename-directory" -> Set.of("operation", "path", "revision", "name");
             default -> throw new IllegalArgumentException("Unsupported file operation");
         };
         if (body.size() != required.size() || !required.stream().allMatch(body::has))
@@ -102,6 +103,9 @@ class WorkspaceFileReviewController {
             try {
                 result = switch (operation) {
                     case "create" -> WorkspaceFileReview.create(root, field(body, "directory"), field(body, "directoryRevision"), field(body, "name"));
+                    case "create-directory" -> WorkspaceFileReview.createDirectory(root, field(body, "directory"), field(body, "directoryRevision"), field(body, "name"));
+                    case "rename-file" -> WorkspaceFileReview.renameFile(root, field(body, "path"), field(body, "revision"), field(body, "name"));
+                    case "rename-directory" -> WorkspaceFileReview.renameDirectory(root, field(body, "path"), field(body, "revision"), field(body, "name"));
                     case "copy" -> WorkspaceFileReview.copy(root, field(body, "directory"), field(body, "directoryRevision"), field(body, "name"),
                             field(body, "source"), field(body, "sourceRevision"));
                     case "delete-file" -> WorkspaceFileReview.deleteFile(root, field(body, "path"), field(body, "revision"));
