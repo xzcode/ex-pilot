@@ -203,7 +203,7 @@ function toggleProjectTools(){projectToolsOpen.value=!projectToolsOpen.value;if(
 function dismissProjectTools(event:MouseEvent){if(projectToolsOpen.value&&event.target instanceof Node&&!projectToolsElement.value?.contains(event.target))projectToolsOpen.value=false}
 function workspaceKey(event:KeyboardEvent){
   if(event.key==='Escape'&&projectToolsOpen.value){projectToolsOpen.value=false;projectToolsButton.value?.focus()}
-  if(event.isComposing||event.repeat||!(event.metaKey||event.ctrlKey)||!event.shiftKey||busy.value||showProject.value||showSession.value||showAbout.value||showAppearance.value)return
+  if(event.isComposing||event.repeat||!(event.metaKey||event.ctrlKey)||!event.shiftKey||busy.value||showProject.value||showSession.value||showAbout.value||showAppearance.value||document.querySelector('dialog[open]'))return
   if(event.key.toLowerCase()==='p'&&project.value){event.preventDefault();toggleProjectTools();if(projectToolsOpen.value)void nextTick(()=>projectToolsElement.value?.querySelector<HTMLButtonElement>('nav button:not(:disabled)')?.focus())}
 }
 function useSuggestion(key:MessageKey){prompt.value=t(key);void nextTick(()=>promptInput.value?.focus())}
@@ -1167,7 +1167,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
 
             </div>
             <div v-if="projectView==='files'" class="project-page file-review-page">
-              <WorkspaceFilesPanel :key="project.id" :project="project" :authorized="!!grant?.authorized" @open-authorization="openProjectView('workspace')" />
+              <WorkspaceFilesPanel :key="project.id" :project="project" :authorized="!!grant?.authorized" :guarded="!!guard||pendingExecution" @open-authorization="openProjectView('workspace')" />
             </div>
             <div v-show="projectView==='context'" class="project-page">
           <section v-if="grant?.authorized" class="context-panel" :aria-label="t('contextTitle')">
