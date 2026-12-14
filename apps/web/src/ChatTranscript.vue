@@ -4,11 +4,14 @@ import type { ExecutionEvent } from './api'
 import { usePreferences, formatDate } from './preferences'
 import { chatMessages } from './chatMessages'
 import SafeMarkdown from './SafeMarkdown'
+import RunImageHistory from './RunImageHistory.vue'
 import './chat.css'
 
 const props = withDefaults(defineProps<{
   events: ExecutionEvent[]
   prompt: string
+  runId?: string
+  sessionId?: string
   state: string
   windowed?: boolean
   cancellationRequested?: boolean
@@ -126,6 +129,7 @@ async function copyMessage(id:string, value:string) {
           </button>
         </header>
         <div class="chat-user-text">{{prompt}}</div>
+        <RunImageHistory v-if="runId&&sessionId" :key="runId" :run-id="runId" :session-id="sessionId"/>
         <p v-if="copied?.id==='prompt'" class="chat-copy-feedback" role="status">{{copied.ok?t('chatCopied'):t('chatCopyFailed')}}</p>
       </article>
 

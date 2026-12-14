@@ -1,0 +1,100 @@
+import {test,expect} from '@playwright/test'
+import {spawn,execFileSync,type ChildProcess} from 'node:child_process'
+import {mkdtemp,mkdir,rm,readFile,realpath} from 'node:fs/promises'
+import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {tmpdir} from 'node:os'
+import {once} from 'node:events'
+import {createHash} from 'node:crypto'
+import {serverJar} from './support/server'
+import type {Project,Session,SessionAttachment,ManagedRun} from '../src/api'
+import {validImageReferences,validImageSelection} from '../src/imageInputs'
+
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGOQKDiAFTEMLQkA4JlSASnjAZQAAAAASUVORK5CYII=','base64')
+const digest=createHash('sha256').update(png).digest('hex')
+let server:ChildProcess|undefined,folder:string,workspace:string,base='',log=''
+let project:Project,first:Session,second:Session
+async function api<T>(path:string,body?:unknown):Promise<T>{
+  const response=await fetch(base+'/api/v1'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+  if(!response.ok)throw new Error('Image input fixture: '+path+' '+response.status+' '+await response.text())
+  return response.json()
+}
+test.beforeAll(async()=>{
+  folder=await mkdtemp(join(tmpdir(),'ex-pilot-image-input-'))
+  await mkdir(join(folder,'workspace'));workspace=await realpath(join(folder,'workspace'))
+  execFileSync('git',['init','--quiet',workspace])
+  const root=fileURLToPath(new URL('../../../',import.meta.url))
+  const report=await readFile(join(root,'execvori-runtime-codex/target/surefire-reports/TEST-io.execvori.runtime.codex.CodexRuntimeTest.xml'),'utf8')
+  const cp=report.match(/<property name="java.class.path" value="([^"]+)"/)?.[1]?.replaceAll('&amp;','&').replaceAll('&quot;','"').replaceAll('&lt;','<').replaceAll('&gt;','>')
+  if(!cp)throw new Error('Run the Maven Codex tests before the browser image fixture')
+  const java=process.env.JAVA_HOME?join(process.env.JAVA_HOME,'bin','java'):'java'
+  const argumentsList=['-cp',cp,'io.execvori.runtime.codex.CodexProcessFixture','image-input',workspace]
+  server=spawn(java,['-jar',serverJar,'--server.address=127.0.0.1','--server.port=0',
+    '--execvori.database.path='+join(folder,'images.db'),'--execvori.codex.enabled=true',
+    '--execvori.codex.executable='+java,
+    ...argumentsList.map((value,i)=>'--execvori.codex.arguments['+i+']='+value)],{stdio:['ignore','pipe','pipe']})
+  server.stdout?.on('data',chunk=>{log+=chunk.toString()});server.stderr?.on('data',chunk=>{log+=chunk.toString()})
+  const deadline=Date.now()+45_000
+  while(Date.now()<deadline){
+    if(server.exitCode!==null)throw new Error('Image server exited: '+log)
+    const port=log.match(/Netty started on port (\d+)/)?.[1]
+    if(port){const url='http://127.0.0.1:'+port;try{if((await fetch(url+'/actuator/health')).ok){base=url;break}}catch{/* startup */}}
+    await new Promise(resolve=>setTimeout(resolve,150))
+  }
+  if(!base)throw new Error('Image server not ready: '+log)
+  project=await api<Project>('/projects',{name:'Image input workspace',workspace})
+  await api('/projects/'+project.id+'/execution-authorization',{workspace,authorized:true})
+  first=await api<Session>('/sessions',{projectId:project.id,runtimeId:'codex'})
+  second=await api<Session>('/sessions',{projectId:project.id,runtimeId:'stub'})
+})
+test.afterAll(async()=>{
+  if(server&&server.exitCode===null&&server.signalCode===null){const done=once(server,'exit');server.kill('SIGTERM');const force=setTimeout(()=>server?.kill('SIGKILL'),10_000);try{await done}finally{clearTimeout(force)}}
+  if(folder)await rm(folder,{recursive:true,force:true})
+})
+test('reviewed images follow only the selected session and reach Codex as original bytes',async({page})=>{
+  await page.setViewportSize({width:1440,height:900});await page.goto(base)
+  await page.locator('.sidebar .nav-item').filter({hasText:'Image input workspace'}).click()
+  await page.locator('.sidebar .nav-item').filter({hasText:first.id.slice(0,8)}).click()
+  const composer=page.locator('.composer>form>textarea')
+  await composer.fill('Describe this image.')
+  await page.getByTestId('open-session-attachments').click()
+  const dialog=page.getByRole('dialog',{name:'Session attachments',exact:true})
+  await dialog.getByTestId('attachment-choose').setInputFiles({name:'review.png',mimeType:'image/png',buffer:png})
+  await dialog.getByTestId('attachment-upload').click()
+  const stored=dialog.getByTestId('attachment-stored')
+  await expect(stored).toHaveCount(1)
+  await stored.getByTestId('attachment-use-in-task').click()
+  await expect(stored.getByTestId('attachment-use-in-task')).toHaveAttribute('aria-pressed','true')
+  await dialog.getByRole('button',{name:'Close',exact:true}).click()
+  const draft=page.getByTestId('draft-images')
+  await expect(draft).toContainText('review.png')
+  await expect(draft.locator('img')).toHaveAttribute('src',/^data:image\/png;base64,/)
+  expect(await api<ManagedRun[]>('/runs?sessionId='+first.id)).toHaveLength(0)
+  await page.locator('.sidebar .nav-item').filter({hasText:second.id.slice(0,8)}).click()
+  await expect(draft).toHaveCount(0)
+  await page.locator('.sidebar .nav-item').filter({hasText:first.id.slice(0,8)}).click()
+  await expect(draft).toContainText('review.png')
+  await expect(composer).toHaveValue('Describe this image.')
+  await composer.press('Control+Enter')
+  await expect(page.locator('.chat-workspace')).toHaveAttribute('data-run-state','SUCCEEDED',{timeout:30000})
+  await expect(draft).toHaveCount(0)
+  const history=page.getByTestId('run-images')
+  await expect(history).toContainText('review.png')
+  await expect(history.locator('img')).toHaveAttribute('src',/^data:image\/png;base64,/)
+  expect(await readFile(join(workspace,'image-sha256'),'utf8')).toBe(digest)
+  const runs=await api<ManagedRun[]>('/runs?sessionId='+first.id)
+  expect(runs).toHaveLength(1)
+  const images=await api<SessionAttachment[]>('/runs/'+runs[0].run.id+'/attachments')
+  expect(images).toHaveLength(1);expect(images[0].sha256).toBe(digest)
+  expect(await api<SessionAttachment[]>('/sessions/'+second.id+'/attachments')).toHaveLength(0)
+})
+test('image reference and metadata validation reject duplicates and cross-session data',()=>{
+  const id='c4a8aa3f-7b72-4b61-bd65-51c7e9b448b9',sha256='0'.repeat(64)
+  const item={sessionId:'session-a',id,name:'a.png',declaredMediaType:'image/png',sha256,sizeBytes:50,createdAt:''}
+  expect(validImageReferences([{id,sha256}])).toBe(true)
+  expect(validImageReferences([{id,sha256},{id,sha256}])).toBe(false)
+  expect(validImageReferences([{id,sha256,extra:'no'}])).toBe(false)
+  expect(validImageSelection([item],'session-a')).toBe(true)
+  expect(validImageSelection([item],'session-b')).toBe(false)
+  expect(validImageSelection([{...item,sizeBytes:512*1024+1}],'session-a')).toBe(false)
+})

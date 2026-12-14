@@ -7,6 +7,9 @@ import { usePreferences, formatDate as date, type MessageKey } from './preferenc
 import WorkspaceIcon from './WorkspaceIcon.vue'
 import WorkspaceFilesPanel from './WorkspaceFilesPanel.vue'
 import SessionAttachments from './SessionAttachments.vue'
+import ImageInputCards from './ImageInputCards.vue'
+import {imageReferences,validImageSelection} from './imageInputs'
+import type {SessionAttachment} from './api'
 import WorkspaceSplitter from './WorkspaceSplitter.vue'
 import WorkflowPanel from './WorkflowPanel.vue'
 import EngineeringPanel from './EngineeringPanel.vue'
@@ -106,6 +109,7 @@ const history = ref<ExecutionEvent[] | null>(null), historyAfter = ref(0)
 const artifact = ref<Artifact>(), content = ref('')
 const projectOffset = ref(0), sessionOffset = ref(0), runOffset = ref(0)
 const name = ref(''), workspace = ref(''), runtime = ref('stub'), prompt = ref(''), scenario = ref('normal'), confirmPath = ref('')
+const taskImages=ref<SessionAttachment[]>([])
 const showProject = ref(false), showSession = ref(false), showGrant = ref(false)
 const canChooseNative=nativeChooserAvailable(), choosingFolder=ref(false), folderError=ref(''), manualPath=ref(!canChooseNative)
 let folderEpoch=0
@@ -138,9 +142,16 @@ const harnessSupported = computed(() => !!session.value && (session.value.runtim
 const harnessCanExecute = computed(() => harnessSupported.value && !isEngineeringSession.value && (session.value?.runtimeId === 'stub' || (!!grant.value?.authorized && !guard.value)))
 const conversationRuntimes = computed(() => availableLocal.value.filter(r=>conversationKinds.has(workbench.value?.profiles.find(p=>p.runtimeId===r.id)?.baseRuntimeId ?? r.id)))
 const pickerBlocked = computed(()=>busy.value||pendingExecution.value||isEngineeringSession.value||session.value?.runtimeId==='remote'||isWorkflowRun.value||!!(selected.value&&!terminal(selected.value.run.state)))
+const allowTaskImages=computed(()=>!!session.value&&!isEngineeringSession.value&&session.value.runtimeId!=='remote'&&capabilities(session.value.runtimeId).includes('IMAGE_INPUT'))
+function updateTaskImages(items:SessionAttachment[]){
+  if(!session.value||busy.value||pendingExecution.value||!allowTaskImages.value||!validImageSelection(items,session.value.id))return
+  taskImages.value=[...items]
+}
+function removeTaskImage(id:string){if(!busy.value&&!pendingExecution.value)taskImages.value=taskImages.value.filter(item=>item.id!==id)}
 const sendBlockReason = computed<MessageKey|''>(()=>{
   if(pendingExecution.value)return 'workspaceSendPending'
   if(switchModel.value&&followupContext.value)return 'workspaceSwitchReview'
+  if(taskImages.value.length&&(!allowTaskImages.value||!session.value||!validImageSelection(taskImages.value,session.value.id)))return 'imagesUnsupported'
   if(session.value?.runtimeId!=='stub'){
     if(guard.value)return 'workspaceSendGuard'
     if(!grant.value?.authorized)return 'workspaceSendUnauthorized'
@@ -240,7 +251,7 @@ watch(()=>[managementView.value,projectView.value] as const,([view,page],[previo
 type SessionTab={project:Project;session:Session;draft:boolean}
 const openTabs=ref<SessionTab[]>([])
 type TabSnapshot={
-  prompt:string;scenario:string;runs:ManagedRun[];runOffset:number;selected?:ManagedRun;
+  prompt:string;taskImages:SessionAttachment[];scenario:string;runs:ManagedRun[];runOffset:number;selected?:ManagedRun;
   events:ExecutionEvent[];transcriptEvents:ExecutionEvent[];transcriptWindowed:boolean;transcriptCharacters:number;cursor:number;
   approvals:Approval[];artifacts:Artifact[];checkpoint?:CheckpointStatus;artifact?:Artifact;content:string;
   history:ExecutionEvent[]|null;historyAfter:number;runUserPrompt?:string;harnessUserPrompt?:string;
@@ -251,11 +262,11 @@ const tabSnapshots=new Map<string,TabSnapshot>()
 function rememberTab(){
   const id=session.value?.id;if(!id||!project.value||session.value?.projectId!==project.value.id)return
   const tab=openTabs.value.find(item=>item.session.id===id)
-  if(tab)tab.draft=!!prompt.value.trim()||!!followupPrompt.value.trim()
+  if(tab)tab.draft=!!prompt.value.trim()||!!followupPrompt.value.trim()||!!taskImages.value.length
   const hidden=hiddenConversation?.sessionId===id&&hiddenConversation?.runId===selected.value?.run.id?hiddenConversation:undefined
   const visible=!!conversationScroll.value?.clientHeight
   tabSnapshots.set(id,{
-    prompt:prompt.value,scenario:scenario.value,runs:runs.value,runOffset:runOffset.value,selected:selected.value,
+    prompt:prompt.value,taskImages:[...taskImages.value],scenario:scenario.value,runs:runs.value,runOffset:runOffset.value,selected:selected.value,
     events:events.value,transcriptEvents:transcriptEvents.value,transcriptWindowed:transcriptWindowed.value,transcriptCharacters,cursor:cursor.value,
     approvals:approvals.value,artifacts:artifacts.value,checkpoint:checkpoint.value,artifact:artifact.value,content:content.value,
     history:history.value,historyAfter:historyAfter.value,runUserPrompt:runUserPrompt.value,harnessUserPrompt:harnessUserPrompt.value,
@@ -265,7 +276,7 @@ function rememberTab(){
   })
 }
 function restoreTab(snapshot:TabSnapshot){
-  prompt.value=snapshot.prompt;scenario.value=snapshot.scenario;runs.value=snapshot.runs;runOffset.value=snapshot.runOffset;selected.value=snapshot.selected
+  prompt.value=snapshot.prompt;taskImages.value=[...snapshot.taskImages];scenario.value=snapshot.scenario;runs.value=snapshot.runs;runOffset.value=snapshot.runOffset;selected.value=snapshot.selected
   events.value=snapshot.events;transcriptEvents.value=snapshot.transcriptEvents;transcriptWindowed.value=snapshot.transcriptWindowed;transcriptCharacters=snapshot.transcriptCharacters;cursor.value=snapshot.cursor
   approvals.value=snapshot.approvals;artifacts.value=snapshot.artifacts;checkpoint.value=snapshot.checkpoint;artifact.value=snapshot.artifact;content.value=snapshot.content
   history.value=snapshot.history;historyAfter.value=snapshot.historyAfter;runUserPrompt.value=snapshot.runUserPrompt;harnessUserPrompt.value=snapshot.harnessUserPrompt
@@ -275,7 +286,7 @@ function restoreTab(snapshot:TabSnapshot){
   // Review checkboxes require a fresh decision after navigation; never cache authority.
   confirmedStopped.value=false;workspaceReviewed.value=false;followupReviewed.value=false
 }
-function tabHasDraft(id:string){return session.value?.id===id?!!prompt.value.trim()||!!followupPrompt.value.trim():openTabs.value.find(tab=>tab.session.id===id)?.draft}
+function tabHasDraft(id:string){return session.value?.id===id?!!prompt.value.trim()||!!followupPrompt.value.trim()||!!taskImages.value.length:openTabs.value.find(tab=>tab.session.id===id)?.draft}
 let tabNavigation=0
 function selectionVersion(){return [projectEpoch,sessionEpoch,runEpoch,managementEpoch,projectView.value].join(':')}
 async function navigateSelection(step:()=>Promise<void>){
@@ -342,6 +353,7 @@ function capabilityLabel(value: string) {
     case 'TOOL_EVENTS': return t('capTools')
     case 'WORKSPACE_EXECUTION': return t('capWorkspace')
     case 'REMOTE_EXECUTION': return t('capRemote')
+    case 'IMAGE_INPUT': return t('capImageInput')
     case 'MCP_TOOLS': return t('capMcp')
     case 'SKILLS': return t('capSkills')
     case 'REPOSITORY_INSTRUCTIONS': return t('capRepository')
@@ -383,7 +395,7 @@ function clearRun() {
   checkpoint.value = undefined; confirmedStopped.value = false; workspaceReviewed.value = false
   history.value = null; historyAfter.value = 0; artifact.value = undefined; content.value = ''; connection.value = 'connecting'
 }
-function clearSession() { ++sessionEpoch; ++runListEpoch; session.value = undefined; runs.value = []; runOffset.value = 0; clearRun() }
+function clearSession() { ++sessionEpoch; ++runListEpoch; taskImages.value=[]; session.value = undefined; runs.value = []; runOffset.value = 0; clearRun() }
 async function loadProjects(offset = projectOffset.value) {
   const seq = ++projectListEpoch
   const items = await get<Project[]>('/projects?limit=' + PAGE + '&offset=' + offset)
@@ -443,7 +455,7 @@ async function chooseSession(s: Session) {
   rememberTab()
   const epoch = ++sessionEpoch
   const cached=tabSnapshots.get(s.id)
-  clearRun(); session.value = s; scenario.value = 'normal'; prompt.value = ''; runs.value = []; runOffset.value = 0
+  clearRun(); session.value = s; scenario.value = 'normal'; prompt.value = ''; taskImages.value=[]; runs.value = []; runOffset.value = 0
   if (!openTabs.value.some(tab=>tab.session.id===s.id)) openTabs.value.push({project:project.value!,session:s,draft:false})
   if (cached) restoreTab(cached)
   else { atConversationEnd.value=true; inspectorTab.value='overview' }
@@ -599,7 +611,8 @@ async function openRemoteRun(id: string) {
 async function submitRun() {
   const s = session.value?.id
   if (!s || !canSubmitComposer.value) return
-  await createSubmission('start', '/runs', {sessionId:s,prompt:prompt.value,scenario:session.value?.runtimeId === 'stub' ? scenario.value : 'normal'})
+  const attachments=imageReferences(taskImages.value)
+  await createSubmission('start', '/runs', {sessionId:s,prompt:prompt.value,scenario:session.value?.runtimeId === 'stub' ? scenario.value : 'normal',...(attachments.length?{attachments}:{})})
 }
 
 async function createSubmission(kind: RunSubmission['kind'], path: string, body: RunSubmission['body']) {
@@ -641,7 +654,11 @@ async function resolveSubmission() {
     if (!await navigateSelection(()=>chooseSession(location.session)) || session.value?.id!==request.sessionId) return
   }
   if (disposed || project.value?.id!==request.projectId || session.value?.id!==request.sessionId) return
-  if (request.kind === 'start' && prompt.value === request.body.prompt) prompt.value = ''
+  if(request.kind==='start'){
+    if(prompt.value===request.body.prompt)prompt.value=''
+    const refs=request.body.attachments
+    if(Array.isArray(refs))taskImages.value=taskImages.value.filter(item=>!refs.some(ref=>ref.id===item.id&&ref.sha256===item.sha256))
+  }
   if (!await navigateSelection(()=>chooseRun(result))) return
   const version=selectionVersion()
   try { await loadRuns(0) } catch(e) { if(version===selectionVersion())report(e) }
@@ -1224,7 +1241,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
                   <div class="conversation-scroll" ref="conversationScroll" @scroll="onConversationScroll">
                     <section v-if="!selected" class="empty-state prompt-welcome"><img :src="brandIcon" width="52" height="52" alt=""><h2>{{t('workspacePromptTitle')}}</h2><p>{{t('workspacePromptNote')}}</p><div class="prompt-suggestions"><button @click="useSuggestion('workspaceReviewPrompt')"><WorkspaceIcon name="search" :size="18" />{{t('workspaceReview')}}</button><button @click="useSuggestion('workspaceFixPrompt')"><WorkspaceIcon name="code" :size="18" />{{t('workspaceFix')}}</button><button @click="useSuggestion('workspacePlanPrompt')"><WorkspaceIcon name="workflow" :size="18" />{{t('workspacePlan')}}</button></div><p v-if="session.runtimeId==='stub'" class="simulation-note">{{t('stubNote')}}</p></section>
                     <template v-else>
-                <ChatTranscript v-if="!isEngineeringSession" :key="selected.run.id" :cancellation-requested="!!selected.cancellationRequestedAt" :events="history ?? transcriptEvents" :prompt="harnessUserPrompt ?? runUserPrompt ?? selected.prompt" :state="selected.run.state" :windowed="!!history || transcriptWindowed" />                <section v-if="approvals.length" class="detail-section">
+                <ChatTranscript v-if="!isEngineeringSession" :key="selected.run.id" :run-id="selected.run.id" :session-id="selected.run.sessionId" :cancellation-requested="!!selected.cancellationRequestedAt" :events="history ?? transcriptEvents" :prompt="harnessUserPrompt ?? runUserPrompt ?? selected.prompt" :state="selected.run.state" :windowed="!!history || transcriptWindowed" />                <section v-if="approvals.length" class="detail-section">
                   <div class="section-title"><h3>{{t('approvals')}}</h3><span>{{approvals.length}}</span></div>
                   <article v-for="a in approvals" :key="a.id" class="approval" :data-status="a.status">
                     <span class="pill neutral">{{stateLabel(a.status)}}</span><pre>{{a.description}}</pre>
@@ -1258,11 +1275,12 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
               </details>
               <form v-if="!isEngineeringSession" @submit.prevent="submitRun">
                 <textarea ref="promptInput" v-model="prompt" @keydown="composerKey" :aria-label="t('prompt')" :placeholder="t('prompt')" rows="3" maxlength="16384" required :disabled="busy || pendingExecution || (switchModel&&!!followupContext)"></textarea>
+                <ImageInputCards v-if="taskImages.length" :items="taskImages" draft :disabled="busy||pendingExecution" @remove="removeTaskImage"/>
                 <div v-if="sendBlockReason" class="composer-block-note" role="status">
                   <span>{{t(sendBlockReason)}}</span><button v-if="sendBlockReason==='workspaceSendUnauthorized'||sendBlockReason==='workspaceSendGuard'" type="button" class="quiet" :disabled="busy" @click="openComposerAuthorization">{{t(sendBlockReason==='workspaceSendUnauthorized'?'authorize':'workspaceScope')}}</button>
                 </div>
                 <div class="composer-bottom" style="flex-wrap:wrap;justify-content:space-between">
-                  <SessionAttachments :key="session.id" :session-id="session.id" :disabled="busy || pendingExecution || (switchModel&&!!followupContext)"/>
+                  <SessionAttachments :key="session.id" :session-id="session.id" :disabled="busy || pendingExecution || (switchModel&&!!followupContext)" :allow-task-images="allowTaskImages" :task-images="taskImages" @update:task-images="updateTaskImages"/>
                   <AgentPicker v-if="session.runtimeId!=='remote'" :key="session.id" :current-runtime="session.runtimeId" :pending-runtime="switchModel?followupRuntime:undefined" :runtimes="conversationRuntimes" :catalog="workbench" :disabled="pickerBlocked" @choose="chooseComposerRuntime" @configure="openAgentSetup" @manage="showWorkbench=true"/>
                   <ComposerTextImport :key="session.id" v-model="prompt" :disabled="busy || pendingExecution || (switchModel&&!!followupContext)"/>
                   <span class="composer-shortcut">{{t('workspaceShortcut')}}</span>
