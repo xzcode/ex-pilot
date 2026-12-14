@@ -297,6 +297,58 @@ class ControlApiTest {
     }
 
     @Test
+    void reviewedIndexApiRequiresAuthorizationAndCurrentReviewRevision() throws Exception {
+        Path root = Files.createDirectory(directory.resolve("index-review-" + UUID.randomUUID())).toRealPath();
+        String id = post("/api/v1/projects", Map.of("name", "Index review fixture", "workspace", root.toString())).path("id").asText();
+        String base = "/api/v1/projects/" + id;
+        String endpoint = base + "/files/git/index";
+        var rejected = Map.of("operation", "stage", "path", "new.txt", "reviewRevision", "0".repeat(64));
+        client.post().uri(endpoint).contentType(MediaType.APPLICATION_JSON).bodyValue(rejected)
+                .exchange().expectStatus().isForbidden().expectBody(Void.class);
+        post(base + "/execution-authorization", Map.of("workspace", root.toString(), "authorized", true));
+        try (var entries = Files.newDirectoryStream(root)) {
+            if (!(entries instanceof java.nio.file.SecureDirectoryStream<?>)
+                    || !root.getFileSystem().supportedFileAttributeViews().contains("unix")) {
+                client.post().uri(endpoint).contentType(MediaType.APPLICATION_JSON).bodyValue(rejected)
+                        .exchange().expectStatus().is4xxClientError().expectBody(Void.class);
+                return;
+            }
+        }
+        Process git = new ProcessBuilder("git", "-C", root.toString(), "init", "-b", "main")
+                .redirectErrorStream(true).start();
+        assertTrue(git.waitFor(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertEquals(0, git.exitValue(), new String(git.getInputStream().readAllBytes()));
+        Files.writeString(root.resolve("new.txt"), "original\n");
+        String diff = base + "/files/git/diff?path=new.txt";
+        String revision = client.get().uri(diff).exchange().expectStatus().isOk()
+                .expectBody(JsonNode.class).returnResult().getResponseBody().path("reviewRevision").asText();
+        Files.writeString(root.resolve("new.txt"), "changed\n");
+        client.post().uri(endpoint).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("operation", "stage", "path", "new.txt", "reviewRevision", revision))
+                .exchange().expectStatus().isEqualTo(409).expectBody(Void.class);
+        String current = client.get().uri(diff).exchange().expectStatus().isOk()
+                .expectBody(JsonNode.class).returnResult().getResponseBody().path("reviewRevision").asText();
+        client.post().uri(endpoint).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("operation", "stage", "path", ".env", "reviewRevision", current))
+                .exchange().expectStatus().isBadRequest().expectBody(Void.class);
+        String session = post("/api/v1/sessions", Map.of("projectId", id, "runtimeId", "stub")).path("id").asText();
+        String run = post("/api/v1/runs", Map.of("sessionId", session, "prompt", "Hold index workspace", "scenario", "approval"))
+                .path("run").path("id").asText();
+        awaitState(run, "WAITING_APPROVAL");
+        client.post().uri(endpoint).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("operation", "stage", "path", "new.txt", "reviewRevision", current))
+                .exchange().expectStatus().isEqualTo(409).expectBody(Void.class);
+        assertEquals("changed\n", Files.readString(root.resolve("new.txt")));
+        assertTrue(Files.notExists(root.resolve(".git/index")));
+        post("/api/v1/runs/" + run + "/cancel", Map.of());
+        awaitState(run, "CANCELED");
+        post(base + "/execution-authorization/revoke", Map.of());
+        client.post().uri(endpoint).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("operation", "stage", "path", "new.txt", "reviewRevision", current))
+                .exchange().expectStatus().isForbidden().expectBody(Void.class);
+    }
+
+    @Test
     void demoReturnsTypedEventsAndTerminalStateWithoutProviderCredentials() {
         client.post().uri("/api/v1/demo/run").contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"prompt\":\"Verify M0\"}").exchange().expectStatus().isOk()

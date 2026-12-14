@@ -242,6 +242,66 @@ class WorkflowGitEvidenceTest {
         assertThrows(WorktreeConflictException.class, () -> WorkflowGitEvidence.reviewChanges(root));
     }
 
+    @Test
+    void reviewedIndexStagesOnlySelectedBytesAndUnstagesWithoutCheckout() throws Exception {
+        Path root = repository();
+        git(root, "config", "core.autocrlf", "false");
+        Files.writeString(root.resolve("rename-me.txt"), "other staged\n");
+        git(root, "add", "--", "rename-me.txt");
+        String other = git(root, "show", ":rename-me.txt");
+        Files.writeString(root.resolve("source.txt"), "working review\n");
+        var reviewed = WorkflowGitEvidence.reviewFile(root, "source.txt", 256 * 1024);
+        var working = new WorkflowGitEvidence.ReviewRevision(true, "100644", "working review\n");
+        var staged = WorkflowGitEvidence.editReviewedIndex(root, "source.txt", reviewed, working, "stage", 256 * 1024, () -> { });
+        assertEquals(working, staged.staged());
+        assertEquals("working review\n", git(root, "show", ":source.txt"));
+        assertEquals(other, git(root, "show", ":rename-me.txt"));
+        assertThrows(WorktreeConflictException.class, () -> WorkflowGitEvidence.editReviewedIndex(root, "source.txt",
+                reviewed, working, "stage", 256 * 1024, () -> { }));
+        var unstaged = WorkflowGitEvidence.editReviewedIndex(root, "source.txt", staged, working, "unstage", 256 * 1024, () -> { });
+        assertEquals(unstaged.committed(), unstaged.staged());
+        assertEquals("working review\n", Files.readString(root.resolve("source.txt")));
+        assertEquals(other, git(root, "show", ":rename-me.txt"));
+        Files.delete(root.resolve("delete-me.txt"));
+        var deleted = WorkflowGitEvidence.reviewFile(root, "delete-me.txt", 256 * 1024);
+        var absent = new WorkflowGitEvidence.ReviewRevision(false, "", "");
+        var stagedDeletion = WorkflowGitEvidence.editReviewedIndex(root, "delete-me.txt", deleted, absent,
+                "stage", 256 * 1024, () -> { });
+        assertFalse(stagedDeletion.staged().present());
+        var restoredIndex = WorkflowGitEvidence.editReviewedIndex(root, "delete-me.txt", stagedDeletion, absent,
+                "unstage", 256 * 1024, () -> { });
+        assertTrue(restoredIndex.staged().present());
+        assertTrue(Files.notExists(root.resolve("delete-me.txt")));
+    }
+
+    @Test
+    void reviewedIndexHandlesUnbornHeadAndRejectsIgnoredFilesAndConversionPolicies() throws Exception {
+        Path root = Files.createDirectory(temporary.resolve("index-review")).toRealPath();
+        git(root, "init", "-b", "main");
+        git(root, "config", "core.autocrlf", "false");
+        Files.writeString(root.resolve("new.txt"), "first\n");
+        var before = WorkflowGitEvidence.reviewFile(root, "new.txt", 256 * 1024);
+        var working = new WorkflowGitEvidence.ReviewRevision(true, "100644", "first\n");
+        var staged = WorkflowGitEvidence.editReviewedIndex(root, "new.txt", before, working, "stage", 256 * 1024, () -> { });
+        assertTrue(staged.staged().present());
+        assertEquals("", staged.head());
+        var unstaged = WorkflowGitEvidence.editReviewedIndex(root, "new.txt", staged, working, "unstage", 256 * 1024, () -> { });
+        assertFalse(unstaged.staged().present());
+        assertEquals("first\n", Files.readString(root.resolve("new.txt")));
+        Files.writeString(root.resolve(".gitignore"), "new.txt\n");
+        assertThrows(WorktreeConflictException.class, () -> WorkflowGitEvidence.editReviewedIndex(root, "new.txt",
+                unstaged, working, "stage", 256 * 1024, () -> { }));
+        Files.delete(root.resolve(".gitignore"));
+        Files.writeString(root.resolve(".gitattributes"), "*.txt ident\n");
+        assertThrows(WorktreeConflictException.class, () -> WorkflowGitEvidence.editReviewedIndex(root, "new.txt",
+                unstaged, working, "stage", 256 * 1024, () -> { }));
+        Files.delete(root.resolve(".gitattributes"));
+        git(root, "config", "core.hooksPath", root.resolve("configured-hooks").toString());
+        assertThrows(WorktreeConflictException.class, () -> WorkflowGitEvidence.editReviewedIndex(root, "new.txt",
+                unstaged, working, "stage", 256 * 1024, () -> { }));
+        assertFalse(WorkflowGitEvidence.reviewFile(root, "new.txt", 256 * 1024).staged().present());
+    }
+
     private Path repository() throws Exception {
         Path root = Files.createDirectory(temporary.resolve("repository")).toRealPath();
         git(root, "init", "-b", "main");
