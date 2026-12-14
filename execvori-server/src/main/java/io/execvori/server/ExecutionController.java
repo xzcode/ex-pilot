@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.NullNode;
 import io.execvori.control.ExecutionService;
 import io.execvori.control.store.EventPage;
+import io.execvori.control.store.AttachmentStore;
 import io.execvori.domain.Approval;
 import io.execvori.domain.ManagedRun;
 import io.execvori.domain.ManagedWorktree;
@@ -185,7 +186,24 @@ class ExecutionController {
         if (!List.of("normal", "approval", "wait").contains(scenario)) {
             throw new IllegalArgumentException("scenario must be normal, approval or wait");
         }
-        return blocking(() -> executions.startRun(session, prompt, scenario, idempotencyKey));
+        JsonNode requested = body.get("attachments");
+        List<AttachmentStore.Reference> images = new java.util.ArrayList<>();
+        if (requested != null) {
+            if (!requested.isArray() || requested.size() > io.execvori.runtime.spi.RunImage.MAX_COUNT)
+                throw new IllegalArgumentException("attachments must be an array of up to four reviewed image references");
+            for (JsonNode reference : requested) {
+                if (!reference.isObject() || reference.size() != 2)
+                    throw new IllegalArgumentException("Each attachment requires exactly id and sha256");
+                images.add(new AttachmentStore.Reference(uuid(requiredString(reference, "id", 36), "attachment id"),
+                        requiredString(reference, "sha256", 64)));
+            }
+        }
+        return blocking(() -> executions.startRun(session, prompt, scenario, idempotencyKey, images));
+    }
+
+    @GetMapping("/runs/{id}/attachments")
+    Mono<List<AttachmentStore.Metadata>> attachments(@PathVariable UUID id) {
+        return blocking(() -> executions.runAttachments(id));
     }
 
     @GetMapping("/runs/{id}")

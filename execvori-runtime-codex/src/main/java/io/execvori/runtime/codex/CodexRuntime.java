@@ -47,7 +47,7 @@ public final class CodexRuntime implements AgentRuntime {
     public RuntimeDescriptor descriptor() {
         return new RuntimeDescriptor(ID, "Codex app-server (scoped file approvals)", "0.3.0",
                 Set.of(RuntimeCapability.STREAMING_TEXT, RuntimeCapability.CANCELLATION,
-                        RuntimeCapability.APPROVALS, RuntimeCapability.TOOL_EVENTS, RuntimeCapability.WORKSPACE_EXECUTION));
+                        RuntimeCapability.APPROVALS, RuntimeCapability.TOOL_EVENTS, RuntimeCapability.WORKSPACE_EXECUTION, RuntimeCapability.IMAGE_INPUT));
     }
 
     @Override

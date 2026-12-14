@@ -46,6 +46,7 @@ import io.execvori.runtime.spi.EventPayload;
 import io.execvori.runtime.spi.EventType;
 import io.execvori.runtime.spi.RuntimeEvent;
 import io.execvori.runtime.spi.RuntimeCheckpoint;
+import io.execvori.runtime.spi.RunImage;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -981,10 +982,85 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
         Objects.requireNonNull(id, "id");
         transaction(() -> {
             requireAttachmentSession(sessionId);
+            if (scalarLong("SELECT COUNT(*) FROM run_image_attachments WHERE session_id=? AND attachment_id=?", sessionId, id) != 0)
+                throw new StoreConflictException("An attachment bound to task history cannot be deleted");
             if (update("DELETE FROM session_attachments WHERE session_id=? AND id=?", sessionId, id) != 1)
                 throw new StoreNotFoundException("Attachment does not exist in this session");
             return null;
         });
+    }
+
+    private List<RunImage> reviewedImages(UUID sessionId, List<AttachmentStore.Reference> references) throws SQLException {
+        var refs = AttachmentStore.validateReferences(references);
+        List<RunImage> images = new ArrayList<>();
+        long bytes = 0;
+        for (var reference : refs) {
+            var metadata = one("SELECT " + ATTACHMENT_METADATA + " FROM session_attachments WHERE session_id=? AND id=?",
+                    this::attachmentRow, sessionId, reference.id())
+                    .orElseThrow(() -> new StoreNotFoundException("Attachment does not exist in the selected session"));
+            if (!metadata.sha256().equals(reference.sha256()))
+                throw new StoreConflictException("Attachment no longer matches the reviewed SHA-256");
+            bytes += metadata.sizeBytes();
+            if (bytes > RunImage.MAX_TOTAL_BYTES)
+                throw new IllegalArgumentException("Combined images exceed the current Codex 512 KiB input budget");
+            var content = readAttachment(sessionId, reference.id());
+            images.add(new RunImage(metadata.id(), metadata.name(), metadata.declaredMediaType(), reference.sha256(), content.bytes()));
+        }
+        return RunImage.reviewedList(images);
+    }
+
+    @Override
+    public synchronized ManagedRun createImageRun(ManagedRun managed, IdempotencyRequest request,
+                                                   List<AttachmentStore.Reference> references) {
+        Objects.requireNonNull(managed, "run");
+        var refs = AttachmentStore.validateReferences(references);
+        if (refs.isEmpty() || managed.previousRunId() != null || !"normal".equals(managed.scenario()))
+            throw new IllegalArgumentException("Image submission requires a new normal task with reviewed images");
+        return transaction(() -> {
+            validateIdempotencyTarget(managed, request, false);
+            var existing = idempotentRun(request);
+            if (existing.isPresent()) {
+                if (!imageReferences(existing.get().run().id()).equals(refs))
+                    throw new StoreConflictException("Idempotency-Key is already bound to different images");
+                return replayCompatible(existing.get(), managed);
+            }
+            UUID sessionId = managed.run().sessionId();
+            reviewedImages(sessionId, refs);
+            insertRun(managed);
+            for (int position = 0; position < refs.size(); position++) {
+                var reference = refs.get(position);
+                update("INSERT INTO run_image_attachments(run_id,session_id,attachment_id,position,sha256) VALUES(?,?,?,?,?)",
+                        managed.run().id(), sessionId, reference.id(), position, reference.sha256());
+            }
+            rememberIdempotency(managed, request);
+            return managed;
+        });
+    }
+
+    private List<AttachmentStore.Reference> imageReferences(UUID runId) throws SQLException {
+        return rows("SELECT attachment_id,sha256 FROM run_image_attachments WHERE run_id=? ORDER BY position",
+                row -> new AttachmentStore.Reference(UUID.fromString(row.getString(1)), row.getString(2)), runId);
+    }
+
+    @Override
+    public synchronized List<AttachmentStore.Metadata> runAttachments(UUID runId) {
+        return read(() -> {
+            ManagedRun managed = requireRun(runId);
+            List<AttachmentStore.Metadata> metadata = new ArrayList<>();
+            for (var reference : imageReferences(runId)) {
+                var item = one("SELECT " + ATTACHMENT_METADATA + " FROM session_attachments WHERE session_id=? AND id=?",
+                        this::attachmentRow, managed.run().sessionId(), reference.id())
+                        .orElseThrow(() -> new StoreException("A bound attachment is missing"));
+                if (!item.sha256().equals(reference.sha256())) throw new StoreException("Bound attachment identity differs");
+                metadata.add(item);
+            }
+            return List.copyOf(metadata);
+        });
+    }
+
+    @Override
+    public synchronized List<RunImage> runImages(UUID runId) {
+        return read(() -> reviewedImages(requireRun(runId).run().sessionId(), imageReferences(runId)));
     }
 
     @Override public synchronized MemoryCatalog projectMemories(UUID projectId, int limit, long offset) {
@@ -1204,7 +1280,13 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
                 run.id(), run.sessionId(), managed.prompt(), managed.scenario(), managed.previousRunId(),
                 run.state(), run.createdAt(), run.updatedAt());
         teams.recordAdmission(managed, owner);
-        if (managed.previousRunId() != null) harness.copyContext(requireRun(managed.previousRunId()), managed);
+        if (managed.previousRunId() != null) {
+            harness.copyContext(requireRun(managed.previousRunId()), managed);
+            // A cross-session reviewed text follow-up does not implicitly transfer image bytes.
+            if (!followUp) update("INSERT INTO run_image_attachments(run_id,session_id,attachment_id,position,sha256) "
+                    + "SELECT ?,session_id,attachment_id,position,sha256 FROM run_image_attachments WHERE run_id=?",
+                    run.id(), managed.previousRunId());
+        }
     }
 
     @Override

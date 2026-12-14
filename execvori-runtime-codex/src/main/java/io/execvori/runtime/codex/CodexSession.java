@@ -11,6 +11,7 @@ import io.execvori.runtime.spi.CancellationToken;
 import io.execvori.runtime.spi.EventPayload;
 import io.execvori.runtime.spi.EventType;
 import io.execvori.runtime.spi.RunRequest;
+import io.execvori.runtime.spi.RunImage;
 import io.execvori.runtime.spi.RuntimeApproval;
 import io.execvori.runtime.spi.RuntimeCleanupException;
 import io.execvori.runtime.spi.RuntimeEvent;
@@ -57,10 +58,17 @@ final class CodexSession implements RuntimeSession {
     @Override
     public Run execute(RunRequest request, Consumer<RuntimeEvent> observer, CancellationToken cancellation,
                        ApprovalHandler approvals) {
+        return executeWithImages(request, List.of(), observer, cancellation, approvals);
+    }
+
+    @Override
+    public Run executeWithImages(RunRequest request, List<RunImage> images, Consumer<RuntimeEvent> observer,
+                                 CancellationToken cancellation, ApprovalHandler approvals) {
+        var reviewed = RunImage.reviewedList(images);
         Objects.requireNonNull(request, "request"); Objects.requireNonNull(observer, "observer");
         Objects.requireNonNull(cancellation, "cancellation"); Objects.requireNonNull(approvals, "approvals");
         if (closed.get()) throw new IllegalStateException("Codex session is closed");
-        Execution execution = new Execution(request, observer, cancellation, approvals);
+        Execution execution = new Execution(request, reviewed, observer, cancellation, approvals);
         if (!active.compareAndSet(null, execution)) throw new IllegalStateException("A session permits only one active run");
         try { return execution.execute(); }
         finally { active.compareAndSet(execution, null); }
@@ -80,6 +88,7 @@ final class CodexSession implements RuntimeSession {
 
     private final class Execution {
         private final RunRequest request;
+        private final List<RunImage> images;
         private final Consumer<RuntimeEvent> observer;
         private final CancellationToken callerCancellation;
         private final ApprovalHandler approvals;
@@ -109,7 +118,8 @@ final class CodexSession implements RuntimeSession {
         private boolean sawTurnStart;
         private int cachedProposalChars;
 
-        Execution(RunRequest request, Consumer<RuntimeEvent> observer, CancellationToken cancellation, ApprovalHandler approvals) {
+        Execution(RunRequest request, List<RunImage> images, Consumer<RuntimeEvent> observer, CancellationToken cancellation, ApprovalHandler approvals) {
+            this.images = images;
             this.request = request; this.observer = observer; this.callerCancellation = cancellation; this.approvals = approvals;
             timestamp = Instant.now();
             run = Run.queued(request.runId(), metadata.id(), timestamp);
@@ -153,7 +163,12 @@ final class CodexSession implements RuntimeSession {
                 deadline = System.nanoTime() + options.runTimeout().toNanos();
                 ObjectNode turn = object().put("threadId", threadId).put("cwd", workspace.toString());
                 turn.set("sandboxPolicy", IsolationPolicy.sandbox(workspace));
-                turn.putArray("input").addObject().put("type", "text").put("text", request.prompt()).putArray("text_elements");
+                var input = turn.putArray("input");
+                input.addObject().put("type", "text").put("text", request.prompt()).putArray("text_elements");
+                for (RunImage image : images) {
+                    input.addObject().put("type", "image").put("url", image.dataUrl());
+                }
+                // Existing transport still rejects oversized frames; no omission or automatic retry.
                 JsonNode accepted = call("turn/start", turn).path("turn");
                 turnId = identifier(accepted.path("id"), "turn");
                 if (!"inProgress".equals(accepted.path("status").asText())) {

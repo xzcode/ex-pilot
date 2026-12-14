@@ -152,7 +152,7 @@ test('local product information is fetched on demand, copies only declared metad
   await about.focus(); await page.keyboard.press('Enter')
   let dialog = page.getByRole('dialog',{name:'About EX Pilot',exact:true})
   await expect(dialog.locator('[data-info="version"]')).toContainText('0.17.0')
-  await expect(dialog.locator('[data-info="data"]')).toContainText('v13')
+  await expect(dialog.locator('[data-info="data"]')).toContainText('v14')
   expect(requests).toHaveLength(1)
   await expect(dialog.getByRole('button',{name:'Close About',exact:true})).toBeFocused()
   await page.keyboard.press('Shift+Tab')
@@ -183,7 +183,7 @@ test('local product information is fetched on demand, copies only declared metad
     await checkTheme(page)
     await about.click()
     dialog = page.getByRole('dialog',{name:'About EX Pilot',exact:true})
-    await expect(dialog.locator('[data-info="data"]')).toContainText('v13')
+    await expect(dialog.locator('[data-info="data"]')).toContainText('v14')
     await page.screenshot({path:test.info().outputPath('m11-about-en-' + theme + '.png'),fullPage:true})
     await page.keyboard.press('Escape')
   }

@@ -10,6 +10,23 @@ import java.util.UUID;
 
 /** Immutable original-byte staging in the local execution store. No runtime consumes these records yet. */
 public interface AttachmentStore {
+    record Reference(UUID id, String sha256) {
+        public Reference {
+            Objects.requireNonNull(id, "attachment id");
+            if (sha256 == null || !sha256.matches("[a-f0-9]{64}"))
+                throw new IllegalArgumentException("A reviewed attachment SHA-256 is required");
+        }
+    }
+
+    static List<Reference> validateReferences(List<Reference> references) {
+        List<Reference> copy = List.copyOf(references);
+        if (copy.size() > io.execvori.runtime.spi.RunImage.MAX_COUNT)
+            throw new IllegalArgumentException("At most four images can be selected");
+        if (copy.stream().map(Reference::id).distinct().count() != copy.size())
+            throw new IllegalArgumentException("An attachment cannot be selected twice");
+        return copy;
+    }
+
     record Metadata(UUID sessionId, UUID id, String name, String declaredMediaType,
                     String sha256, long sizeBytes, Instant createdAt) { }
 
@@ -34,6 +51,11 @@ public interface AttachmentStore {
     List<Metadata> listAttachments(UUID sessionId, int limit, long offset);
     Content readAttachment(UUID sessionId, UUID id);
     void deleteStagedAttachment(UUID sessionId, UUID id);
+
+    /** Attempt, ordered references and idempotency receipt commit together. */
+    io.execvori.domain.ManagedRun createImageRun(io.execvori.domain.ManagedRun run, IdempotencyRequest request, List<Reference> references);
+    List<Metadata> runAttachments(UUID runId);
+    List<io.execvori.runtime.spi.RunImage> runImages(UUID runId);
 
     static void validateName(String name) {
         if (name == null || name.isBlank() || name.length() > 255 || name.equals(".") || name.equals("..")

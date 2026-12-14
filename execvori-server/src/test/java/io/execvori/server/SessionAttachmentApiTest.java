@@ -61,6 +61,12 @@ class SessionAttachmentApiTest {
                 .contentType(MediaType.APPLICATION_OCTET_STREAM).header("X-Content-SHA256", AttachmentStore.sha256(large))
                 .bodyValue(large).exchange().expectStatus().isEqualTo(413);
         client.get().uri(path).exchange().expectStatus().isOk().expectBody().jsonPath("$.length()").isEqualTo(1);
+        client.post().uri("/api/v1/runs").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(java.util.Map.of("sessionId", first.toString(), "prompt", "Review this image", "scenario", "normal",
+                        "attachments", java.util.List.of(java.util.Map.of("id", id.toString(), "sha256", hash))))
+                .exchange().expectStatus().isBadRequest();
+        client.get().uri("/api/v1/runs?sessionId=" + first).exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.length()").isEqualTo(0);
         client.get().uri(other).exchange().expectStatus().isOk().expectBody().jsonPath("$.length()").isEqualTo(0);
         client.get().uri(other + "/" + id + "/content").exchange().expectStatus().isNotFound();
         client.delete().uri(other + "/" + id).exchange().expectStatus().isNotFound();
