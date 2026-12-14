@@ -112,6 +112,19 @@ export async function post<T>(path: string, body: unknown = {}, idempotencyKey?:
   }
   return r.json()
 }
+/** A separate bounded UTF-8 file save, not the 64 KiB JSON mutation format. No automatic retry. */
+export async function saveWorkspaceText<T>(projectId:string,path:string,revision:string,content:string):Promise<T>{
+  const auth=await capability()
+  const response=await fetch(BASE+'/projects/'+encodeURIComponent(projectId)+'/files/text?path='+encodeURIComponent(path),{
+    method:'POST',headers:{'Content-Type':'text/plain; charset=utf-8',Accept:'application/json',[BROWSER]:'1','X-Execvori-Token':auth,'If-Match':'"'+revision+'"'},
+    body:content,credentials:'same-origin',cache:'no-store'
+  })
+  if(!response.ok){
+    if(response.status===401||response.status===403)token=undefined
+    throw await errorOf(response)
+  }
+  return response.json()
+}
 export async function artifactText(run: string, artifact: string, signal?: AbortSignal) {
   const r = await fetch(BASE + '/runs/' + encodeURIComponent(run) + '/artifacts/' + encodeURIComponent(artifact) + '/content',
     { headers: { Accept: 'text/plain' }, cache: 'no-store', signal })

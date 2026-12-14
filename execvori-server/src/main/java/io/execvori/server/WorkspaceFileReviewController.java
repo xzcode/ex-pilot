@@ -7,7 +7,13 @@ import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ServerWebExchange;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -16,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
-/** Local console only. Paths are workspace-relative; no execution, writes or provider requests. */
+/** Local console only: workspace-relative text review and explicit conditional save; no provider requests. */
 @RestController
 @RequestMapping(value = "/api/v1/projects/{id}/files", produces = MediaType.APPLICATION_JSON_VALUE)
 class WorkspaceFileReviewController {
@@ -31,6 +37,46 @@ class WorkspaceFileReviewController {
     @GetMapping("/text")
     Mono<WorkspaceFileReview.Text> text(@PathVariable UUID id, @RequestParam String path) {
         return blocking(() -> executions.inspectWorkspace(id, root -> safely(() -> WorkspaceFileReview.read(root, path, false))));
+    }
+
+    @PostMapping(value = "/text", consumes = MediaType.TEXT_PLAIN_VALUE)
+    Mono<WorkspaceFileReview.Text> save(@PathVariable UUID id, @RequestParam String path,
+            @RequestHeader("If-Match") String expected, ServerWebExchange exchange) {
+        if (!expected.matches("\"[a-f0-9]{64}\"")) throw new IllegalArgumentException("A current quoted file revision is required");
+        if (!WorkspaceFileReview.allowsFile(path)) throw new IllegalArgumentException("Choose an ordinary workspace-relative file");
+        if (exchange.getRequest().getHeaders().getContentLength() > WorkspaceFileReview.MAX_TEXT_BYTES)
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Text exceeds 256 KiB");
+        // Dedicated bounded UTF-8 payload; keep the existing 64 KiB JSON limit unchanged.
+        return DataBufferUtils.join(exchange.getRequest().getBody(), WorkspaceFileReview.MAX_TEXT_BYTES)
+                .map(buffer -> {
+                    try {
+                        if (buffer.readableByteCount() > WorkspaceFileReview.MAX_TEXT_BYTES)
+                            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Text exceeds 256 KiB");
+                        byte[] bytes = new byte[buffer.readableByteCount()];
+                        buffer.read(bytes);
+                        return bytes;
+                    } finally { DataBufferUtils.release(buffer); }
+                })
+                .defaultIfEmpty(new byte[0])
+                .onErrorMap(org.springframework.core.io.buffer.DataBufferLimitException.class,
+                        error -> new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Text exceeds 256 KiB"))
+                .flatMap(bytes -> blocking(() -> {
+                    String content;
+                    try {
+                        content = java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                                .decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+                    } catch (java.nio.charset.CharacterCodingException invalid) {
+                        throw new IllegalArgumentException("Text must be valid UTF-8");
+                    }
+                    return executions.editWorkspace(id, root -> {
+                        var result = safely(() -> WorkspaceFileReview.save(root, path,
+                                expected.substring(1, expected.length() - 1), content));
+                        if (!result.saved()) throw new io.execvori.control.WorktreeConflictException("File revision changed or disappeared; reload before saving");
+                        return result.file();
+                    });
+                }));
     }
 
     @GetMapping("/git/changes")

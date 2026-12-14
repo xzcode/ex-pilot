@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
-import { mkdtemp, mkdir, rm, writeFile, realpath } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, writeFile, realpath, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { once } from 'node:events'
@@ -312,4 +312,45 @@ test('workspace file browser and three Git comparisons preserve local scope and 
   expect(compareLines('a\n','a').rows.map(row=>row.kind)).toEqual(['removed','added'])
   expect(compareLines('a\r\n','a\n').removed).toBe(1)
   expect(compareLines('a\n'.repeat(2000),'b\n'.repeat(2000)).limited).toBe(true)
+})
+
+test('manual text edit preserves CRLF and rejects stale saves without losing the draft',async({page})=>{
+  const folder=join(temporary,'edit-project');await mkdir(folder);const root=await realpath(folder)
+  const file=join(root,'source.txt')
+  await writeFile(file,'old\r\nsecond\r\n')
+  await writeFile(join(root,'AGENTS.md'),'instructions')
+  const fixture=await api<Project>('/projects',{name:'Editor fixture',workspace:root})
+  await api('/projects/'+fixture.id+'/execution-authorization',{workspace:root,authorized:true})
+  await page.setViewportSize({width:1440,height:900});await page.goto(base)
+  await page.locator('.sidebar .nav-item').filter({hasText:'Editor fixture'}).click()
+  await page.getByTestId('open-project-tools').click();await page.getByTestId('open-workspace-files').click()
+  const panel=page.getByTestId('workspace-files-panel')
+  await panel.getByRole('button',{name:'AGENTS.md',exact:true}).click()
+  await expect(panel.getByTestId('workspace-file-text')).toHaveText('instructions')
+  await expect(panel.getByTestId('workspace-edit-file')).toHaveCount(0)
+  await panel.getByRole('button',{name:'source.txt',exact:true}).click()
+  await expect(panel.getByTestId('workspace-file-text')).toContainText('old')
+  await panel.getByTestId('workspace-edit-file').click()
+  const dialog=page.getByRole('dialog',{name:'Edit text file',exact:true})
+  const input=dialog.getByTestId('workspace-edit-content')
+  const save=dialog.getByRole('button',{name:'Save file',exact:true})
+  await expect(input).toHaveValue('old\nsecond\n')
+  await expect(save).toBeDisabled()
+  await input.fill('saved\nsecond\n')
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  expect(await readFile(file,'utf8')).toBe('saved\r\nsecond\r\n')
+  await expect(panel.getByTestId('workspace-file-text')).toContainText('saved')
+  await panel.getByTestId('workspace-edit-file').click()
+  await input.fill('my unsaved draft\n')
+  await writeFile(file,'external change\r\n')
+  await save.click()
+  await expect(dialog.getByRole('alert')).toContainText('Save was not confirmed')
+  await expect(input).toHaveValue('my unsaved draft\n')
+  await expect(save).toBeDisabled()
+  expect(await readFile(file,'utf8')).toBe('external change\r\n')
+  page.once('dialog',value=>value.accept())
+  await dialog.getByRole('button',{name:'Reload file',exact:true}).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(panel.getByTestId('workspace-file-text')).toContainText('external change')
 })
