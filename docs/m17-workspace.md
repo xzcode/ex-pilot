@@ -238,14 +238,40 @@ Deletion requires explicit entry of the exact workspace-relative path, a current
 existing workspace grant and idle-workspace exclusion. It permanently removes a reviewed ordinary
 text file (the same protected path restrictions as the editor) or a genuinely empty directory.
 Directory removal is non-recursive, checks even hidden entries and never removes the workspace root.
-No trash, recursive removal, binary file deletion, arbitrary path moves, automatic retry, folder
-creation or in-place rename is offered. Java's secure relative directory API lacks a safe relative
-mkdir/no-replace rename primitive; those actions require a separately verified platform implementation.
+No trash, recursive removal, binary file deletion, arbitrary path moves or automatic retry is offered. The native directory operations below add folder creation and limited in-place rename.
 A failed or interrupted copy can leave a destination that requires inspection; the source is never
 deleted by a copy. A changed external process may still race the last check and operation; this
 is not cross-process transactional filesystem management. No Git index or model calls are involved.
 
 中文：支持新建空文件、将已审阅的文本另存为新文件、永久删除已审阅的普通文本文件和删除空
 文件夹。新建不覆盖同名目标，另存保留原文件；删除必须输入准确的相对路径并校验版本，
-不会递归删除，隐藏文件也会阻止空目录删除。文件夹新建、原地重命名、回收站和二进制删除
-暂未支持。实际平台兼容性与 CI 验收单独记录。
+不会递归删除，隐藏文件也会阻止空目录删除。回收站、递归删除、二进制删除暂未支持。下面新增原生目录创建与受限重命名，实际平台兼容性与 CI 验收单独记录。
+
+## Native directory creation and exclusive rename (candidate)
+
+On supported Linux x86-64 (glibc) and macOS LP64 (Intel/Apple Silicon) installations,
+Files also provides New folder, Rename file, and Rename empty folder. The existing JNA
+dependency calls descriptor-relative mkdirat, and Linux renameat2(RENAME_NOREPLACE) or
+Darwin renameatx_np(RENAME_EXCL). The native directory is opened without following links
+in any component, with device/inode and file type verified against the existing secure
+directory stream's observed identity. The supported ABI is checked explicitly; there is
+no fallback to pathname mkdir or an overwrite-capable rename. Symbol presence only
+advertises a candidate capability; the operation may still be refused by the filesystem.
+Existing destination names are not overwritten. File and empty-directory source revision
+and path checks are repeated before rename and checked afterwards. Cross-process races
+are not eliminated; an uncertain result must be refreshed, never blindly retried.
+
+This slice does not move entries between folders, rename nonempty directories, or
+implement case-only renames as a special case. The Windows safe-directory implementation
+remains pending. Use the operating system's file manager for unsupported operations.
+This introduces no new third-party package version (JNA is already pinned in the parent
+build). Native tests exercise the declared supported ABI on CI rather than treating
+unavailable symbols on those targets as a passing skip.
+
+References: Linux rename(2), https://www.man7.org/linux/man-pages/man2/renameat.2.html ;
+glibc x86 stat layout, https://codebrowser.dev/glibc/glibc/sysdeps/unix/sysv/linux/x86/bits/struct_stat.h.html ;
+Darwin XNU sys/fcntl.h and sys/stat.h, https://github.com/apple/darwin-xnu/tree/main/bsd/sys .
+
+中文：增加新建文件夹、普通文本文件重命名、空文件夹重命名。Linux x64 与两种 macOS
+架构使用原生目录句柄和不覆盖式重命名；不支持的平台或文件系统明确拒绝。原生实现尚需
+通过 CI 验收；非空目录重命名、跨目录移动、Windows 安全文件操作仍待实现。

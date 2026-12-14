@@ -107,6 +107,50 @@ class WorkspaceFileReviewEditTest {
     }
 
     @Test
+    void nativeMkdirAndRenameUseVerifiedDirectoryIdentityAndNeverReplaceDestination() throws Exception {
+        Path root = root();
+        // This test must exercise the native bridge on the explicitly supported CI targets,
+        // not silently skip a missing symbol or incorrect ABI.
+        boolean target = (com.sun.jna.Platform.isLinux() && System.getProperty("os.arch").matches("amd64|x86_64"))
+                || (com.sun.jna.Platform.isMac() && System.getProperty("os.arch").matches("amd64|x86_64|aarch64|arm64"));
+        Assumptions.assumeTrue(target, "No native mkdir/rename ABI for this platform");
+        var folder = WorkspaceFileReview.list(root, ".");
+        assertTrue(folder.nativeDirectoryOperations());
+        var created = WorkspaceFileReview.createDirectory(root, ".", folder.revision(), "new folder");
+        assertEquals("new folder", created.path());
+        assertTrue(Files.isDirectory(root.resolve("new folder")));
+        assertThrows(java.nio.file.FileAlreadyExistsException.class, () ->
+                WorkspaceFileReview.createDirectory(root, ".", WorkspaceFileReview.list(root, ".").revision(), "new folder"));
+        Path source = Files.writeString(root.resolve("source.txt"), "source\n");
+        Files.writeString(root.resolve("occupied.txt"), "keep me");
+        var reviewed = WorkspaceFileReview.read(root, "source.txt", false);
+        assertThrows(java.nio.file.FileAlreadyExistsException.class, () ->
+                WorkspaceFileReview.renameFile(root, "source.txt", reviewed.revision(), "occupied.txt"));
+        assertEquals("keep me", Files.readString(root.resolve("occupied.txt")));
+        assertTrue(Files.exists(source));
+        assertThrows(IOException.class, () ->
+                WorkspaceFileReview.renameFile(root, "source.txt", reviewed.revision(), "../outside.txt"));
+        var renamed = WorkspaceFileReview.renameFile(root, "source.txt", reviewed.revision(), "renamed.txt");
+        assertEquals("renamed.txt", renamed.path());
+        assertTrue(Files.notExists(source));
+        assertEquals("source\n", Files.readString(root.resolve("renamed.txt")));
+        var empty = WorkspaceFileReview.list(root, "new folder");
+        Files.writeString(root.resolve("new folder/.env"), "hidden");
+        assertNull(WorkspaceFileReview.renameDirectory(root, "new folder", empty.revision(), "hidden-move"));
+        Files.delete(root.resolve("new folder/.env"));
+        var current = WorkspaceFileReview.list(root, "new folder");
+        assertEquals("renamed folder", WorkspaceFileReview.renameDirectory(root, "new folder", current.revision(), "renamed folder").path());
+        assertTrue(Files.notExists(root.resolve("new folder")));
+        assertTrue(Files.isDirectory(root.resolve("renamed folder")));
+        try (var nativeParent = PosixDirectoryOperations.open(root,
+                Files.readAttributes(root, java.nio.file.attribute.BasicFileAttributes.class).fileKey())) {
+            Path different = Files.createDirectory(temporary.resolve("other"));
+            assertThrows(IOException.class, () -> nativeParent.verify(different,
+                    Files.readAttributes(different, java.nio.file.attribute.BasicFileAttributes.class).fileKey()));
+        }
+    }
+
+    @Test
     void instructionFilesAndLinksAreNotEditableAndSizeBoundsAreEnforced() throws Exception {
         Path root = root();
         Files.writeString(root.resolve("AGENTS.md"), "instructions");

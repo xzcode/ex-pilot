@@ -6,7 +6,7 @@ import {usePreferences,type MessageKey} from './preferences'
 import WorkspaceIcon from './WorkspaceIcon.vue'
 import {compareLines} from './workspaceDiff'
 type Entry={name:string;type:'directory'|'file'}
-type Directory={path:string;entries:Entry[];truncated:boolean;revision:string;empty:boolean;manageable:boolean}
+type Directory={path:string;entries:Entry[];truncated:boolean;revision:string;empty:boolean;manageable:boolean;nativeDirectoryOperations:boolean}
 type Revision={present:boolean;mode:string;content:string}
 type FileText=Revision&{path:string;bytes:number;modified:number;revision:string;editable:boolean}
 type Change={path:string;index:string;working:string}
@@ -21,17 +21,23 @@ const selected=ref(''),text=ref<FileText>(),diff=ref<Diff>(),comparison=ref<Comp
 const navigationBusy=ref(false),detailBusy=ref(false),navigationError=ref(''),detailError=ref(''),copyStatus=ref('')
 const sideBySide=ref(false),wrap=ref(false)
 const editSource=ref<FileText>(),draft=ref(''),saving=ref(false),saveError=ref(''),saveNeedsReload=ref(false),editCopyStatus=ref('')
-type FileOperation='create'|'copy'|'delete-file'|'delete-directory'
+type FileOperation='create'|'copy'|'delete-file'|'delete-directory'|'create-directory'|'rename-file'|'rename-directory'
 type OperationReview={operation:FileOperation;directory:string;directoryRevision:string;source?:string;sourceRevision?:string;path?:string;revision?:string}
 const operation=ref<OperationReview>(),operationName=ref(''),operationConfirmation=ref(''),operationBusy=ref(false),operationError=ref(''),operationUnconfirmed=ref(false),operationStatus=ref('')
 let operationEpoch=0
-const operationTitle=computed<MessageKey>(()=>operation.value?.operation==='copy'?'fileManageCopy':operation.value?.operation==='delete-file'?'fileManageDeleteFile':operation.value?.operation==='delete-directory'?'fileManageDeleteFolder':'fileManageNew')
+const operationTitle=computed<MessageKey>(()=>{
+  const labels:Record<FileOperation,MessageKey>={'create':'fileManageNew','copy':'fileManageCopy','delete-file':'fileManageDeleteFile','delete-directory':'fileManageDeleteFolder','create-directory':'fileManageNewFolder','rename-file':'fileManageRenameFile','rename-directory':'fileManageRenameFolder'}
+  return operation.value?labels[operation.value.operation]:'fileManageNew'
+})
+const renaming=computed(()=>!!operation.value?.operation.startsWith('rename-'))
+const operationNote=computed<MessageKey>(()=>renaming.value?'fileManageRenameNote':operation.value?.operation==='create-directory'?'fileManageNewFolderNote':operation.value?.operation==='copy'?'fileManageCopyNote':'fileManageNewNote')
 const destructive=computed(()=>!!operation.value?.operation.startsWith('delete-'))
 const operationValid=computed(()=>{
   const item=operation.value
   if(!item||operationUnconfirmed.value||operationBusy.value||!props.authorized||props.guarded)return false
   if(destructive.value)return operationConfirmation.value===item.path
   const name=operationName.value
+  if(renaming.value&&name===item.path?.split('/').at(-1))return false
   return !!name.trim()&&name.length<=255&&!name.includes('/')&&!name.includes(String.fromCharCode(92))&&name!=='.'&&name!=='..'&&!name.endsWith('.')&&!name.endsWith(' ')
 })
 function resetOperation(){
@@ -40,15 +46,17 @@ function resetOperation(){
 function beginOperation(kind:FileOperation){
   const folder=list.value,source=text.value
   if(!props.authorized||props.guarded||!folder||mode.value!=='files'||folder.path!==directory.value||!folder.manageable||operationBusy.value)return
-  if((kind==='copy'||kind==='delete-file')&&(!source||source.path!==selected.value))return
-  if(kind==='delete-file'&&!source?.editable)return
-  if(kind==='delete-directory'&&(folder.path==='.'||!folder.empty))return
+  if((kind==='copy'||kind==='delete-file'||kind==='rename-file')&&(!source||source.path!==selected.value))return
+  if((kind==='delete-file'||kind==='rename-file')&&!source?.editable)return
+  if((kind==='delete-directory'||kind==='rename-directory')&&(folder.path==='.'||!folder.empty))return
+  if((kind==='create-directory'||kind.startsWith('rename-'))&&!folder.nativeDirectoryOperations)return
   resetOperation();operationStatus.value=''
   operation.value={operation:kind,directory:folder.path,directoryRevision:folder.revision,
     ...(kind==='copy'?{source:source!.path,sourceRevision:source!.revision}:{}),
-    ...(kind==='delete-file'?{path:source!.path,revision:source!.revision}:{}),
-    ...(kind==='delete-directory'?{path:folder.path,revision:folder.revision}:{})}
+    ...(kind==='delete-file'||kind==='rename-file'?{path:source!.path,revision:source!.revision}:{}),
+    ...(kind==='delete-directory'||kind==='rename-directory'?{path:folder.path,revision:folder.revision}:{})}
   if(kind==='copy')operationName.value=source!.path.split('/').at(-1)??''
+  else if(kind.startsWith('rename-'))operationName.value=operation.value.path!.split('/').at(-1)??''
 }
 function closeOperation(){
   if(operationBusy.value)return
@@ -61,8 +69,10 @@ async function submitOperation(){
   if(!item||!operationValid.value)return
   const projectId=props.project.id,epoch=++operationEpoch
   const name=operationName.value
-  const expected=destructive.value?item.path!:(item.directory==='.'?name:item.directory+'/'+name)
+  const targetDirectory=item.operation==='rename-directory'?(item.directory.split('/').slice(0,-1).join('/')||'.'):item.directory
+  const expected=destructive.value?item.path!:(targetDirectory==='.'?name:targetDirectory+'/'+name)
   const body=destructive.value?{operation:item.operation,path:item.path,revision:item.revision,confirmation:operationConfirmation.value}:
+    renaming.value?{operation:item.operation,path:item.path,revision:item.revision,name}:
     {operation:item.operation,directory:item.directory,directoryRevision:item.directoryRevision,name,
       ...(item.operation==='copy'?{source:item.source,sourceRevision:item.sourceRevision}:{})}
   operationBusy.value=true;operationError.value='';operationStatus.value=''
@@ -75,6 +85,8 @@ async function submitOperation(){
       const segments=item.directory.split('/');segments.pop();navigate(segments.join('/')||'.')
     }else if(item.operation==='delete-file'){
       cancelDetail();void loadNavigation()
+    }else if(item.operation==='create-directory'||item.operation==='rename-directory'){
+      navigate(result.path)
     }else{
       void loadNavigation();void openFile(result.path)
     }
@@ -260,6 +272,8 @@ onBeforeUnmount(()=>{window.removeEventListener('beforeunload',beforeUnload);cle
         </div>
         <div v-if="mode==='files'&&list?.manageable" class="file-review-actions file-manage-tools">
           <button data-testid="workspace-new-file" :disabled="guarded||navigationBusy" @click="beginOperation('create')"><WorkspaceIcon name="plus" :size="14"/>{{t('fileManageNew')}}</button>
+          <button v-if="list.nativeDirectoryOperations" data-testid="workspace-new-folder" :disabled="guarded||navigationBusy" @click="beginOperation('create-directory')"><WorkspaceIcon name="folder" :size="14"/>{{t('fileManageNewFolder')}}</button>
+          <button v-if="list.nativeDirectoryOperations&&list.empty&&list.path!=='.'" data-testid="workspace-rename-folder" :disabled="guarded||navigationBusy" @click="beginOperation('rename-directory')">{{t('fileManageRenameFolder')}}</button>
           <button v-if="list.empty&&list.path!=='.'" data-testid="workspace-delete-folder" :disabled="guarded||navigationBusy" @click="beginOperation('delete-directory')">{{t('fileManageDeleteFolder')}}</button>
         </div>
         <div class="file-review-filter"><input v-model="filter" :aria-label="t('fileReviewFilter')" :placeholder="t('fileReviewFilter')"/><button class="file-review-icon" :aria-label="t('fileReviewRefresh')" :title="t('fileReviewRefresh')" @click="refresh"><WorkspaceIcon name="refresh" :size="17"/></button></div>
@@ -289,7 +303,7 @@ onBeforeUnmount(()=>{window.removeEventListener('beforeunload',beforeUnload);cle
         <div v-if="selected" class="file-review-detail-head">
           <div><small class="muted">{{t('fileReviewPath')}}</small><strong>{{selected}}</strong></div>
           <div class="file-review-actions"><button @click="copy(selected)">{{t('fileReviewCopyPath')}}</button><button v-if="text" @click="copy(text.content)">{{t('fileReviewCopy')}}</button><button v-if="editableText" class="primary" data-testid="workspace-edit-file" :disabled="guarded" @click="beginEdit">{{t('fileEditOpen')}}</button>
-            <template v-if="mode==='files'&&list?.manageable&&text"><button :disabled="guarded" data-testid="workspace-copy-file" @click="beginOperation('copy')">{{t('fileManageCopy')}}</button><button v-if="text.editable" :disabled="guarded" data-testid="workspace-delete-file" @click="beginOperation('delete-file')">{{t('fileManageDeleteFile')}}</button></template>
+            <template v-if="mode==='files'&&list?.manageable&&text"><button :disabled="guarded" data-testid="workspace-copy-file" @click="beginOperation('copy')">{{t('fileManageCopy')}}</button><button v-if="list.nativeDirectoryOperations&&text.editable" :disabled="guarded" data-testid="workspace-rename-file" @click="beginOperation('rename-file')">{{t('fileManageRenameFile')}}</button><button v-if="text.editable" :disabled="guarded" data-testid="workspace-delete-file" @click="beginOperation('delete-file')">{{t('fileManageDeleteFile')}}</button></template>
           </div>
         </div>
         <span v-if="operationStatus" class="file-review-copy-status" role="status">{{operationStatus}}</span>
@@ -347,9 +361,9 @@ onBeforeUnmount(()=>{window.removeEventListener('beforeunload',beforeUnload);cle
         <label>{{t('fileManageConfirmPath')}}<input v-model="operationConfirmation" data-testid="workspace-file-confirm" :disabled="operationBusy||operationUnconfirmed" autocomplete="off" spellcheck="false" maxlength="4096"/></label>
       </template>
       <template v-else>
-        <p class="muted">{{t(operation.operation==='copy'?'fileManageCopyNote':'fileManageNewNote')}}</p>
-        <code class="file-manage-path">{{operation.directory}}</code>
-        <label>{{t('fileManageName')}}<input v-model="operationName" data-testid="workspace-file-name" :disabled="operationBusy||operationUnconfirmed" autocomplete="off" spellcheck="false" maxlength="255"/></label>
+        <p class="muted">{{t(operationNote)}}</p>
+        <code class="file-manage-path">{{renaming?operation.path:operation.directory}}</code>
+        <label>{{t(renaming?'fileManageNewName':'fileManageName')}}<input v-model="operationName" data-testid="workspace-file-name" :disabled="operationBusy||operationUnconfirmed" autocomplete="off" spellcheck="false" maxlength="255"/></label>
       </template>
       <p v-if="guarded" class="file-review-error" role="status">{{t('fileEditGuarded')}}</p>
       <p v-if="operationError" role="alert" class="file-review-error">{{operationError}}</p>

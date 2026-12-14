@@ -1,5 +1,11 @@
 export const workspaceMessages = {
   en: {
+    fileManageNewFolder:"New folder",
+    fileManageRenameFile:"Rename file",
+    fileManageRenameFolder:"Rename empty folder",
+    fileManageNewName:"New name",
+    fileManageNewFolderNote:"Create an empty folder in the reviewed directory. An existing name cannot be replaced.",
+    fileManageRenameNote:"Rename the reviewed file or empty folder in its current parent directory. Existing destinations are never replaced; refresh if the source has changed.",
     fileManageNew:"New file",
     fileManageCopy:"Save as new file",
     fileManageDeleteFile:"Delete file",
@@ -109,6 +115,12 @@ export const workspaceMessages = {
     workspaceSessionLabel:'Session', workspaceAppearance:'Appearance', workspaceThemeSystem:'Follow system', workspaceThemePreview:'Theme preview', workspaceConfigure:'Configure agents'
   },
   zh: {
+    fileManageNewFolder:"新建文件夹",
+    fileManageRenameFile:"重命名文件",
+    fileManageRenameFolder:"重命名空文件夹",
+    fileManageNewName:"新名称",
+    fileManageNewFolderNote:"在已审阅目录中新建空文件夹，不会覆盖已有名称。",
+    fileManageRenameNote:"在当前父目录内重命名已审阅的文件或空文件夹，不会覆盖已有目标。源文件变化时请刷新。",
     fileManageNew:"新建文件",
     fileManageCopy:"另存为新文件",
     fileManageDeleteFile:"删除文件",
