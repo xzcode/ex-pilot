@@ -48,6 +48,65 @@ class WorkspaceFileReviewEditTest {
     }
 
     @Test
+    void createAndCopyNeverOverwriteAndDeleteRequiresCurrentReviewedText() throws Exception {
+        Path root = root();
+        var folder = WorkspaceFileReview.list(root, ".");
+        assertTrue(folder.empty());
+        assertTrue(folder.manageable());
+        assertEquals("new.txt", WorkspaceFileReview.create(root, ".", folder.revision(), "new.txt").path());
+        Path file = root.resolve("new.txt");
+        assertTrue(Files.isRegularFile(file));
+        assertEquals("", Files.readString(file));
+        Files.writeString(file, "hello\r\n");
+        var text = WorkspaceFileReview.read(root, "new.txt", false);
+        var currentFolder = WorkspaceFileReview.list(root, ".");
+        assertThrows(java.nio.file.FileAlreadyExistsException.class,
+                () -> WorkspaceFileReview.create(root, ".", currentFolder.revision(), "new.txt"));
+        assertThrows(IOException.class,
+                () -> WorkspaceFileReview.create(root, ".", currentFolder.revision(), "../outside.txt"));
+        assertThrows(IOException.class,
+                () -> WorkspaceFileReview.create(root, ".", currentFolder.revision(), ".env"));
+        assertEquals("copy.txt", WorkspaceFileReview.copy(root, ".", currentFolder.revision(), "copy.txt",
+                "new.txt", text.revision()).path());
+        assertEquals("hello\r\n", Files.readString(root.resolve("copy.txt")));
+        assertEquals("hello\r\n", Files.readString(file));
+        assertEquals(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(root.resolve("copy.txt")));
+        Files.writeString(file, "external");
+        assertNull(WorkspaceFileReview.deleteFile(root, "new.txt", text.revision()));
+        assertNull(WorkspaceFileReview.copy(root, ".", WorkspaceFileReview.list(root, ".").revision(), "stale.txt",
+                "new.txt", text.revision()));
+        assertFalse(Files.exists(root.resolve("stale.txt")));
+        var fresh = WorkspaceFileReview.read(root, "new.txt", false);
+        assertEquals("delete-file", WorkspaceFileReview.deleteFile(root, "new.txt", fresh.revision()).operation());
+        assertFalse(Files.exists(file));
+        assertEquals("hello\r\n", Files.readString(root.resolve("copy.txt")));
+    }
+
+    @Test
+    void emptyDirectoryRemovalChecksHiddenEntriesIdentityAndNeverRemovesRoot() throws Exception {
+        Path root = root();
+        Path child = Files.createDirectory(root.resolve("child"));
+        var empty = WorkspaceFileReview.list(root, "child");
+        assertTrue(empty.empty());
+        Files.writeString(child.resolve(".env"), "hidden");
+        assertFalse(WorkspaceFileReview.list(root, "child").empty());
+        assertNull(WorkspaceFileReview.deleteDirectory(root, "child", empty.revision()));
+        assertEquals("hidden", Files.readString(child.resolve(".env")));
+        Files.delete(child.resolve(".env"));
+        var fresh = WorkspaceFileReview.list(root, "child");
+        Files.move(child, root.resolve("old-child"));
+        Files.createDirectory(child);
+        assertNull(WorkspaceFileReview.deleteDirectory(root, "child", fresh.revision()));
+        assertTrue(Files.isDirectory(child));
+        var current = WorkspaceFileReview.list(root, "child");
+        assertEquals("child", WorkspaceFileReview.deleteDirectory(root, "child", current.revision()).path());
+        assertFalse(Files.exists(child));
+        assertThrows(IOException.class, () -> WorkspaceFileReview.deleteDirectory(root, ".",
+                WorkspaceFileReview.list(root, ".").revision()));
+        assertTrue(Files.isDirectory(root));
+    }
+
+    @Test
     void instructionFilesAndLinksAreNotEditableAndSizeBoundsAreEnforced() throws Exception {
         Path root = root();
         Files.writeString(root.resolve("AGENTS.md"), "instructions");

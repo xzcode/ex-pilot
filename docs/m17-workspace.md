@@ -165,7 +165,7 @@ HEAD → index, or index → working tree. Inline comparison preserves line endi
 additions/removals; large comparisons fall back to exact side-by-side text snapshots.
 File mode and absence are distinct from an empty file. This is text review, not an applyable patch.
 
-The review and diff controls never start a model/task or stage, commit, restore or execute a shell operation. The separate explicit text editor below is the only local write in this follow-up.
+The review and diff controls never start a model/task or stage, commit, restore or execute a shell operation. Explicit file edits and management operations are described below.
 The local management API rechecks the existing explicit workspace grant and root identity
 before returning a read. The separate remote-human listener does not expose these routes.
 Text reads reuse the secure native file boundary: POSIX link counts, secure directory access,
@@ -224,3 +224,28 @@ are not implemented by this slice.
 门锁拒绝正在执行或尚未协调的工作区。支持 256 KiB UTF-8 文本和统一 LF／CRLF 换行；
 旧版本、已删除文件、受保护路径等拒绝写入。失败保留草稿，需复制或重新读取后继续。
 不改变 Git 暂存区，不自动重试；仍有平台安全文件访问及外部进程竞态边界。
+
+
+## File management (M17 candidate, pending acceptance)
+
+The Files view now provides **New file**, **Save as new file**, **Delete file** and **Delete empty folder**.
+Creation is a descriptor-relative CREATE_NEW operation in the currently inspected directory: it
+cannot overwrite an existing path, even a link or directory. A copy uses the reviewed source's
+current matching text revision, preserves the original, and creates a new owner-only text file
+in the same directory. It is a text copy, not a metadata-preserving rename.
+
+Deletion requires explicit entry of the exact workspace-relative path, a current revision, the
+existing workspace grant and idle-workspace exclusion. It permanently removes a reviewed ordinary
+text file (the same protected path restrictions as the editor) or a genuinely empty directory.
+Directory removal is non-recursive, checks even hidden entries and never removes the workspace root.
+No trash, recursive removal, binary file deletion, arbitrary path moves, automatic retry, folder
+creation or in-place rename is offered. Java's secure relative directory API lacks a safe relative
+mkdir/no-replace rename primitive; those actions require a separately verified platform implementation.
+A failed or interrupted copy can leave a destination that requires inspection; the source is never
+deleted by a copy. A changed external process may still race the last check and operation; this
+is not cross-process transactional filesystem management. No Git index or model calls are involved.
+
+中文：支持新建空文件、将已审阅的文本另存为新文件、永久删除已审阅的普通文本文件和删除空
+文件夹。新建不覆盖同名目标，另存保留原文件；删除必须输入准确的相对路径并校验版本，
+不会递归删除，隐藏文件也会阻止空目录删除。文件夹新建、原地重命名、回收站和二进制删除
+暂未支持。实际平台兼容性与 CI 验收单独记录。

@@ -245,6 +245,58 @@ class ControlApiTest {
     }
 
     @Test
+    void fileManagementRequiresAuthorizationAndExactReviewedOperation() throws Exception {
+        Path root = Files.createDirectory(directory.resolve("file-manage-" + UUID.randomUUID())).toRealPath();
+        String id = post("/api/v1/projects", Map.of("name", "File operation fixture", "workspace", root.toString())).path("id").asText();
+        String base = "/api/v1/projects/" + id;
+        String endpoint = base + "/files/entries";
+        Map<String, String> unapproved = Map.of("operation", "create", "directory", ".", "directoryRevision", "0".repeat(64), "name", "new.txt");
+        client.post().uri(endpoint).contentType(MediaType.APPLICATION_JSON).bodyValue(unapproved)
+                .exchange().expectStatus().isForbidden().expectBody(Void.class);
+        post(base + "/execution-authorization", Map.of("workspace", root.toString(), "authorized", true));
+        try (var entries = Files.newDirectoryStream(root)) {
+            if (!(entries instanceof java.nio.file.SecureDirectoryStream<?>) ||
+                    !root.getFileSystem().supportedFileAttributeViews().contains("unix")) {
+                client.post().uri(endpoint).contentType(MediaType.APPLICATION_JSON).bodyValue(unapproved)
+                        .exchange().expectStatus().is4xxClientError().expectBody(Void.class);
+                assertTrue(Files.notExists(root.resolve("new.txt")));
+                return;
+            }
+        }
+        String revision = client.get().uri(base + "/files").exchange().expectStatus().isOk()
+                .expectBody(JsonNode.class).returnResult().getResponseBody().path("revision").asText();
+        Map<String, String> create = Map.of("operation", "create", "directory", ".", "directoryRevision", revision, "name", "new.txt");
+        assertEquals("new.txt", post(endpoint, create).path("path").asText());
+        Files.writeString(root.resolve("new.txt"), "original");
+        String current = client.get().uri(base + "/files").exchange().expectStatus().isOk()
+                .expectBody(JsonNode.class).returnResult().getResponseBody().path("revision").asText();
+        client.post().uri(endpoint).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("operation", "create", "directory", ".", "directoryRevision", current, "name", "new.txt"))
+                .exchange().expectStatus().isEqualTo(409).expectBody(Void.class);
+        String textRevision = client.get().uri(base + "/files/text?path=new.txt").exchange().expectStatus().isOk()
+                .expectBody(JsonNode.class).returnResult().getResponseBody().path("revision").asText();
+        assertEquals("copy.txt", post(endpoint, Map.of("operation", "copy", "directory", ".", "directoryRevision", current,
+                "name", "copy.txt", "source", "new.txt", "sourceRevision", textRevision)).path("path").asText());
+        assertEquals("original", Files.readString(root.resolve("copy.txt")));
+        client.post().uri(endpoint).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("operation", "delete-file", "path", "new.txt", "revision", textRevision, "confirmation", "copy.txt"))
+                .exchange().expectStatus().isBadRequest().expectBody(Void.class);
+        String session = post("/api/v1/sessions", Map.of("projectId", id, "runtimeId", "stub")).path("id").asText();
+        String run = post("/api/v1/runs", Map.of("sessionId", session, "prompt", "Hold work", "scenario", "approval"))
+                .path("run").path("id").asText();
+        awaitState(run, "WAITING_APPROVAL");
+        client.post().uri(endpoint).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("operation", "delete-file", "path", "new.txt", "revision", textRevision, "confirmation", "new.txt"))
+                .exchange().expectStatus().isEqualTo(409).expectBody(Void.class);
+        assertEquals("original", Files.readString(root.resolve("new.txt")));
+        post("/api/v1/runs/" + run + "/cancel", Map.of());
+        awaitState(run, "CANCELED");
+        post(base + "/execution-authorization/revoke", Map.of());
+        client.post().uri(endpoint).contentType(MediaType.APPLICATION_JSON).bodyValue(create)
+                .exchange().expectStatus().isForbidden().expectBody(Void.class);
+    }
+
+    @Test
     void demoReturnsTypedEventsAndTerminalStateWithoutProviderCredentials() {
         client.post().uri("/api/v1/demo/run").contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"prompt\":\"Verify M0\"}").exchange().expectStatus().isOk()
