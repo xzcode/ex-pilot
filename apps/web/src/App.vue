@@ -6,6 +6,7 @@ import { loadSubmission, saveSubmission, clearSubmission, type RunSubmission } f
 import { usePreferences, formatDate as date, type MessageKey } from './preferences'
 import WorkspaceIcon from './WorkspaceIcon.vue'
 import WorkspaceFilesPanel from './WorkspaceFilesPanel.vue'
+import SessionAttachments from './SessionAttachments.vue'
 import WorkspaceSplitter from './WorkspaceSplitter.vue'
 import WorkflowPanel from './WorkflowPanel.vue'
 import EngineeringPanel from './EngineeringPanel.vue'
@@ -203,7 +204,7 @@ function toggleProjectTools(){projectToolsOpen.value=!projectToolsOpen.value;if(
 function dismissProjectTools(event:MouseEvent){if(projectToolsOpen.value&&event.target instanceof Node&&!projectToolsElement.value?.contains(event.target))projectToolsOpen.value=false}
 function workspaceKey(event:KeyboardEvent){
   if(event.key==='Escape'&&projectToolsOpen.value){projectToolsOpen.value=false;projectToolsButton.value?.focus()}
-  if(event.isComposing||event.repeat||!(event.metaKey||event.ctrlKey)||!event.shiftKey||busy.value||showProject.value||showSession.value||showAbout.value||showAppearance.value)return
+  if(event.isComposing||event.repeat||!(event.metaKey||event.ctrlKey)||!event.shiftKey||busy.value||showProject.value||showSession.value||showAbout.value||showAppearance.value||document.querySelector('dialog[open]'))return
   if(event.key.toLowerCase()==='p'&&project.value){event.preventDefault();toggleProjectTools();if(projectToolsOpen.value)void nextTick(()=>projectToolsElement.value?.querySelector<HTMLButtonElement>('nav button:not(:disabled)')?.focus())}
 }
 function useSuggestion(key:MessageKey){prompt.value=t(key);void nextTick(()=>promptInput.value?.focus())}
@@ -1167,7 +1168,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
 
             </div>
             <div v-if="projectView==='files'" class="project-page file-review-page">
-              <WorkspaceFilesPanel :key="project.id" :project="project" :authorized="!!grant?.authorized" @open-authorization="openProjectView('workspace')" />
+              <WorkspaceFilesPanel :key="project.id" :project="project" :authorized="!!grant?.authorized" :guarded="!!guard||pendingExecution" @open-authorization="openProjectView('workspace')" />
             </div>
             <div v-show="projectView==='context'" class="project-page">
           <section v-if="grant?.authorized" class="context-panel" :aria-label="t('contextTitle')">
@@ -1260,6 +1261,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
                   <span>{{t(sendBlockReason)}}</span><button v-if="sendBlockReason==='workspaceSendUnauthorized'||sendBlockReason==='workspaceSendGuard'" type="button" class="quiet" :disabled="busy" @click="openComposerAuthorization">{{t(sendBlockReason==='workspaceSendUnauthorized'?'authorize':'workspaceScope')}}</button>
                 </div>
                 <div class="composer-bottom" style="flex-wrap:wrap;justify-content:space-between">
+                  <SessionAttachments :key="session.id" :session-id="session.id" :disabled="busy || pendingExecution || (switchModel&&!!followupContext)"/>
                   <AgentPicker v-if="session.runtimeId!=='remote'" :key="session.id" :current-runtime="session.runtimeId" :pending-runtime="switchModel?followupRuntime:undefined" :runtimes="conversationRuntimes" :catalog="workbench" :disabled="pickerBlocked" @choose="chooseComposerRuntime" @configure="openAgentSetup" @manage="showWorkbench=true"/>
                   <span class="composer-shortcut">{{t('workspaceShortcut')}}</span>
                   <label v-if="session.runtimeId==='stub'" class="inline-label">{{t('scenario')}}<select v-model="scenario"><option value="normal">{{t('normal')}}</option><option value="approval">{{t('approval')}}</option><option value="wait">{{t('wait')}}</option></select></label>
