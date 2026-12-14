@@ -14,6 +14,9 @@ import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestBody;
+import com.fasterxml.jackson.databind.JsonNode;
+import java.util.Set;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -77,6 +80,51 @@ class WorkspaceFileReviewController {
                         return result.file();
                     });
                 }));
+    }
+
+    @PostMapping(value = "/entries", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Mono<WorkspaceFileReview.Mutation> mutate(@PathVariable UUID id, @RequestBody JsonNode body) {
+        if (body == null || !body.isObject()) throw new IllegalArgumentException("Provide a file operation object");
+        String operation = field(body, "operation");
+        Set<String> required = switch (operation) {
+            case "create" -> Set.of("operation", "directory", "directoryRevision", "name");
+            case "copy" -> Set.of("operation", "directory", "directoryRevision", "name", "source", "sourceRevision");
+            case "delete-file", "delete-directory" -> Set.of("operation", "path", "revision", "confirmation");
+            default -> throw new IllegalArgumentException("Unsupported file operation");
+        };
+        if (body.size() != required.size() || !required.stream().allMatch(body::has))
+            throw new IllegalArgumentException("Unexpected file operation fields");
+        required.forEach(key -> field(body, key));
+        if (operation.startsWith("delete-") && !field(body, "path").equals(field(body, "confirmation")))
+            throw new IllegalArgumentException("Confirm the exact relative path before deleting");
+        return blocking(() -> executions.editWorkspace(id, root -> {
+            WorkspaceFileReview.Mutation result;
+            try {
+                result = switch (operation) {
+                    case "create" -> WorkspaceFileReview.create(root, field(body, "directory"), field(body, "directoryRevision"), field(body, "name"));
+                    case "copy" -> WorkspaceFileReview.copy(root, field(body, "directory"), field(body, "directoryRevision"), field(body, "name"),
+                            field(body, "source"), field(body, "sourceRevision"));
+                    case "delete-file" -> WorkspaceFileReview.deleteFile(root, field(body, "path"), field(body, "revision"));
+                    case "delete-directory" -> WorkspaceFileReview.deleteDirectory(root, field(body, "path"), field(body, "revision"));
+                    default -> throw new IllegalArgumentException("Unsupported file operation");
+                };
+            } catch (java.nio.file.FileAlreadyExistsException exists) {
+                throw new io.execvori.control.WorktreeConflictException("Destination already exists; choose a different name");
+            } catch (java.nio.file.DirectoryNotEmptyException notEmpty) {
+                throw new io.execvori.control.WorktreeConflictException("Only empty directories can be deleted");
+            } catch (IOException | java.nio.file.DirectoryIteratorException | UnsupportedOperationException rejected) {
+                throw new io.execvori.control.WorktreeConflictException("File operation refused or not confirmed; refresh the directory before retrying");
+            }
+            if (result == null) throw new io.execvori.control.WorktreeConflictException("The reviewed file or directory changed, disappeared or is not empty; refresh");
+            return result;
+        }));
+    }
+
+    private static String field(JsonNode body, String key) {
+        var value = body.path(key);
+        if (!value.isTextual() || value.textValue().isBlank() || value.textValue().length() > 4096)
+            throw new IllegalArgumentException("A nonblank bounded " + key + " is required");
+        return value.textValue();
     }
 
     @GetMapping("/git/changes")

@@ -14,12 +14,13 @@ public final class WorkspaceFileReview {
     private WorkspaceFileReview() { }
 
     public record Entry(String name, String type) { }
-    public record Directory(String path, List<Entry> entries, boolean truncated) {
+    public record Directory(String path, List<Entry> entries, boolean truncated, String revision, boolean empty, boolean manageable) {
         public Directory { entries = List.copyOf(entries); }
     }
     public record Text(String path, boolean present, long bytes, long modified, String mode, String content,
                        String revision, boolean editable) { }
     public record Save(boolean saved, Text file) { }
+    public record Mutation(String operation, String path) { }
 
     public static boolean allowsFile(String relative) {
         try { NativeWorkspace.validatePath(relative, false, false); return true; }
@@ -28,6 +29,7 @@ public final class WorkspaceFileReview {
 
     public static Directory list(Path workspace, String path) throws IOException {
         var files = new NativeWorkspace(workspace, MAX_TEXT_BYTES);
+        var before = files.folderState(path);
         var observed = files.list(path, MAX_DIRECTORY_SCAN);
         List<Entry> result = new ArrayList<>();
         boolean truncated = false;
@@ -39,7 +41,12 @@ public final class WorkspaceFileReview {
         result.sort(Comparator.comparing((Entry entry) -> !entry.type().equals("directory"))
                 .thenComparing(Entry::name, String.CASE_INSENSITIVE_ORDER).thenComparing(Entry::name));
         files.checkRoot();
-        return new Directory(path, result, truncated);
+        var after = files.folderState(path);
+        if (!before.revision().equals(after.revision())) throw new IOException("Directory changed during inspection");
+        boolean manageable;
+        try { NativeWorkspace.validatePath(path, true, true); manageable = true; }
+        catch (IOException unsupported) { manageable = false; }
+        return new Directory(path, result, truncated, after.revision(), after.empty(), manageable);
     }
 
     public static Text read(Path workspace, String path, boolean allowMissing) throws IOException {
@@ -68,6 +75,46 @@ public final class WorkspaceFileReview {
         if (!saved.content().equals(content))
             throw new IOException("Saved file no longer matches the requested content; inspect it before retrying");
         return new Save(true, text(workspace, saved));
+    }
+
+    public static Mutation create(Path workspace, String directory, String directoryRevision, String name) throws IOException {
+        requireRevision(directoryRevision);
+        var files = new NativeWorkspace(workspace, MAX_TEXT_BYTES);
+        try { return new Mutation("create", files.createText(directory, directoryRevision, name, "", null)); }
+        catch (NativeWorkspace.RevisionChanged changed) { return null; }
+    }
+
+    public static Mutation copy(Path workspace, String directory, String directoryRevision, String name,
+                                String source, String sourceRevision) throws IOException {
+        requireRevision(directoryRevision);
+        requireRevision(sourceRevision);
+        var files = new NativeWorkspace(workspace, MAX_TEXT_BYTES);
+        var value = files.optionalSnapshot(source);
+        if (value == null || !revision(workspace, value).equals(sourceRevision)) return null;
+        try { return new Mutation("copy", files.createText(directory, directoryRevision, name, value.content(), value)); }
+        catch (NativeWorkspace.RevisionChanged changed) { return null; }
+    }
+
+    public static Mutation deleteFile(Path workspace, String path, String expectedRevision) throws IOException {
+        requireRevision(expectedRevision);
+        NativeWorkspace.validatePath(path, true, false);
+        var files = new NativeWorkspace(workspace, MAX_TEXT_BYTES);
+        var value = files.optionalSnapshot(path);
+        if (value == null || !revision(workspace, value).equals(expectedRevision) || !files.deleteReviewedText(value))
+            return null;
+        return new Mutation("delete-file", path);
+    }
+
+    public static Mutation deleteDirectory(Path workspace, String path, String expectedRevision) throws IOException {
+        requireRevision(expectedRevision);
+        var files = new NativeWorkspace(workspace, MAX_TEXT_BYTES);
+        if (!files.deleteEmptyFolder(path, expectedRevision)) return null;
+        return new Mutation("delete-directory", path);
+    }
+
+    private static void requireRevision(String value) {
+        if (value == null || !value.matches("[a-f0-9]{64}"))
+            throw new IllegalArgumentException("A current file or directory revision is required");
     }
 
     private static Text text(Path workspace, NativeWorkspace.Snapshot value) {

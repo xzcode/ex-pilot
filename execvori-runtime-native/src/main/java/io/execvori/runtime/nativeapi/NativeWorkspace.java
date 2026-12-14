@@ -164,6 +164,101 @@ final class NativeWorkspace {
             throw new IOException("Files with explicit ACLs are unsupported for replacement");
     }
 
+    static final class RevisionChanged extends IOException { }
+    record FolderState(String revision, boolean empty) { }
+
+    FolderState folderState(String supplied) throws IOException {
+        Path relative = relative(supplied, false, true);
+        try (Directory opened = directory(relative)) {
+            String revision = folderRevision(supplied, relative, opened);
+            boolean empty = !opened.stream.iterator().hasNext();
+            checkParent(relative, opened.key);
+            return new FolderState(revision, empty);
+        }
+    }
+
+    private String folderRevision(String supplied, Path relative, Directory opened) throws IOException {
+        checkParent(relative, opened.key);
+        var attributes = opened.stream.getFileAttributeView(BasicFileAttributeView.class).readAttributes();
+        if (!attributes.isDirectory() || !Objects.equals(opened.key, attributes.fileKey()))
+            throw new IOException("The selected directory identity changed");
+        try {
+            var digest = java.security.MessageDigest.getInstance("SHA-256");
+            for (String field : List.of("folder", root.toString(), String.valueOf(rootKey),
+                    supplied, String.valueOf(opened.key), attributes.creationTime().toString())) {
+                byte[] bytes = field.getBytes(StandardCharsets.UTF_8);
+                digest.update(ByteBuffer.allocate(4).putInt(bytes.length).array());
+                digest.update(bytes);
+            }
+            return java.util.HexFormat.of().formatHex(digest.digest());
+        } catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+    }
+
+    // CREATE_NEW is descriptor-relative and refuses an existing file, directory or link.
+    // On a write/verification failure do not remove an uncertain destination.
+    String createText(String supplied, String expectedDirectory, String name, String content, Snapshot copySource) throws IOException {
+        Path parentPath = relative(supplied, true, true);
+        String path = supplied.equals(".") ? name : supplied + "/" + name;
+        Path target = relative(path, true, false);
+        if (name.indexOf('/') >= 0 || !Objects.equals(parentPath, target.getParent()))
+            throw new IOException("Provide a single new file name in the selected directory");
+        byte[] bytes = utf8(content);
+        if (bytes.length > maximum) throw new IOException("File content exceeds the configured byte limit");
+        try (Directory parent = directory(parentPath)) {
+            if (!folderRevision(supplied, parentPath, parent).equals(expectedDirectory))
+                throw new RevisionChanged();
+            if (copySource != null) {
+                Path source = relative(copySource.relative(), false, false);
+                if (!Objects.equals(parentPath, source.getParent()) ||
+                        !copySource.equals(snapshot(parent, source, false)))
+                    throw new RevisionChanged();
+            }
+            checkParent(parentPath, parent.key);
+            try (SeekableByteChannel channel = parent.stream.newByteChannel(target.getFileName(),
+                    Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS),
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))) {
+                ByteBuffer buffer = ByteBuffer.wrap(bytes);
+                while (buffer.hasRemaining()) channel.write(buffer);
+            }
+            Snapshot created = snapshot(parent, target, false);
+            if (!created.content().equals(content))
+                throw new IOException("New file could not be verified; inspect the directory before retrying");
+            checkParent(parentPath, parent.key);
+            return path;
+        }
+    }
+
+    boolean deleteReviewedText(Snapshot expected) throws IOException {
+        if (!expected.exists()) return false;
+        Path relative = relative(expected.relative(), true, false);
+        try (Directory parent = directory(relative.getParent())) {
+            if (!expected.equals(snapshot(parent, relative, true, true))) return false;
+            requireOrdinaryEditMode(relative);
+            checkParent(relative.getParent(), parent.key);
+            if (!expected.equals(snapshot(parent, relative, true, true))) return false;
+            parent.stream.deleteFile(relative.getFileName());
+            checkParent(relative.getParent(), parent.key);
+            return true;
+        }
+    }
+
+    boolean deleteEmptyFolder(String supplied, String expectedRevision) throws IOException {
+        Path relative = relative(supplied, true, false); // never remove the workspace root
+        try (Directory parent = directory(relative.getParent()); Directory opened = directory(relative)) {
+            if (!folderRevision(supplied, relative, opened).equals(expectedRevision)) return false;
+            if (opened.stream.iterator().hasNext()) return false; // includes hidden/protected entries
+            checkParent(relative.getParent(), parent.key);
+            checkParent(relative, opened.key);
+            var actual = parent.stream.getFileAttributeView(relative.getFileName(), BasicFileAttributeView.class,
+                    LinkOption.NOFOLLOW_LINKS).readAttributes();
+            if (!actual.isDirectory() || actual.isSymbolicLink() || !Objects.equals(actual.fileKey(), opened.key)) return false;
+            // deleteDirectory is non-recursive and itself rejects a nonempty directory.
+            parent.stream.deleteDirectory(relative.getFileName());
+            checkParent(relative.getParent(), parent.key);
+            return true;
+        }
+    }
+
     List<Entry> list(String supplied, int limit) throws IOException {
         Path relative = relative(supplied, false, true);
         List<Entry> entries = new ArrayList<>();
