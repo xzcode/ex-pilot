@@ -208,7 +208,7 @@ def exercise(args, jars, evidence, checks, facts, secrets_used):
         try:
             controller, base = start("initial")
             info = call("/api/v1/system/info")
-            require(info["database"]["schemaVersion"] == 12, "Harness migration was not applied")
+            require(info["database"]["schemaVersion"] == 13, "Harness migration was not applied")
             project = call("/api/v1/projects", {"name": "M15 memory fixture", "workspace": str(workspace)})
             other_dir = task / "other"
             other_dir.mkdir()
