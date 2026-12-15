@@ -55,6 +55,7 @@ public interface AttachmentStore {
     /** Attempt, ordered references and idempotency receipt commit together. */
     io.execvori.domain.ManagedRun createImageRun(io.execvori.domain.ManagedRun run, IdempotencyRequest request, List<Reference> references);
     List<Metadata> runAttachments(UUID runId);
+    List<io.execvori.runtime.spi.RunImage> reviewImages(UUID sessionId, List<Reference> references);
     List<io.execvori.runtime.spi.RunImage> runImages(UUID runId);
 
     static void validateName(String name) {

@@ -8,6 +8,7 @@ import io.execvori.runtime.spi.CancellationToken;
 import io.execvori.runtime.spi.EventPayload;
 import io.execvori.runtime.spi.EventType;
 import io.execvori.runtime.spi.RunRequest;
+import io.execvori.runtime.spi.RunImage;
 import io.execvori.runtime.spi.RuntimeCleanupException;
 import io.execvori.runtime.spi.RuntimeEvent;
 import io.execvori.runtime.spi.RuntimeJournal;
@@ -60,10 +61,22 @@ final class NativeSession implements RuntimeSession {
 
     @Override public Run execute(RunRequest request, Consumer<RuntimeEvent> observer, CancellationToken cancellation,
                                  ApprovalHandler approvals, RuntimeJournal journal) {
+        return executeWithImages(request, List.of(), observer, cancellation, approvals, journal);
+    }
+
+    @Override public Run executeWithImages(RunRequest request, List<RunImage> images,
+                                           Consumer<RuntimeEvent> observer, CancellationToken cancellation,
+                                           ApprovalHandler approvals) {
+        return executeWithImages(request, images, observer, cancellation, approvals, RuntimeJournal.TRANSIENT);
+    }
+
+    @Override public Run executeWithImages(RunRequest request, List<RunImage> images,
+                                           Consumer<RuntimeEvent> observer, CancellationToken cancellation,
+                                           ApprovalHandler approvals, RuntimeJournal journal) {
         Objects.requireNonNull(request); Objects.requireNonNull(observer); Objects.requireNonNull(cancellation);
         Objects.requireNonNull(approvals); Objects.requireNonNull(journal);
         if (closed.get()) throw new IllegalStateException("Native session is closed");
-        Execution execution = new Execution(request, observer, cancellation, approvals, journal);
+        Execution execution = new Execution(request, RunImage.reviewedList(images), observer, cancellation, approvals, journal);
         if (!active.compareAndSet(null, execution)) throw new IllegalStateException("A session permits only one active run");
         try {
             if (resumeImage != null && !resumed.compareAndSet(false, true))
@@ -100,11 +113,13 @@ final class NativeSession implements RuntimeSession {
         private boolean observerFailed;
         private boolean operationInFlight;
 
-        Execution(RunRequest request, Consumer<RuntimeEvent> observer, CancellationToken caller,
+        Execution(RunRequest request, List<RunImage> images, Consumer<RuntimeEvent> observer, CancellationToken caller,
                   ApprovalHandler approvals, RuntimeJournal journal) {
             this.request = request; this.observer = observer; this.caller = caller; this.approvals = approvals; this.journal = journal;
-            context = resumeImage == null ? NativeContext.fresh(request.prompt(), binding, options)
-                    : NativeContext.restore(resumeImage, binding, options);
+            String bound = NativeContext.imageBinding(binding, images);
+            context = resumeImage == null ? NativeContext.fresh(request.prompt(), bound, options)
+                    : NativeContext.restore(resumeImage, bound, options);
+            context.attachImages(binding, images);
             context.attachRepository(repository);
             if (!context.prompt.equals(request.prompt())) throw new IllegalArgumentException("A native continuation must retain its original prompt");
             remainingNanos = options.runTimeout().toNanos() - context.elapsedNanos;
@@ -196,7 +211,7 @@ final class NativeSession implements RuntimeSession {
                     long remaining = options.maxReportedTokens() - context.totalTokens;
                     if (remaining <= 0) throw new BudgetExceeded("The reported-token budget is exhausted.");
                     int completion = (int) Math.min(options.maxCompletionTokens(), remaining);
-                    int beforeBytes = OpenAiChatModel.requestBytes(options, context.messages(), definitions, completion);
+                    int beforeBytes = context.requestBytes(options, definitions, completion);
                     if (context.compact(options, definitions, completion)) {
                         emit(EventType.TOOL_UPDATED, new EventPayload.ToolUpdated("context-" + context.compactions, "context", "compacted",
                                 "Earlier completed exchanges were compacted locally; " + context.compactedTurns
@@ -214,7 +229,7 @@ final class NativeSession implements RuntimeSession {
                         activeModel = Objects.requireNonNull(models.get(), "model");
                         model.set(activeModel);
                     }
-                    NativeModel.Turn turn = activeModel.stream(context.messages(), definitions, completion, this::text, this::stopped);
+                    NativeModel.Turn turn = activeModel.streamWithImages(context.messages(), context.images(), definitions, completion, this::text, this::stopped);
                     checkStop();
                     activeTools.assertCurrent();
                     if (turn.usage().totalTokens() > Long.MAX_VALUE - context.totalTokens)

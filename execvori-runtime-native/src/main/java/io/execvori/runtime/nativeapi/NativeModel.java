@@ -2,6 +2,7 @@ package io.execvori.runtime.nativeapi;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.execvori.runtime.spi.CancellationToken;
+import io.execvori.runtime.spi.RunImage;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -52,6 +53,13 @@ public interface NativeModel extends AutoCloseable {
 
     Turn stream(List<Message> messages, List<ToolDefinition> tools, int maxCompletionTokens,
                 Consumer<String> textDelta, CancellationToken cancellation);
+
+    /** Images belong to the original user task, not the subsequent tool/assistant messages. */
+    default Turn streamWithImages(List<Message> messages, List<RunImage> images, List<ToolDefinition> tools,
+                                  int maxCompletionTokens, Consumer<String> textDelta, CancellationToken cancellation) {
+        if (!images.isEmpty()) throw new UnsupportedOperationException("This native model transport does not support images");
+        return stream(messages, tools, maxCompletionTokens, textDelta, cancellation);
+    }
 
     /** Stops owned local HTTP activity; this is not an acknowledgment from the remote provider. */
     @Override void close();

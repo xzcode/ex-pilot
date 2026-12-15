@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import io.execvori.runtime.spi.RuntimeCheckpoint;
+import io.execvori.runtime.spi.RunImage;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -97,6 +98,7 @@ final class NativeContext {
     String mcpCatalogSha256;
     final NativeHarness harness;
     private RepositoryContext repository;
+    private List<RunImage> images = List.of();
 
     private NativeContext(Image image) {
         binding = image.binding(); prompt = image.prompt(); history = new ArrayList<>(image.history());
@@ -173,6 +175,32 @@ final class NativeContext {
         } catch (IOException invalid) { throw failure("Native checkpoint workspace identity is unavailable"); }
     }
 
+    /** Preserve the existing v3 checkpoint shape; bind the exact ordered external image set
+     *  to the checkpoint identity without embedding or duplicating any image bytes. */
+    static String imageBinding(String base, List<RunImage> images) {
+        var reviewed = RunImage.reviewedList(images);
+        if (reviewed.isEmpty()) return base;
+        var identity = JSON.createObjectNode().put("base", base).put("format", "native-reviewed-images-v1");
+        var entries = identity.putArray("images");
+        for (RunImage image : reviewed) entries.addObject().put("id", image.attachmentId().toString())
+                .put("sha256", image.sha256()).put("mediaType", image.mediaType());
+        try { return sha256(JSON.writeValueAsBytes(identity)); }
+        catch (IOException invalid) { throw failure("Native image binding cannot be encoded"); }
+    }
+
+    void attachImages(String base, List<RunImage> input) {
+        var reviewed = RunImage.reviewedList(input);
+        if (!binding.equals(imageBinding(base, reviewed)))
+            throw failure("Native checkpoint does not match the original reviewed images");
+        images = reviewed;
+    }
+
+    List<RunImage> images() { return images; }
+
+    int requestBytes(NativeOptions options, List<NativeModel.ToolDefinition> tools, int completionBudget) {
+        return OpenAiChatModel.requestBytes(options, messages(), images, tools, completionBudget);
+    }
+
     RuntimeCheckpoint checkpoint(long activeElapsedNanos) {
         long elapsed = Math.addExact(elapsedNanos, Math.max(0, activeElapsedNanos));
         Image image = new Image(3, binding, prompt, List.copyOf(history), List.copyOf(seenCallIds), List.copyOf(summaries),
@@ -221,13 +249,13 @@ final class NativeContext {
     /** Keeps the latest whole exchange intact; a still-oversized irreducible request is refused. */
     boolean compact(NativeOptions options, List<NativeModel.ToolDefinition> tools, int completionBudget) {
         boolean changed = false;
-        int initialBytes = OpenAiChatModel.requestBytes(options, messages(), tools, completionBudget);
+        int initialBytes = requestBytes(options, tools, completionBudget);
         // A soft target makes room before the hard boundary, but never rejects an otherwise
         // valid irreducible request or discards the latest whole exchange to meet that target.
         int target = initialBytes <= options.maxContextBytes() && initialBytes > options.maxContextBytes() * 9L / 10
                 ? options.maxContextBytes() * 85 / 100 : options.maxContextBytes();
-        while (OpenAiChatModel.requestBytes(options, messages(), tools, completionBudget) > target) {
-            boolean hard = OpenAiChatModel.requestBytes(options, messages(), tools, completionBudget) > options.maxContextBytes();
+        while (requestBytes(options, tools, completionBudget) > target) {
+            boolean hard = requestBytes(options, tools, completionBudget) > options.maxContextBytes();
             if (hard && !summaries.isEmpty()) {
                 omitOldestSummary();
                 changed = true;
@@ -253,7 +281,7 @@ final class NativeContext {
 
     String budgetJson(NativeOptions options, List<NativeModel.ToolDefinition> tools, int completionBudget, int beforeBytes) {
         return JSON.createObjectNode().put("version", 1).put("requestBytesBeforeCompaction", beforeBytes)
-                .put("requestBytes", OpenAiChatModel.requestBytes(options, messages(), tools, completionBudget))
+                .put("requestBytes", requestBytes(options, tools, completionBudget))
                 .put("maxContextBytes", options.maxContextBytes()).put("maxRequestBytes", options.maxRequestBytes())
                 .put("compactions", compactions).put("compactedTurns", compactedTurns).put("compactedTools", compactedTools)
                 .put("omittedSummaries", omittedSummaries).put("modelTurns", modelTurns).put("totalTokens", totalTokens)

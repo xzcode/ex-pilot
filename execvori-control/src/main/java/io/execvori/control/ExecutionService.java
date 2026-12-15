@@ -855,14 +855,15 @@ public final class ExecutionService implements AutoCloseable {
                 throw new StoreConflictException("This session or workspace belongs to a workflow; use its graph controls and a new session for later independent work");
             }
             Path workspace = validateWorkspaceExecution(session, selected, runtime);
-            validatePrompt(runtime, session, workspace, prompt);
             if (!references.isEmpty()) {
                 requireImageInput(runtime, selected);
                 if (!(store instanceof AttachmentStore attachments))
                     throw new StoreConflictException("Attachment storage is unavailable");
+                validateImageInput(runtime, session, workspace, prompt, attachments.reviewImages(sessionId, references));
                 return attachments.createImageRun(new ManagedRun(Run.queued(UUID.randomUUID(), sessionId, Instant.now()),
                         prompt, selected, null), request, references);
             }
+            validatePrompt(runtime, session, workspace, prompt);
             return newAttempt(sessionId, prompt, selected, null, request);
         }
     }
@@ -871,7 +872,7 @@ public final class ExecutionService implements AutoCloseable {
         var capabilities = runtime.descriptor().capabilities();
         if (!"normal".equals(scenario) || !capabilities.contains(RuntimeCapability.IMAGE_INPUT)
                 || capabilities.contains(RuntimeCapability.REMOTE_EXECUTION)
-                || capabilities.contains(RuntimeCapability.RESUME) || capabilities.contains(RuntimeCapability.DURABLE_OPERATIONS))
+                || capabilities.contains(RuntimeCapability.DURABLE_OPERATIONS))
             throw new IllegalArgumentException("The selected runtime/scenario does not support reviewed image input");
     }
 
@@ -1402,9 +1403,10 @@ public final class ExecutionService implements AutoCloseable {
             existing = store.findIdempotentRun(request);
             if (existing.isPresent()) return existing.get();
             Path workspace = validateWorkspaceExecution(session, previous.scenario(), runtime);
-            validatePrompt(runtime, session, workspace, previous.prompt());
-            if (store instanceof AttachmentStore attachments && !attachments.runAttachments(id).isEmpty())
+            if (store instanceof AttachmentStore attachments && !attachments.runAttachments(id).isEmpty()) {
                 requireImageInput(runtime, previous.scenario());
+                validateImageInput(runtime, session, workspace, previous.prompt(), attachments.runImages(id));
+            } else validatePrompt(runtime, session, workspace, previous.prompt());
             return newAttempt(previous.run().sessionId(), previous.prompt(), previous.scenario(), id, request);
         }
     }
@@ -1488,8 +1490,12 @@ public final class ExecutionService implements AutoCloseable {
             RunCheckpoint saved = store.findCheckpoint(id).orElseThrow();
             Project project = project(session.projectId());
             // Native preflight validates version, policy, workspace identity and budget state without a model request.
-            try (RuntimeSession ignored = runtime.resumeSession(new SessionRequest(project), saved.checkpoint().content())) {
-                // The executing worker revalidates the immutable seed again at dispatch.
+            try {
+                List<RunImage> images = store instanceof AttachmentStore attachments ? attachments.runImages(id) : List.of();
+                if (!images.isEmpty()) requireImageInput(runtime, previous.scenario());
+                try (RuntimeSession ignored = runtime.resumeSessionWithImages(new SessionRequest(project), saved.checkpoint().content(), images)) {
+                    // The executing worker revalidates the immutable seed again at dispatch.
+                }
             } catch (RuntimeException rejected) {
                 throw new RecoveryConflictException("The saved checkpoint is invalid or no longer matches this workspace and runtime configuration. No continuation was created.");
             }
@@ -1701,12 +1707,9 @@ public final class ExecutionService implements AutoCloseable {
             validateExecution(metadata, attempt.scenario());
             var seed = store.findResumeCheckpoint(id);
             List<RunImage> images = store instanceof AttachmentStore attachments ? attachments.runImages(id) : List.of();
-            if (!images.isEmpty()) {
-                requireImageInput(runtime, attempt.scenario());
-                if (seed.isPresent()) throw new IllegalStateException("Image inputs do not support checkpoint continuation");
-            }
+            if (!images.isEmpty()) requireImageInput(runtime, attempt.scenario());
             try (RuntimeSession runtimeSession = seed.isPresent()
-                    ? runtime.resumeSession(new SessionRequest(project), seed.get().checkpoint().content())
+                    ? runtime.resumeSessionWithImages(new SessionRequest(project), seed.get().checkpoint().content(), images)
                     : runtime.openSession(new SessionRequest(project))) {
                 java.util.function.Consumer<RuntimeEvent> observer =
                         event -> acceptRuntimeEvent(id, runtime.descriptor().id(), event);
@@ -1720,7 +1723,9 @@ public final class ExecutionService implements AutoCloseable {
                     }
                 };
                 Run result = !images.isEmpty()
-                        ? runtimeSession.executeWithImages(new RunRequest(id, attempt.prompt()), images, observer, cancellation, approvals)
+                        ? (runtime.descriptor().capabilities().contains(RuntimeCapability.RESUME)
+                            ? runtimeSession.executeWithImages(new RunRequest(id, attempt.prompt()), images, observer, cancellation, approvals, journal(id))
+                            : runtimeSession.executeWithImages(new RunRequest(id, attempt.prompt()), images, observer, cancellation, approvals))
                         : (runtime.descriptor().capabilities().contains(RuntimeCapability.RESUME)
                         || runtime.descriptor().capabilities().contains(RuntimeCapability.DURABLE_OPERATIONS))
                         ? runtimeSession.execute(new RunRequest(id, attempt.prompt()), observer, cancellation,
@@ -1926,6 +1931,12 @@ public final class ExecutionService implements AutoCloseable {
         Project project = project(session.projectId());
         Project scoped = workspace == null ? project : new Project(project.id(), project.name(), workspace, project.createdAt());
         runtime.validatePrompt(new SessionRequest(scoped), prompt);
+    }
+
+    private void validateImageInput(AgentRuntime runtime, Session session, Path workspace, String prompt, List<RunImage> images) {
+        Project project = project(session.projectId());
+        Project scoped = workspace == null ? project : new Project(project.id(), project.name(), workspace, project.createdAt());
+        runtime.validateImages(new SessionRequest(scoped), prompt, images);
     }
 
     private Path validateWorkspaceExecution(Session session, String scenario, AgentRuntime runtime) {

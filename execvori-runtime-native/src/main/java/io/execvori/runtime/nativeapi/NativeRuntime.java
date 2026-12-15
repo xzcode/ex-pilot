@@ -53,7 +53,7 @@ public final class NativeRuntime implements AgentRuntime {
                 Set.of(RuntimeCapability.STREAMING_TEXT, RuntimeCapability.CANCELLATION,
                         RuntimeCapability.APPROVALS, RuntimeCapability.TOOL_EVENTS, RuntimeCapability.WORKSPACE_EXECUTION,
                         RuntimeCapability.RESUME, RuntimeCapability.MCP_TOOLS,
-                        RuntimeCapability.SKILLS, RuntimeCapability.REPOSITORY_INSTRUCTIONS));
+                        RuntimeCapability.SKILLS, RuntimeCapability.REPOSITORY_INSTRUCTIONS, RuntimeCapability.IMAGE_INPUT));
     }
 
     /** This preview neither checks provider credentials nor starts configured MCP programs. */
@@ -85,17 +85,23 @@ public final class NativeRuntime implements AgentRuntime {
     }
 
     @Override public void validatePrompt(SessionRequest request, String prompt) {
+        validateImages(request, prompt, List.of());
+    }
+
+    @Override public void validateImages(SessionRequest request, String prompt, List<io.execvori.runtime.spi.RunImage> images) {
         Objects.requireNonNull(request, "request");
         try {
             Path workspace = request.project().workspace().toRealPath();
             RepositoryContext repository = RepositoryContext.load(workspace, options.context());
-            NativeContext context = NativeContext.fresh(prompt, bindingFor(workspace, repository), options);
+            String base = bindingFor(workspace, repository);
+            NativeContext context = NativeContext.fresh(prompt, NativeContext.imageBinding(base, images), options);
+            context.attachImages(base, images);
             context.attachRepository(repository);
             // Construction and local definitions are passive. MCP discovery still needs its own
             // approved startup; its later catalog is checked again before any model request.
             try (NativeToolset tools = new NativeToolset(workspace, options, repository)) {
                 int completion = (int) Math.min(options.maxCompletionTokens(), options.maxReportedTokens());
-                int bytes = OpenAiChatModel.requestBytes(options, context.messages(), tools.definitions(), completion);
+                int bytes = context.requestBytes(options, tools.definitions(), completion);
                 if (bytes > options.maxContextBytes() || bytes > options.maxRequestBytes())
                     throw new IllegalArgumentException("The complete native input requires " + bytes
                             + " JSON bytes, exceeding the configured context/request budget of "
@@ -135,18 +141,23 @@ public final class NativeRuntime implements AgentRuntime {
     }
 
     @Override public RuntimeSession openSession(SessionRequest request) {
-        return createSession(request, null);
+        return createSession(request, null, List.of());
     }
 
     @Override public RuntimeSession resumeSession(SessionRequest request, String checkpoint) {
+        return resumeSessionWithImages(request, checkpoint, List.of());
+    }
+
+    @Override public RuntimeSession resumeSessionWithImages(SessionRequest request, String checkpoint,
+                                                            List<io.execvori.runtime.spi.RunImage> images) {
         Objects.requireNonNull(checkpoint, "checkpoint");
-        try { return createSession(request, checkpoint); }
+        try { return createSession(request, checkpoint, images); }
         catch (NativeModelException | NativeTools.ToolException | RepositoryContext.ContextException invalid) {
             throw new IllegalArgumentException("Native checkpoint is incompatible with the current workspace, profile or remaining budgets");
         }
     }
 
-    private RuntimeSession createSession(SessionRequest request, String checkpoint) {
+    private RuntimeSession createSession(SessionRequest request, String checkpoint, List<io.execvori.runtime.spi.RunImage> images) {
         Objects.requireNonNull(request, "request");
         RuntimeAvailability readiness = availability();
         if (!readiness.available()) throw new IllegalStateException(readiness.message());
@@ -159,7 +170,8 @@ public final class NativeRuntime implements AgentRuntime {
             RepositoryContext repository = RepositoryContext.load(workspace, options.context());
             String binding = bindingFor(workspace, repository);
             if (checkpoint != null) {
-                NativeContext restored = NativeContext.restore(checkpoint, binding, options);
+                NativeContext restored = NativeContext.restore(checkpoint, NativeContext.imageBinding(binding, images), options);
+                restored.attachImages(binding, images);
                 restored.attachRepository(repository);
                 try (NativeToolset validation = new NativeToolset(workspace, options, repository)) {
                     for (NativeModel.Message message : restored.history)

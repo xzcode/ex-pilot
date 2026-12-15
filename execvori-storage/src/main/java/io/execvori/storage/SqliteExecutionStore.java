@@ -1002,7 +1002,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
                 throw new StoreConflictException("Attachment no longer matches the reviewed SHA-256");
             bytes += metadata.sizeBytes();
             if (bytes > RunImage.MAX_TOTAL_BYTES)
-                throw new IllegalArgumentException("Combined images exceed the current Codex 512 KiB input budget");
+                throw new IllegalArgumentException("Combined images exceed the current 512 KiB input budget");
             var content = readAttachment(sessionId, reference.id());
             images.add(new RunImage(metadata.id(), metadata.name(), metadata.declaredMediaType(), reference.sha256(), content.bytes()));
         }
@@ -1056,6 +1056,11 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
             }
             return List.copyOf(metadata);
         });
+    }
+
+    @Override
+    public synchronized List<RunImage> reviewImages(UUID sessionId, List<AttachmentStore.Reference> references) {
+        return read(() -> reviewedImages(sessionId, references));
     }
 
     @Override

@@ -26,14 +26,14 @@ public record RunImage(UUID attachmentId, String name, String mediaType, String 
         if (sha256 == null || !sha256.matches("[a-f0-9]{64}"))
             throw new IllegalArgumentException("Invalid image identity");
         if (bytes == null || bytes.length == 0 || bytes.length > MAX_TOTAL_BYTES)
-            throw new IllegalArgumentException("Image exceeds the current Codex 512 KiB input budget");
+            throw new IllegalArgumentException("Image exceeds the current 512 KiB input budget");
         bytes = bytes.clone();
         try {
             if (!sha256.equals(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))))
                 throw new IllegalArgumentException("Image content does not match its reviewed identity");
         } catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
         if (!"image/png".equals(mediaType) && !"image/jpeg".equals(mediaType))
-            throw new IllegalArgumentException("Codex image input currently supports PNG and JPEG only");
+            throw new IllegalArgumentException("Image input currently supports PNG and JPEG only");
         validateRaster(mediaType, bytes);
     }
 

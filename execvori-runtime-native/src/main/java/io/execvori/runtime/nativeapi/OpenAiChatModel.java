@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.execvori.runtime.spi.CancellationToken;
 import io.execvori.runtime.spi.RuntimeCleanupException;
+import io.execvori.runtime.spi.RunImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -78,6 +79,13 @@ public final class OpenAiChatModel implements NativeModel {
     @Override
     public Turn stream(List<Message> messages, List<ToolDefinition> tools, int maxCompletionTokens,
                        Consumer<String> textDelta, CancellationToken cancellation) {
+        return streamWithImages(messages, List.of(), tools, maxCompletionTokens, textDelta, cancellation);
+    }
+
+    @Override
+    public Turn streamWithImages(List<Message> messages, List<RunImage> images, List<ToolDefinition> tools, int maxCompletionTokens,
+                                 Consumer<String> textDelta, CancellationToken cancellation) {
+        var reviewed = RunImage.reviewedList(images);
         Objects.requireNonNull(textDelta, "textDelta");
         Objects.requireNonNull(cancellation, "cancellation");
         if (closed.get()) throw new IllegalStateException("Native model is closed");
@@ -89,7 +97,7 @@ public final class OpenAiChatModel implements NativeModel {
         Thread watchdog = null;
         try {
             exchange.check();
-            byte[] body = request(messages, tools, maxCompletionTokens);
+            byte[] body = request(options, messages, reviewed, tools, maxCompletionTokens, true);
             HttpRequest.Builder builder = HttpRequest.newBuilder(options.endpoint())
                     .timeout(options.requestTimeout()).header("Content-Type", "application/json")
                     .header("Accept", "text/event-stream").POST(HttpRequest.BodyPublishers.ofByteArray(body));
@@ -162,18 +170,19 @@ public final class OpenAiChatModel implements NativeModel {
         }
     }
 
-    private byte[] request(List<Message> messages, List<ToolDefinition> tools, int completionBudget) {
-        return request(options, messages, tools, completionBudget, true);
-    }
-
     /** Exact wire-body measurement before a model intent is committed or a request is sent. */
     static int requestBytes(NativeOptions options, List<Message> messages, List<ToolDefinition> tools,
                             int completionBudget) {
-        return request(options, messages, tools, completionBudget, false).length;
+        return requestBytes(options, messages, List.of(), tools, completionBudget);
     }
 
-    private static byte[] request(NativeOptions options, List<Message> messages, List<ToolDefinition> tools,
-                                  int completionBudget, boolean enforceBudget) {
+    static int requestBytes(NativeOptions options, List<Message> messages, List<RunImage> images,
+                            List<ToolDefinition> tools, int completionBudget) {
+        return request(options, messages, images, tools, completionBudget, false).length;
+    }
+
+    private static byte[] request(NativeOptions options, List<Message> messages, List<RunImage> images,
+                                  List<ToolDefinition> tools, int completionBudget, boolean enforceBudget) {
         if (messages == null || messages.isEmpty() || messages.size() > 1024 || tools == null) {
             throw failure("Native model request structure is invalid");
         }
@@ -183,12 +192,26 @@ public final class OpenAiChatModel implements NativeModel {
         root.putObject("stream_options").put("include_usage", true);
         ArrayNode encodedMessages = root.putArray("messages");
         long inputChars = 0;
+        boolean attachedImages = images.isEmpty();
         for (Message message : messages) {
             if (!Set.of("system", "user", "assistant", "tool").contains(message.role())) {
                 throw failure("Native model message role is unsupported");
             }
             ObjectNode encoded = encodedMessages.addObject().put("role", message.role());
-            if (message.content() == null) encoded.putNull("content");
+            if (!attachedImages && message.role().equals("user")) {
+                if (message.content() == null || message.content().isBlank() || !message.toolCalls().isEmpty())
+                    throw failure("Native image input requires an original text task");
+                requireUnicode(message.content());
+                inputChars += message.content().length();
+                ArrayNode parts = encoded.putArray("content");
+                parts.addObject().put("type", "text").put("text", message.content());
+                for (RunImage image : images) {
+                    String url = image.dataUrl();
+                    inputChars += url.length();
+                    parts.addObject().put("type", "image_url").putObject("image_url").put("url", url);
+                }
+                attachedImages = true;
+            } else if (message.content() == null) encoded.putNull("content");
             else {
                 requireUnicode(message.content());
                 inputChars += message.content().length();
@@ -212,6 +235,7 @@ public final class OpenAiChatModel implements NativeModel {
             }
             if (enforceBudget && inputChars > options.maxRequestBytes()) throw failure("Native model request exceeds the byte budget");
         }
+        if (!attachedImages) throw failure("Native image input has no user message");
         if (!tools.isEmpty()) {
             ArrayNode encodedTools = root.putArray("tools");
             Set<String> names = new HashSet<>();
