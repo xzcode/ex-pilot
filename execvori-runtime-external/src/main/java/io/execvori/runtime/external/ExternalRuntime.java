@@ -31,10 +31,12 @@ abstract class ExternalRuntime implements AgentRuntime {
         this.id = id; this.name = name; this.options = options;
     }
     @Override public RuntimeDescriptor descriptor() {
-        return new RuntimeDescriptor(id, name + " (scoped file tools)", "0.3.0",
-                Set.of(RuntimeCapability.STREAMING_TEXT, RuntimeCapability.CANCELLATION,
-                        RuntimeCapability.APPROVALS, RuntimeCapability.TOOL_EVENTS, RuntimeCapability.WORKSPACE_EXECUTION));
+        var capabilities = java.util.EnumSet.of(RuntimeCapability.STREAMING_TEXT, RuntimeCapability.CANCELLATION,
+                RuntimeCapability.APPROVALS, RuntimeCapability.TOOL_EVENTS, RuntimeCapability.WORKSPACE_EXECUTION);
+        if (supportsImageInput()) capabilities.add(RuntimeCapability.IMAGE_INPUT);
+        return new RuntimeDescriptor(id, name + " (scoped file tools)", "0.3.0", Set.copyOf(capabilities));
     }
+    boolean supportsImageInput() { return false; }
     @Override public synchronized RuntimeAvailability availability() {
         if (!options.enabled()) return new RuntimeAvailability(id, false, version, name + " execution is disabled by the operator.");
         if (closed.get()) return new RuntimeAvailability(id, false, version, name + " runtime is closed.");

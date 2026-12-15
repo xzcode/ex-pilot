@@ -39,9 +39,24 @@ keep the existing v3 shape: the ordered attachment IDs, SHA-256 digests, and med
 are bound into the checkpoint identity, while the bytes remain in the immutable run
 attachments. Continuation must resolve the same images and use the existing journal.
 A mismatched, missing, or reordered image set cannot resume an image-bearing checkpoint.
-Claude Code, OpenCode and remote adapters still do not advertise IMAGE_INPUT.
+The audited Claude Code 2.1.332 and OpenCode 2.4.3 local adapters also accept
+the same reviewed image inputs. Claude uses streaming user message content blocks
+with a base64 image source; OpenCode uses ACP v1 image blocks with data and mimeType.
+OpenCode must explicitly advertise agentCapabilities.promptCapabilities.image=true
+during initialization before session creation. Existing fail-closed Claude hooks,
+OpenCode guard acknowledgement, account boundary, approved file tools, process
+cleanup and frame bounds remain in force. Neither adapter writes an image into
+the project or silently falls back to a text-only prompt. Other provider versions
+and actual model image support remain subject to the existing preflight and
+provider response. Remote Worker still does not advertise IMAGE_INPUT.
+
+Protocol references:
+- https://platform.claude.com/docs/en/api/messages
+- https://code.claude.com/docs/en/agent-sdk/streaming-vs-single-mode
+- https://agentclientprotocol.com/protocol/v1/initialization
+- https://github.com/agentclientprotocol/agent-client-protocol/blob/main/schema/v1/schema.json
 Provider support for the selected model is not assumed merely from adapter capability.
 
 中文：新增任务图片引用、原子绑定、重试保留及 Codex app-server 结构化图片传输。支持本地
-Codex 与 Native Harness 普通任务；当前 API 支持 PNG/JPEG，最多四张、合计 512 KiB（现有 1 MiB RPC 帧约束）。
-Native Harness 在每轮请求保留原始图片，恢复时校验相同的附件绑定，完整请求仍受配置的上下文预算约束。其他运行时明确拒绝，不会静默丢弃图片。已接入输入框选图、缩略图、会话草稿及历史任务附件；真实账户验收仍待完成。
+Codex、Native Harness、Claude Code 与 OpenCode 普通任务；当前 API 支持 PNG/JPEG，最多四张、合计 512 KiB（现有 1 MiB RPC 帧约束）。
+Native Harness 在每轮请求保留原始图片，恢复时校验相同的附件绑定，完整请求仍受配置的上下文预算约束。Claude Code 保留强制工具钩子，OpenCode 仅在 ACP 明确声明图片能力且工作区 guard 生效时提交图片；未支持的运行时明确拒绝，不会静默丢弃图片。已接入输入框选图、缩略图、会话草稿及历史任务附件；真实账户验收仍待完成。

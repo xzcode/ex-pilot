@@ -79,6 +79,87 @@ class ExternalRuntimeTest {
         }
     }
 
+    @Test void bothProvidersReceiveOrderedOriginalImageBytesAndRetainApprovalBoundaries() throws Exception {
+        for (String provider : List.of("claude", "opencode")) {
+            Project project = project();
+            try (ExternalRuntime runtime = runtime(provider, "images"); RuntimeSession session = runtime.openSession(new SessionRequest(project))) {
+                assertTrue(runtime.descriptor().capabilities().contains(RuntimeCapability.IMAGE_INPUT));
+                if (!supported(provider)) { assertUnsupportedWithoutLaunching(session); continue; }
+                var images = List.of(image("png", 0x134567), image("jpeg", 0x987654));
+                String task = "Review both screenshots 中文";
+                List<RuntimeEvent> events = new ArrayList<>();
+                int[] approvals = {0};
+                var run = session.executeWithImages(new RunRequest(UUID.randomUUID(), task), images,
+                        events::add, CancellationToken.NONE, (approval, token) -> {
+                            assertEquals("fileChange", approval.operation());
+                            approvals[0]++;
+                            return true;
+                        });
+                assertEquals(RunState.SUCCEEDED, run.state(), provider);
+                assertEquals(1, approvals[0]);
+                assertEquals("verified\n", Files.readString(project.workspace().resolve("result.txt")));
+                var receipt = JsonProcess.JSON.readTree(Files.readString(project.workspace().resolve("fixture-image-receipt.json")));
+                assertEquals(task, receipt.path("text").asText());
+                assertEquals(images.size(), receipt.path("images").size());
+                for (int i = 0; i < images.size(); i++) {
+                    var expected = images.get(i);
+                    var received = receipt.path("images").get(i);
+                    assertEquals(expected.sha256(), received.path("sha256").asText());
+                    assertEquals(expected.mediaType(), received.path("mime").asText());
+                    assertEquals(expected.byteCount(), received.path("size").asInt());
+                    String encoded = java.util.Base64.getEncoder().encodeToString(expected.bytes());
+                    assertTrue(events.stream().noneMatch(event -> event.toString().contains(encoded)));
+                }
+                assertEquals(EventType.RUN_FINISHED, events.getLast().type());
+            }
+        }
+    }
+
+    @Test void opencodeMustExplicitlyAdvertiseBooleanImageCapabilityBeforeCreatingSessionOrSubmittingTask() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(supported("opencode"));
+        for (String scenario : List.of("images-no-capability", "images-false-capability", "images-invalid-capability")) {
+            Project project = project();
+            List<RuntimeEvent> events = new ArrayList<>();
+            try (ExternalRuntime runtime = runtime("opencode", scenario); var session = runtime.openSession(new SessionRequest(project))) {
+                var result = session.executeWithImages(new RunRequest(UUID.randomUUID(), "Image task"),
+                        List.of(image("png", 0x112233)), events::add, CancellationToken.NONE,
+                        (approval, token) -> fail("Unnegotiated image input must not request tool approval"));
+                assertEquals(RunState.FAILED, result.state(), scenario);
+                assertFalse(Files.exists(project.workspace().resolve("fixture-session-created")));
+                assertFalse(Files.exists(project.workspace().resolve("fixture-image-receipt.json")));
+                assertTrue(events.stream().noneMatch(event -> event.type() == EventType.RUNTIME_STARTED));
+                var terminal = assertInstanceOf(EventPayload.RunFinished.class, events.getLast().payload());
+                assertTrue(terminal.summary().contains("no task was submitted"));
+            }
+        }
+    }
+
+    @Test void imageInputDoesNotBypassRequiredClaudeHooksOrOpenCodeGuard() throws Exception {
+        for (String[] setup : List.of(new String[]{"claude", "unsafe-hooks"}, new String[]{"opencode", "images-missing-guard"})) {
+            Project project = project();
+            if (!supported(setup[0])) continue;
+            List<RuntimeEvent> events = new ArrayList<>();
+            try (ExternalRuntime runtime = runtime(setup[0], setup[1]); var session = runtime.openSession(new SessionRequest(project))) {
+                var run = session.executeWithImages(new RunRequest(UUID.randomUUID(), "Protected image task"),
+                        List.of(image("png", 0x102030)), events::add, CancellationToken.NONE,
+                        (approval, token) -> fail("Missing guard cannot request approval"));
+                assertEquals(RunState.FAILED, run.state());
+                assertFalse(Files.exists(project.workspace().resolve("result.txt")));
+                assertTrue(events.stream().noneMatch(event -> event.type() == EventType.RUNTIME_STARTED));
+            }
+        }
+    }
+
+    private static RunImage image(String format, int color) throws Exception {
+        var raster = new java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < raster.getHeight(); y++) for (int x = 0; x < raster.getWidth(); x++) raster.setRGB(x, y, color ^ (x * 33 + y));
+        var output = new java.io.ByteArrayOutputStream();
+        assertTrue(javax.imageio.ImageIO.write(raster, format, output));
+        byte[] bytes = output.toByteArray();
+        return new RunImage(UUID.randomUUID(), "sample." + format, "image/" + format,
+                java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes)), bytes);
+    }
+
     @Test void deniedAndEscapingChangesNeverWriteAndNeverReceiveAnOutOfScopeApproval() throws Exception {
         for (String provider : List.of("claude", "opencode")) for (String scenario : List.of("normal", "escape")) {
             Project project = project();

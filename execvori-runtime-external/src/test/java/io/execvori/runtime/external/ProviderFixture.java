@@ -29,6 +29,7 @@ public final class ProviderFixture {
         if (scenario.equals("blocked-input")) { Thread.sleep(60000); return; }
         JsonNode prompt = read(); if (prompt == null) return;
         String session = prompt.path("session_id").asText();
+        if (scenario.startsWith("images")) recordImages(prompt.path("message").path("content"), true);
         ObjectNode system = object().put("type", "system").put("subtype", "init").put("session_id", session)
                 .put("cwd", Path.of("").toAbsolutePath().toString()).put("permissionMode", "default");
         system.putArray("tools").add("Read").add("Edit").add("Write").add("Grep");
@@ -71,16 +72,27 @@ public final class ProviderFixture {
             ObjectNode result = object();
             if (method.equals("initialize")) {
                 result.put("protocolVersion", 1).putObject("agentInfo").put("name", "OpenCode").put("version", "2.4.3");
+                if (scenario.startsWith("images")) {
+                    var capabilities = result.putObject("agentCapabilities").putObject("promptCapabilities");
+                    switch (scenario) {
+                        case "images-no-capability" -> { }
+                        case "images-false-capability" -> capabilities.put("image", false);
+                        case "images-invalid-capability" -> capabilities.put("image", "true");
+                        default -> capabilities.put("image", true);
+                    }
+                }
             } else if (method.equals("session/new")) {
+                if (scenario.startsWith("images")) Files.writeString(Path.of("fixture-session-created"), "yes");
                 JsonNode config = JsonProcess.JSON.readTree(System.getenv("OPENCODE_CONFIG_CONTENT"));
                 JsonNode options = config.path("plugins").get(config.path("plugins").size() - 1).path("options");
-                if (!scenario.equals("missing-guard")) Files.writeString(Path.of(options.path("proof").asText()), object()
+                if (!scenario.equals("missing-guard") && !scenario.equals("images-missing-guard")) Files.writeString(Path.of(options.path("proof").asText()), object()
                         .put("root", options.path("root").asText()).put("nonce", options.path("nonce").asText()).put("guardVersion", 2).toString());
                 result.put("sessionId", "session-1");
             } else if (method.equals("session/set_config_option")) {
                 result.putArray("configOptions").addObject().put("id", request.path("params").path("configId").asText())
                         .put("currentValue", request.path("params").path("value").asText());
             } else if (method.equals("session/prompt")) {
+                if (scenario.startsWith("images")) recordImages(request.path("params").path("prompt"), false);
                 if (scenario.equals("crash")) return;
                 if (scenario.equals("wait")) { while (read() != null) { } return; }
                 ObjectNode call = object().put("toolCallId", "tool-1").put("name", "write").put("kind", "edit").put("status", "pending").put("title", "result.txt");
@@ -101,6 +113,23 @@ public final class ProviderFixture {
             ObjectNode response = object().put("jsonrpc", "2.0"); response.set("id", request.path("id")); response.set("result", result);
             send(response);
         }
+    }
+    private static void recordImages(JsonNode blocks, boolean claude) throws Exception {
+        if (!blocks.isArray() || blocks.size() < 2 || !"text".equals(blocks.get(0).path("type").asText()))
+            throw new IllegalArgumentException("Expected structured image input");
+        var proof = object().put("text", blocks.get(0).path("text").asText());
+        var images = proof.putArray("images");
+        for (int index = 1; index < blocks.size(); index++) {
+            JsonNode block = blocks.get(index);
+            if (!"image".equals(block.path("type").asText())) throw new IllegalArgumentException("Expected image");
+            JsonNode payload = claude ? block.path("source") : block;
+            if (claude && !"base64".equals(payload.path("type").asText())) throw new IllegalArgumentException("Expected inline base64");
+            byte[] bytes = java.util.Base64.getDecoder().decode(payload.path("data").asText());
+            String digest = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+            images.addObject().put("sha256", digest).put("size", bytes.length)
+                    .put("mime", payload.path(claude ? "media_type" : "mimeType").asText());
+        }
+        Files.writeString(Path.of("fixture-image-receipt.json"), proof.toString());
     }
     static void notifyUpdate(ObjectNode update) {
         ObjectNode notification = object().put("jsonrpc", "2.0").put("method", "session/update");

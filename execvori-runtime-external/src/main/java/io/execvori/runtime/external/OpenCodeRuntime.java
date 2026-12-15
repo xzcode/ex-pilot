@@ -38,6 +38,7 @@ public final class OpenCodeRuntime extends ExternalRuntime {
         return new io.execvori.runtime.spi.RuntimeAvailability(id, true, version,
                 "OpenCode isolated in-memory mode selected and no stored account found. Model access and scoped protocol safety are checked at run startup; shared-account OAuth is unsupported.");
     }
+    @Override boolean supportsImageInput() { return true; }
     @Override String parseVersion(String output) { var match = VERSION.matcher(output); return match.find() ? match.group(1) : null; }
     @Override ExternalSession newSession(Path workspace, Session metadata) { return new OpenCodeSession(this, workspace, metadata); }
 }
