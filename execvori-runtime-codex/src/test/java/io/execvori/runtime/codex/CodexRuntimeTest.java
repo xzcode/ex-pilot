@@ -235,8 +235,14 @@ class CodexRuntimeTest {
     void structuredImageInputReachesCodexAsExactInlineBytes() throws Exception {
         Path workspace = repository("image");
         var output = new java.io.ByteArrayOutputStream();
-        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(8, 8, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", output);
+        var raster = new java.awt.image.BufferedImage(520, 520, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var random = new java.util.Random(42);
+        for (int y = 0; y < raster.getHeight(); y++) for (int x = 0; x < raster.getWidth(); x++) raster.setRGB(x, y, random.nextInt(1 << 24));
+        assertTrue(javax.imageio.ImageIO.write(raster, "png", output));
         byte[] bytes = output.toByteArray();
+        assertTrue(bytes.length > 512 * 1024);
+        assertTrue(bytes.length < io.execvori.runtime.spi.RunImage.MAX_TOTAL_BYTES);
+        assertTrue(java.util.Base64.getEncoder().encode(bytes).length > 1024 * 1024);
         String sha = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
         var image = new io.execvori.runtime.spi.RunImage(UUID.randomUUID(), "screenshot.png", "image/png", sha, bytes);
         List<RuntimeEvent> events = new ArrayList<>();

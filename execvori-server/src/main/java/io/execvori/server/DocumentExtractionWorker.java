@@ -24,7 +24,7 @@ import org.apache.poi.xwpf.usermodel.XWPFTable;
 /** Isolated, read-only document extraction. The worker never receives a path or credentials. */
 public final class DocumentExtractionWorker {
     static final int MAX_FILE_BYTES = 10 * 1024 * 1024;
-    static final int MAX_TEXT_CHARS = 32_768;
+    static final int MAX_TEXT_CHARS = 131_072;
     static final int MAX_PDF_PAGES = 200;
     private static final int MAX_ZIP_ENTRIES = 4096;
     private static final long MAX_ZIP_ENTRY_BYTES = 16L * 1024 * 1024;

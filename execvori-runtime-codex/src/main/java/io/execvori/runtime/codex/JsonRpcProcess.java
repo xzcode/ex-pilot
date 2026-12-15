@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** Bounded JSONL transport. Reader threads only enqueue; application callbacks remain on the worker. */
 final class JsonRpcProcess {
-    static final int MAX_LINE_BYTES = 1024 * 1024;
+    static final int MAX_LINE_BYTES = 2 * 1024 * 1024;
     static final ObjectMapper JSON = new ObjectMapper(JsonFactory.builder().streamReadConstraints(
             StreamReadConstraints.builder().maxNestingDepth(64).maxStringLength(MAX_LINE_BYTES).build()).build());
     private final OwnedProcess owned;

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {ref,watch,onBeforeUnmount} from 'vue'
 import {attachmentDownloadUrl,type SessionAttachment} from './api'
-import {verifiedImageData,formatImageBytes} from './imageInputs'
+import {verifiedImageData,formatImageBytes,MAX_RUN_IMAGE_BYTES} from './imageInputs'
 import {usePreferences} from './preferences'
 import WorkspaceIcon from './WorkspaceIcon.vue'
 const props=withDefaults(defineProps<{items:SessionAttachment[];draft?:boolean;disabled?:boolean}>(),{draft:false,disabled:false})
@@ -37,7 +37,7 @@ function broken(id:string){const next={...thumbnails.value};delete next[id];thum
         <button v-if="draft" type="button" class="quiet image-input-remove" :disabled="disabled" :aria-label="t('imagesRemove')+' '+item.name" @click="emit('remove',item.id)">×</button>
       </div>
     </div>
-    <small v-if="draft" class="image-input-title">{{formatImageBytes(items.reduce((n,item)=>n+item.sizeBytes,0))}} / 512 KiB · {{t('imagesDraftNote')}}</small>
+    <small v-if="draft" class="image-input-title">{{formatImageBytes(items.reduce((n,item)=>n+item.sizeBytes,0))}} / {{formatImageBytes(MAX_RUN_IMAGE_BYTES)}} · {{t('imagesDraftNote')}}</small>
   </section>
 </template>
 <style scoped>

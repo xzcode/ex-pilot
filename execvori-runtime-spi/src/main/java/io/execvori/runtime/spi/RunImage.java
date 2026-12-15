@@ -16,8 +16,9 @@ import javax.imageio.stream.MemoryCacheImageInputStream;
 /** Reviewed, immutable, bounded raster input, independent of workspace paths. */
 public record RunImage(UUID attachmentId, String name, String mediaType, String sha256, byte[] bytes) {
     public static final int MAX_COUNT = 4;
-    // Current Codex transport has a 1 MiB JSON-RPC frame limit, including base64 and text.
-    public static final int MAX_TOTAL_BYTES = 512 * 1024;
+    // Shared local transport limit, including room for base64 and task/profile text in 2 MiB frames.
+    // A native model configuration can impose a smaller exact request/context budget.
+    public static final int MAX_TOTAL_BYTES = 1024 * 1024;
     public static final long MAX_PIXELS = 8_000_000L;
 
     public RunImage {
@@ -26,7 +27,7 @@ public record RunImage(UUID attachmentId, String name, String mediaType, String 
         if (sha256 == null || !sha256.matches("[a-f0-9]{64}"))
             throw new IllegalArgumentException("Invalid image identity");
         if (bytes == null || bytes.length == 0 || bytes.length > MAX_TOTAL_BYTES)
-            throw new IllegalArgumentException("Image exceeds the current 512 KiB input budget");
+            throw new IllegalArgumentException("Image exceeds the current 1 MiB input budget");
         bytes = bytes.clone();
         try {
             if (!sha256.equals(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))))
@@ -70,7 +71,7 @@ public record RunImage(UUID attachmentId, String name, String mediaType, String 
             if (!ids.add(image.attachmentId())) throw new IllegalArgumentException("An image cannot be selected twice");
             total += image.byteCount();
         }
-        if (total > MAX_TOTAL_BYTES) throw new IllegalArgumentException("Combined images exceed the current 512 KiB input budget");
+        if (total > MAX_TOTAL_BYTES) throw new IllegalArgumentException("Combined images exceed the current 1 MiB input budget");
         return copy;
     }
 }

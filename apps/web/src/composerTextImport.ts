@@ -21,11 +21,14 @@ export function fileTextBlock(name:string,content:string):string {
 export function appendImportedText(prompt:string,block:string):string {
   return prompt+(prompt.length?'\n\n':'')+block
 }
-export function fitsTaskPrompt(prompt:string,images:readonly {id:string;sha256:string}[]=[]):boolean {
-  // Match the existing ordinary run submission and its 64 KiB JSON body boundary.
-  return prompt.length<=MAX_PROMPT_UNITS && new TextEncoder().encode(JSON.stringify({
+export function taskPromptBytes(prompt:string,images:readonly {id:string;sha256:string}[]=[]):number {
+  // Conservative measurement of the ordinary run submission, including reviewed image refs.
+  return new TextEncoder().encode(JSON.stringify({
     sessionId:'00000000-0000-0000-0000-000000000000',prompt,scenario:'approval',...(images.length?{attachments:images}:{})
-  })).byteLength<=MAX_JSON_BYTES
+  })).byteLength
+}
+export function fitsTaskPrompt(prompt:string,images:readonly {id:string;sha256:string}[]=[]):boolean {
+  return prompt.length<=MAX_PROMPT_UNITS&&taskPromptBytes(prompt,images)<=MAX_JSON_BYTES
 }
 
 export function documentTextBlock(name:string,sha256:string,content:string,truncated:boolean):string {

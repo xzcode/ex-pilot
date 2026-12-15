@@ -17,7 +17,7 @@ document. Existing staged originals and their backups are unchanged.
 
 The bundled parsers are Apache PDFBox 3.0.8 and Apache POI 6.0.1. Extraction
 runs in a separate JVM with a 256 MiB heap, 30-second deadline, one concurrent
-worker, a 10 MiB original-byte limit, bounded output (32,768 UTF-16 code units)
+worker, a 10 MiB original-byte limit, bounded output (131,072 UTF-16 code units)
 and bounded expanded OOXML archive sizes (64 MiB aggregate, 16 MiB per entry,
 4096 entries). The PDF text-layer path reads up to 200 pages; XLSX reads up
 to 64 visible sheets, 10,000 visible rows and 100,000 visible cells. Hidden
@@ -30,7 +30,9 @@ This child-process memory/time isolation is not an OS security sandbox.
 
 The editable excerpt must fit the existing task input limits (16,384 UTF-16
 units and 64 KiB JSON, including the prompt and selected image references).
-A longer extracted excerpt can be shortened manually. There is no silent
+A longer extracted excerpt can be shortened manually or by selecting the relevant passage and
+choosing Keep selected text only. Restore extracted text returns the local preview to its original
+extracted content. The dialog displays the combined draft character and JSON-byte counts. There is no silent
 truncation when inserting it. The reviewed text is ordinary task input, not a
 raw document attachment, and is retained/sent as ordinary prompt text. It does
 not preserve the original document layout or imply full-document understanding.

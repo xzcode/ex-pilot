@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import CreationDialog from './CreationDialog.vue'
 import { usePreferences, type MessageKey } from './preferences'
-import { appendImportedText, decodeImport, fileTextBlock, documentTextBlock, validExcerpt, fitsTaskPrompt, MAX_JSON_BYTES, supportedTextFile, textFileAccept } from './composerTextImport'
+import { appendImportedText, decodeImport, fileTextBlock, documentTextBlock, validExcerpt, fitsTaskPrompt, taskPromptBytes, MAX_PROMPT_UNITS, MAX_JSON_BYTES, supportedTextFile, textFileAccept } from './composerTextImport'
 import { documentFormat, extractLocalDocument, extractStoredDocument, MAX_DOCUMENT_BYTES, type DocumentPreview, type SessionAttachment } from './api'
 
 const props=defineProps<{modelValue:string;disabled:boolean;sessionId:string;imageReferences?:{id:string;sha256:string}[]}>()
@@ -11,18 +11,21 @@ const {t}=usePreferences()
 const opened=ref(false), reading=ref(false), preview=ref<string>(), error=ref<MessageKey>()
 const local=shallowRef<File>(), stored=shallowRef<SessionAttachment>()
 const document=shallowRef<DocumentPreview>(), excerpt=ref(''), detail=ref('')
+const excerptInput=ref<HTMLTextAreaElement>()
+const selection=ref({start:0,end:0})
 let epoch=0, controller:AbortController|undefined
 const selectedName=computed(()=>local.value?.name??stored.value?.name)
 const selectedSize=computed(()=>local.value?.size??stored.value?.sizeBytes??0)
+const selectedExcerpt=computed(()=>excerpt.value.slice(selection.value.start,selection.value.end))
 const block=computed(()=>document.value
-  ? (validExcerpt(excerpt.value)?documentTextBlock(document.value.name,document.value.sha256,excerpt.value,document.value.truncated):undefined)
+  ? (validExcerpt(excerpt.value)?documentTextBlock(document.value.name,document.value.sha256,excerpt.value,document.value.truncated||excerpt.value!==document.value.text):undefined)
   : preview.value)
 const candidate=computed(()=>block.value===undefined?props.modelValue:appendImportedText(props.modelValue,block.value))
 const exceedsLimit=computed(()=>block.value!==undefined&&!fitsTaskPrompt(candidate.value,props.imageReferences))
 const accept=textFileAccept+',.pdf,.docx,.xlsx'
 function reset(){
   ++epoch;controller?.abort();controller=undefined;reading.value=false;preview.value=undefined
-  error.value=undefined;local.value=undefined;stored.value=undefined;document.value=undefined;excerpt.value='';detail.value=''
+  error.value=undefined;local.value=undefined;stored.value=undefined;document.value=undefined;excerpt.value='';detail.value='';selection.value={start:0,end:0}
 }
 function close(){reset();opened.value=false}
 function open(){
@@ -70,11 +73,23 @@ async function extract(){
   try{
     const result=file?await extractLocalDocument(file,signal):await extractStoredDocument(item!,signal)
     if(current!==epoch||!opened.value||props.disabled||signal.aborted)return
-    document.value=result;excerpt.value=result.text
+    document.value=result;excerpt.value=result.text;selection.value={start:0,end:0}
   }catch(e){
     if(current!==epoch||signal.aborted)return
     error.value='documentExtractFailed';detail.value=e instanceof Error?e.message:''
   }finally{if(current===epoch)reading.value=false}
+}
+function recordSelection(){
+  const input=excerptInput.value
+  if(input)selection.value={start:input.selectionStart,end:input.selectionEnd}
+}
+function keepSelection(){
+  if(!document.value||!validExcerpt(selectedExcerpt.value)||props.disabled||reading.value)return
+  excerpt.value=selectedExcerpt.value;selection.value={start:0,end:0}
+}
+function restoreExcerpt(){
+  if(!document.value||props.disabled||reading.value)return
+  excerpt.value=document.value.text;selection.value={start:0,end:0}
 }
 function insert(){
   if(!opened.value||props.disabled||reading.value||block.value===undefined||exceedsLimit.value)return
@@ -101,7 +116,12 @@ onBeforeUnmount(close)
         <template v-if="document">
           <p class="muted">{{t('documentPreviewNote')}}</p>
           <p v-if="document.truncated" role="status" class="import-error">{{t('documentPartial')}}</p>
-          <label>{{t('documentEdit')}}<textarea v-model="excerpt" rows="9" maxlength="32768" data-testid="document-excerpt"></textarea></label>
+          <label>{{t('documentEdit')}}<textarea ref="excerptInput" v-model="excerpt" rows="9" maxlength="131072" data-testid="document-excerpt" @select="recordSelection" @keyup="recordSelection" @mouseup="recordSelection" @input="recordSelection"></textarea></label>
+          <div class="composer-import-actions">
+            <button type="button" data-testid="document-keep-selection" :disabled="!validExcerpt(selectedExcerpt)||reading||disabled" @click="keepSelection">{{t('documentKeepSelection')}}</button>
+            <button type="button" :disabled="excerpt===document.text||reading||disabled" @click="restoreExcerpt">{{t('documentRestoreExcerpt')}}</button>
+          </div>
+          <small class="muted" data-testid="document-input-budget">{{t('documentInputBudget')}}: {{candidate.length.toLocaleString()}} / {{MAX_PROMPT_UNITS.toLocaleString()}} · {{taskPromptBytes(candidate,imageReferences).toLocaleString()}} / {{MAX_JSON_BYTES.toLocaleString()}} B</small>
           <small class="muted">{{document.format.toUpperCase()}} · SHA-256: {{document.sha256}}</small>
           <p v-if="block===undefined" class="import-error">{{t('documentNoText')}}</p>
         </template>

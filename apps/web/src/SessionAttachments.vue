@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {ref,onBeforeUnmount} from 'vue'
 import {validImageMetadata,validImageSelection} from './imageInputs'
+import {canPrepareImage,prepareImageCopy} from './prepareImage'
 import {documentFormat,MAX_DOCUMENT_BYTES} from './api'
 import CreationDialog from './CreationDialog.vue'
 import WorkspaceIcon from './WorkspaceIcon.vue'
@@ -9,10 +10,10 @@ import {get,attachmentPath,attachmentDownloadUrl,stageSessionAttachment,deleteSe
 const props=defineProps<{sessionId:string;disabled:boolean;allowTaskImages:boolean;taskImages:SessionAttachment[]}>()
 const emit=defineEmits<{'update:taskImages':[items:SessionAttachment[]];'import-document':[item:SessionAttachment]}>()
 const {t}=usePreferences()
-type Candidate={id:string;file:File}
+type Candidate={id:string;file:File;prepared?:boolean}
 const opened=ref(false), busy=ref(false), loading=ref(false), previewLoading=ref(false)
 const selected=ref<Candidate[]>([]), stored=ref<SessionAttachment[]>([]), offset=ref(0)
-const error=ref(''),readError=ref(''),previewMessage=ref(''),previewName=ref(''),previewData=ref('')
+const error=ref(''),readError=ref(''),previewMessage=ref(''),previewName=ref(''),previewData=ref(''),preparedNotice=ref('')
 const PAGE=100, PREVIEW_LIMIT=2*1024*1024
 let generation=0, listGeneration=0, previewGeneration=0
 function current(epoch:number){return opened.value&&epoch===generation}
@@ -20,7 +21,7 @@ function formatBytes(bytes:number){return bytes>=1048576?(bytes/1048576).toFixed
 function resetPreview(){++previewGeneration;previewData.value='';previewName.value='';previewMessage.value='';previewLoading.value=false}
 function close(){
   ++generation;++listGeneration;resetPreview();opened.value=false;selected.value=[];stored.value=[];offset.value=0
-  error.value='';readError.value='';busy.value=false;loading.value=false
+  error.value='';readError.value='';preparedNotice.value='';busy.value=false;loading.value=false
 }
 function open(){
   if(props.disabled)return
@@ -85,6 +86,21 @@ async function preview(name:string,size:number,read:()=>Promise<ArrayBuffer>){
   }catch{if(current(epoch)&&request===previewGeneration)previewMessage.value=t('attachmentsPreviewFailed')}
   finally{if(current(epoch)&&request===previewGeneration)previewLoading.value=false}
 }
+async function prepare(name:string,mime:string,size:number,read:()=>Promise<ArrayBuffer>){
+  if(!opened.value||busy.value||props.disabled||!props.allowTaskImages||!canPrepareImage(mime,size))return
+  const epoch=generation
+  busy.value=true;error.value='';preparedNotice.value=''
+  try{
+    const bytes=await read()
+    if(!current(epoch)||props.disabled)return
+    const copy=await prepareImageCopy(name,mime,bytes)
+    if(!current(epoch)||props.disabled)return
+    selected.value.push({id:crypto.randomUUID(),file:copy,prepared:true})
+    preparedNotice.value=t('imagePrepared')
+    await preview(copy.name,copy.size,()=>copy.arrayBuffer())
+  }catch(e){if(current(epoch))error.value=t('imagePrepareFailed')+' '+(e instanceof Error?e.message:'')}
+  finally{if(current(epoch))busy.value=false}
+}
 async function upload(){
   if(busy.value||props.disabled||!selected.value.length)return
   const epoch=generation,session=props.sessionId
@@ -136,17 +152,20 @@ onBeforeUnmount(close)
       <div class="session-attachments form-stack" @dragover.prevent @drop.prevent="drop" @paste="paste">
         <p class="attachment-notice">{{t(allowTaskImages?'imagesManagerNote':'attachmentsNote')}}</p>
         <p v-if="allowTaskImages" class="muted">{{t('imagesLimit')}}</p>
+        <p v-if="allowTaskImages" class="muted">{{t('imagePrepareNote')}}</p>
         <p class="muted">{{t('attachmentsPrivacy')}}</p>
         <div class="attachment-drop" data-testid="attachment-drop">
           <label>{{t('attachmentsChoose')}}<input type="file" multiple :disabled="busy||disabled" data-testid="attachment-choose" @change="choose"></label>
           <small>{{t('attachmentsDrop')}}</small>
         </div>
         <p v-if="error" role="alert" class="attachment-error">{{error}}</p>
+        <p v-if="preparedNotice" role="status" data-testid="prepared-copy-notice">{{preparedNotice}}</p>
         <section v-if="selected.length" class="attachment-list">
           <strong>{{t('attachmentsSelected')}} ({{selected.length}})</strong>
           <div v-for="item in selected" :key="item.id" class="attachment-row" data-testid="attachment-selected">
             <WorkspaceIcon name="file" :size="18"/>
-            <div class="attachment-meta"><b>{{item.file.name}}</b><small>{{formatBytes(item.file.size)}}</small></div>
+            <div class="attachment-meta"><b>{{item.file.name}}</b><small>{{formatBytes(item.file.size)}}</small><small v-if="item.prepared">{{t('imagePreparedCopy')}}</small></div>
+            <button v-if="allowTaskImages&&!item.prepared&&canPrepareImage(item.file.type,item.file.size)" type="button" :disabled="busy||disabled" data-testid="prepare-local-image" @click="prepare(item.file.name,item.file.type,item.file.size,()=>item.file.arrayBuffer())">{{t('imagePrepare')}}</button>
             <button type="button" :disabled="busy" @click="preview(item.file.name,item.file.size,()=>item.file.arrayBuffer())">{{t('attachmentsPreview')}}</button>
             <button type="button" :disabled="busy" @click="remove(item.id)">{{t('attachmentsRemove')}}</button>
           </div>
@@ -167,6 +186,7 @@ onBeforeUnmount(close)
             <WorkspaceIcon name="file" :size="18"/>
             <div class="attachment-meta"><b>{{item.name}}</b><small>{{formatBytes(item.sizeBytes)}} · {{item.sha256.slice(0,12)}}</small><small>{{t('attachmentsStaged')}}</small></div>
             <button type="button" :disabled="busy" @click="preview(item.name,item.sizeBytes,()=>sessionAttachmentBytes(item))">{{t('attachmentsPreview')}}</button>
+            <button v-if="allowTaskImages&&canPrepareImage(item.declaredMediaType,item.sizeBytes)" type="button" :disabled="busy||disabled" data-testid="prepare-stored-image" @click="prepare(item.name,item.declaredMediaType,item.sizeBytes,()=>sessionAttachmentBytes(item))">{{t('imagePrepare')}}</button>
             <button v-if="canToggle(item)" type="button" :aria-pressed="inDraft(item)" :disabled="busy||disabled" :class="{primary:!inDraft(item)}" data-testid="attachment-use-in-task" @click="toggleTaskImage(item)">{{t(inDraft(item)?'imagesAttached':'imagesAttach')}}</button>
             <button v-if="documentFormat(item.name)" type="button" :disabled="busy||disabled||item.sizeBytes>MAX_DOCUMENT_BYTES" :title="item.sizeBytes>MAX_DOCUMENT_BYTES?t('documentFileLimit'):''" data-testid="attachment-extract-document" @click="importDocument(item)">{{t('documentExtractStored')}}</button>
             <a :href="attachmentDownloadUrl(sessionId,item.id)" download>{{t('attachmentsDownload')}}</a>

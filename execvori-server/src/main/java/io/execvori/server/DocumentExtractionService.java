@@ -21,7 +21,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 class DocumentExtractionService {
     static final int MAX_FILE_BYTES = DocumentExtractionWorker.MAX_FILE_BYTES;
-    private static final int MAX_RESPONSE_BYTES = 256 * 1024;
+    // Worst-case JSON escaping of the 128 Ki UTF-16 excerpt plus envelope.
+    private static final int MAX_RESPONSE_BYTES = 1024 * 1024;
     private static final int TIMEOUT_SECONDS = 30;
     private final Semaphore slots = new Semaphore(1);
     private final ObjectMapper json = new ObjectMapper();
