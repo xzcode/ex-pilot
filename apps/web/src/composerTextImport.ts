@@ -21,9 +21,18 @@ export function fileTextBlock(name:string,content:string):string {
 export function appendImportedText(prompt:string,block:string):string {
   return prompt+(prompt.length?'\n\n':'')+block
 }
-export function fitsTaskPrompt(prompt:string):boolean {
+export function fitsTaskPrompt(prompt:string,images:readonly {id:string;sha256:string}[]=[]):boolean {
   // Match the existing ordinary run submission and its 64 KiB JSON body boundary.
   return prompt.length<=MAX_PROMPT_UNITS && new TextEncoder().encode(JSON.stringify({
-    sessionId:'00000000-0000-0000-0000-000000000000',prompt,scenario:'approval'
+    sessionId:'00000000-0000-0000-0000-000000000000',prompt,scenario:'approval',...(images.length?{attachments:images}:{})
   })).byteLength<=MAX_JSON_BYTES
+}
+
+export function documentTextBlock(name:string,sha256:string,content:string,truncated:boolean):string {
+  const label='--- Reviewed document excerpt: '+JSON.stringify(name)+' (source SHA-256: '+sha256+
+    '; '+(truncated?'partial extraction':'text extraction')+') ---'
+  return label+'\n'+content+'\n--- End reviewed document excerpt ---'
+}
+export function validExcerpt(content:string):boolean {
+  return !!content.trim()&&!forbiddenControls.test(content)
 }

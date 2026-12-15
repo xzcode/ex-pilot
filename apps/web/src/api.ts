@@ -189,3 +189,40 @@ export async function sessionAttachmentBytes(attachment:SessionAttachment,signal
     throw new Error('Attachment content integrity check failed')
   return bytes
 }
+
+/** Explicit local extraction only; no provider request, staging write or run submission. */
+export interface DocumentPreview {
+  name:string; sha256:string; format:'pdf'|'docx'|'xlsx'; text:string; truncated:boolean
+}
+export const MAX_DOCUMENT_BYTES=10*1024*1024
+export function documentFormat(name:string):DocumentPreview['format']|undefined {
+  const dot=name.lastIndexOf('.')
+  const ext=dot>=0?name.slice(dot+1).toLowerCase():undefined
+  return ext==='pdf'||ext==='docx'||ext==='xlsx'?ext:undefined
+}
+async function documentPreviewRequest(path:string,name:string,sha256:string,body?:ArrayBuffer,signal?:AbortSignal):Promise<DocumentPreview>{
+  const auth=await capability()
+  const response=await fetch(BASE+path,{
+    method:'POST',headers:{Accept:'application/json',[BROWSER]:'1','X-Execvori-Token':auth,'X-Content-SHA256':sha256,
+      ...(body?{'Content-Type':'application/octet-stream'}:{})},body,credentials:'same-origin',cache:'no-store',signal
+  })
+  if(!response.ok){
+    if(response.status===401||response.status===403)token=undefined
+    throw await errorOf(response)
+  }
+  const result:DocumentPreview=await response.json()
+  if(result.name!==name||result.sha256!==sha256||result.format!==documentFormat(name)
+      ||typeof result.text!=='string'||!result.text.trim()||result.text.length>32768||typeof result.truncated!=='boolean')
+    throw new Error('Document preview could not be verified')
+  return result
+}
+export async function extractLocalDocument(file:File,signal?:AbortSignal):Promise<DocumentPreview>{
+  if(!documentFormat(file.name)||!file.size||file.size>MAX_DOCUMENT_BYTES)throw new Error('Unsupported document or size')
+  const bytes=await file.arrayBuffer(),sha256=await attachmentSha256(bytes)
+  if(signal?.aborted)throw new DOMException('Canceled','AbortError')
+  return documentPreviewRequest('/documents/extract?name='+encodeURIComponent(file.name),file.name,sha256,bytes,signal)
+}
+export async function extractStoredDocument(item:SessionAttachment,signal?:AbortSignal):Promise<DocumentPreview>{
+  if(!documentFormat(item.name)||!item.sizeBytes||item.sizeBytes>MAX_DOCUMENT_BYTES)throw new Error('Unsupported document or size')
+  return documentPreviewRequest(attachmentPath(item.sessionId,item.id)+'/extract',item.name,item.sha256,undefined,signal)
+}

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import {ref,onBeforeUnmount} from 'vue'
 import {validImageMetadata,validImageSelection} from './imageInputs'
+import {documentFormat,MAX_DOCUMENT_BYTES} from './api'
 import CreationDialog from './CreationDialog.vue'
 import WorkspaceIcon from './WorkspaceIcon.vue'
 import {usePreferences} from './preferences'
 import {get,attachmentPath,attachmentDownloadUrl,stageSessionAttachment,deleteSessionAttachment,sessionAttachmentBytes,MAX_ATTACHMENT_FILE_BYTES,type SessionAttachment} from './api'
 const props=defineProps<{sessionId:string;disabled:boolean;allowTaskImages:boolean;taskImages:SessionAttachment[]}>()
-const emit=defineEmits<{'update:taskImages':[items:SessionAttachment[]]}>()
+const emit=defineEmits<{'update:taskImages':[items:SessionAttachment[]];'import-document':[item:SessionAttachment]}>()
 const {t}=usePreferences()
 type Candidate={id:string;file:File}
 const opened=ref(false), busy=ref(false), loading=ref(false), previewLoading=ref(false)
@@ -114,6 +115,10 @@ function toggleTaskImage(item:SessionAttachment){
   if(!validImageSelection(next,props.sessionId)){error.value=t('imagesLimit');return}
   error.value='';emit('update:taskImages',next)
 }
+function importDocument(item:SessionAttachment){
+  if(busy.value||props.disabled||item.sessionId!==props.sessionId||!documentFormat(item.name)||item.sizeBytes>MAX_DOCUMENT_BYTES)return
+  close();emit('import-document',item)
+}
 async function deleteStored(item:SessionAttachment){
   if(inDraft(item)){error.value=t('imagesBoundDelete');return}
   if(busy.value||props.disabled||!window.confirm(t('attachmentsDeleteConfirm')))return
@@ -163,6 +168,7 @@ onBeforeUnmount(close)
             <div class="attachment-meta"><b>{{item.name}}</b><small>{{formatBytes(item.sizeBytes)}} · {{item.sha256.slice(0,12)}}</small><small>{{t('attachmentsStaged')}}</small></div>
             <button type="button" :disabled="busy" @click="preview(item.name,item.sizeBytes,()=>sessionAttachmentBytes(item))">{{t('attachmentsPreview')}}</button>
             <button v-if="canToggle(item)" type="button" :aria-pressed="inDraft(item)" :disabled="busy||disabled" :class="{primary:!inDraft(item)}" data-testid="attachment-use-in-task" @click="toggleTaskImage(item)">{{t(inDraft(item)?'imagesAttached':'imagesAttach')}}</button>
+            <button v-if="documentFormat(item.name)" type="button" :disabled="busy||disabled||item.sizeBytes>MAX_DOCUMENT_BYTES" :title="item.sizeBytes>MAX_DOCUMENT_BYTES?t('documentFileLimit'):''" data-testid="attachment-extract-document" @click="importDocument(item)">{{t('documentExtractStored')}}</button>
             <a :href="attachmentDownloadUrl(sessionId,item.id)" download>{{t('attachmentsDownload')}}</a>
             <button type="button" :disabled="busy||disabled" @click="deleteStored(item)">{{t('attachmentsDelete')}}</button>
           </div>
