@@ -52,7 +52,7 @@ test('reviewed local text import preserves the draft until explicit insertion an
   const composer=page.locator('.composer>form>textarea')
   await composer.fill('Review these notes.')
   await page.getByTestId('composer-import-text').click()
-  const dialog=page.getByRole('dialog',{name:'Import text file',exact:true})
+  const dialog=page.getByRole('dialog',{name:'Import text or document',exact:true})
   const file=dialog.getByTestId('composer-import-file')
   const insert=dialog.getByRole('button',{name:'Insert into draft',exact:true})
   await expect(insert).toBeDisabled()

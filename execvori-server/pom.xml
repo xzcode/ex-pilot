@@ -11,6 +11,29 @@
   <artifactId>execvori-server</artifactId>
   <name>EX Pilot local control server</name>
   <dependencies>
+    <!-- Read-only document text extraction runs in a bounded child JVM. -->
+    <dependency>
+      <groupId>org.apache.pdfbox</groupId>
+      <artifactId>pdfbox</artifactId>
+      <version>3.0.8</version>
+      <exclusions>
+        <!-- Spring's existing JCL bridge supplies the PDFBox logging facade. -->
+        <exclusion>
+          <groupId>commons-logging</groupId>
+          <artifactId>commons-logging</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.poi</groupId>
+      <artifactId>poi-ooxml</artifactId>
+      <version>6.0.1</version>
+    </dependency>
+    <dependency>
+      <groupId>commons-io</groupId>
+      <artifactId>commons-io</artifactId>
+      <version>2.22.0</version>
+    </dependency>
     <dependency>
       <groupId>io.execvori</groupId>
       <artifactId>execvori-runtime-native</artifactId>

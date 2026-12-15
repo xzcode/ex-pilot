@@ -1,28 +1,54 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import CreationDialog from './CreationDialog.vue'
 import { usePreferences, type MessageKey } from './preferences'
-import { appendImportedText, decodeImport, fileTextBlock, fitsTaskPrompt, MAX_JSON_BYTES, supportedTextFile, textFileAccept } from './composerTextImport'
+import { appendImportedText, decodeImport, fileTextBlock, documentTextBlock, validExcerpt, fitsTaskPrompt, MAX_JSON_BYTES, supportedTextFile, textFileAccept } from './composerTextImport'
+import { documentFormat, extractLocalDocument, extractStoredDocument, MAX_DOCUMENT_BYTES, type DocumentPreview, type SessionAttachment } from './api'
 
-const props=defineProps<{modelValue:string;disabled:boolean}>()
+const props=defineProps<{modelValue:string;disabled:boolean;sessionId:string;imageReferences?:{id:string;sha256:string}[]}>()
 const emit=defineEmits<{'update:modelValue':[value:string]}>()
 const {t}=usePreferences()
 const opened=ref(false), reading=ref(false), preview=ref<string>(), error=ref<MessageKey>()
-let epoch=0
-const candidate=computed(()=>preview.value===undefined?props.modelValue:appendImportedText(props.modelValue,preview.value))
-const exceedsLimit=computed(()=>preview.value!==undefined&&!fitsTaskPrompt(candidate.value))
-function close(){
-  ++epoch;opened.value=false;reading.value=false;preview.value=undefined;error.value=undefined
+const local=shallowRef<File>(), stored=shallowRef<SessionAttachment>()
+const document=shallowRef<DocumentPreview>(), excerpt=ref(''), detail=ref('')
+let epoch=0, controller:AbortController|undefined
+const selectedName=computed(()=>local.value?.name??stored.value?.name)
+const selectedSize=computed(()=>local.value?.size??stored.value?.sizeBytes??0)
+const block=computed(()=>document.value
+  ? (validExcerpt(excerpt.value)?documentTextBlock(document.value.name,document.value.sha256,excerpt.value,document.value.truncated):undefined)
+  : preview.value)
+const candidate=computed(()=>block.value===undefined?props.modelValue:appendImportedText(props.modelValue,block.value))
+const exceedsLimit=computed(()=>block.value!==undefined&&!fitsTaskPrompt(candidate.value,props.imageReferences))
+const accept=textFileAccept+',.pdf,.docx,.xlsx'
+function reset(){
+  ++epoch;controller?.abort();controller=undefined;reading.value=false;preview.value=undefined
+  error.value=undefined;local.value=undefined;stored.value=undefined;document.value=undefined;excerpt.value='';detail.value=''
 }
+function close(){reset();opened.value=false}
 function open(){
   if(props.disabled)return
   close();opened.value=true
 }
+function openStored(item:SessionAttachment){
+  if(props.disabled||item.sessionId!==props.sessionId||!documentFormat(item.name))return
+  open()
+  if(item.sizeBytes>MAX_DOCUMENT_BYTES||item.sizeBytes<=0){error.value='documentFileLimit';return}
+  stored.value=item
+}
+defineExpose({openStored})
 async function choose(event:Event){
-  const file=(event.target as HTMLInputElement).files?.[0]
-  const current=++epoch
-  preview.value=undefined;error.value=undefined;reading.value=false
+  const input=event.target as HTMLInputElement
+  const file=input.files?.[0]
+  // Allow reselecting the same file after a failure or an intentional preview cancellation.
+  input.value=''
+  reset()
+  const current=epoch
   if(!file||!opened.value||props.disabled)return
+  if(documentFormat(file.name)){
+    if(!file.size||file.size>MAX_DOCUMENT_BYTES){error.value='documentFileLimit';return}
+    local.value=file
+    return
+  }
   if(!supportedTextFile(file.name,file.type)){error.value='composerImportInvalid';return}
   if(file.size>MAX_JSON_BYTES){error.value='composerImportLimit';return}
   reading.value=true
@@ -34,12 +60,29 @@ async function choose(event:Event){
   try{preview.value=fileTextBlock(file.name,decodeImport(bytes))}
   catch{error.value='composerImportInvalid'}
 }
+async function extract(){
+  if(!opened.value||props.disabled||reading.value||(!local.value&&!stored.value))return
+  const file=local.value,item=stored.value,current=++epoch
+  if(item&&item.sessionId!==props.sessionId)return
+  controller?.abort();controller=new AbortController()
+  const signal=controller.signal
+  error.value=undefined;detail.value='';document.value=undefined;excerpt.value='';reading.value=true
+  try{
+    const result=file?await extractLocalDocument(file,signal):await extractStoredDocument(item!,signal)
+    if(current!==epoch||!opened.value||props.disabled||signal.aborted)return
+    document.value=result;excerpt.value=result.text
+  }catch(e){
+    if(current!==epoch||signal.aborted)return
+    error.value='documentExtractFailed';detail.value=e instanceof Error?e.message:''
+  }finally{if(current===epoch)reading.value=false}
+}
 function insert(){
-  if(!opened.value||props.disabled||reading.value||preview.value===undefined||exceedsLimit.value)return
+  if(!opened.value||props.disabled||reading.value||block.value===undefined||exceedsLimit.value)return
   emit('update:modelValue',candidate.value)
   close()
 }
 watch(()=>props.disabled,disabled=>{if(disabled)close()},{flush:'sync'})
+watch(()=>props.sessionId,close,{flush:'sync'})
 onBeforeUnmount(close)
 </script>
 <template>
@@ -48,27 +91,42 @@ onBeforeUnmount(close)
     <CreationDialog v-if="opened" :title="t('composerImport')" @close="close">
       <div class="composer-import-dialog form-stack">
         <p class="muted">{{t('composerImportNote')}}</p>
-        <label>{{t('composerImportChoose')}}<input type="file" :accept="textFileAccept" data-testid="composer-import-file" @change="choose"></label>
+        <label>{{t('composerImportChoose')}}<input type="file" :accept="accept" data-testid="composer-import-file" @change="choose"></label>
+        <section v-if="selectedName" class="document-source">
+          <div><b>{{t('documentSource')}}: {{selectedName}}</b><small>{{Math.ceil(selectedSize/1024)}} KiB</small></div>
+          <button type="button" :disabled="reading||disabled" data-testid="document-extract" @click="extract">{{t('documentExtract')}}</button>
+        </section>
         <p v-if="reading" role="status">{{t('composerImportRead')}}</p>
-        <p v-if="error" role="alert" class="import-error">{{t(error)}}</p>
-        <template v-if="preview!==undefined">
+        <p v-if="error" role="alert" class="import-error">{{t(error)}} <small v-if="detail">{{detail}}</small></p>
+        <template v-if="document">
+          <p class="muted">{{t('documentPreviewNote')}}</p>
+          <p v-if="document.truncated" role="status" class="import-error">{{t('documentPartial')}}</p>
+          <label>{{t('documentEdit')}}<textarea v-model="excerpt" rows="9" maxlength="32768" data-testid="document-excerpt"></textarea></label>
+          <small class="muted">{{document.format.toUpperCase()}} · SHA-256: {{document.sha256}}</small>
+          <p v-if="block===undefined" class="import-error">{{t('documentNoText')}}</p>
+        </template>
+        <template v-else-if="preview!==undefined">
           <strong>{{t('composerImportPreview')}}</strong>
           <pre data-testid="composer-import-preview">{{preview}}</pre>
         </template>
         <p v-if="exceedsLimit" role="alert" class="import-error">{{t('composerImportLimit')}}</p>
         <div class="composer-import-actions">
           <button type="button" @click="close">{{t('cancel')}}</button>
-          <button type="button" class="primary" :disabled="disabled||reading||preview===undefined||exceedsLimit" @click="insert">{{t('composerImportInsert')}}</button>
+          <button type="button" class="primary" :disabled="disabled||reading||block===undefined||exceedsLimit" @click="insert">{{t('composerImportInsert')}}</button>
         </div>
       </div>
     </CreationDialog>
   </Teleport>
 </template>
 <style scoped>
-:global(.creation-dialog:has(.composer-import-dialog)){width:min(720px,calc(100vw - 32px));max-width:calc(100vw - 32px)}
-.composer-import-dialog{min-width:0}
+:global(.creation-dialog:has(.composer-import-dialog)){width:min(760px,calc(100vw - 32px));max-width:calc(100vw - 32px)}
+.composer-import-dialog{min-width:0;max-height:75vh;overflow:auto}
 .composer-import-dialog input{max-width:100%}
 .composer-import-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto;margin:0;padding:12px;border:1px solid var(--border);border-radius:6px;font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
+.composer-import-dialog textarea{width:100%;resize:vertical;min-height:140px;font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
 .composer-import-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
-.import-error{font-size:12px;color:var(--danger)}
+.import-error{font-size:12px;color:var(--danger);overflow-wrap:anywhere}
+.document-source{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid var(--border);padding:10px;border-radius:6px;overflow-wrap:anywhere}
+.document-source div{min-width:0;display:grid;gap:4px;flex:1}
+.composer-import-dialog small{overflow-wrap:anywhere}
 </style>

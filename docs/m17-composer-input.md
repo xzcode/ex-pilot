@@ -24,3 +24,5 @@ session isolation and submission to the deterministic stub. This is not real-pro
 中文：本阶段仅支持本地 UTF-8 文本文件预览并插入任务草稿。选择文件不会发送内容，也不会
 上传原文件；确认插入后仍需正常发送任务。图片、PDF、Office 原始附件及真正的多模态运行时
 传输尚未实现。现有输入、会话和执行授权边界保持不变。
+
+The subsequent document extraction slice extends this reviewed import interface for PDF, DOCX and XLSX. See [Document input](m17-document-input.md).

@@ -36,6 +36,10 @@ import org.springframework.context.annotation.Bean;
 @EnableConfigurationProperties({CodexProperties.class, ExternalRuntimeProperties.class, NativeProperties.class, RemoteWorkerProperties.class, RemoteAccessProperties.class, EngineeringProperties.class})
 public class ExecvoriServer {
     public static void main(String[] args) {
+        if (args.length == 2 && "document-extract-worker".equals(args[0])) {
+            DocumentExtractionWorker.main(new String[]{args[1]});
+            return;
+        }
         if (args.length > 0 && "worker".equals(args[0])) {
             RemoteWorkerMain.main(Arrays.copyOfRange(args, 1, args.length));
             return;

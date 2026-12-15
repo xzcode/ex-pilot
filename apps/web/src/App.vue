@@ -110,6 +110,11 @@ const artifact = ref<Artifact>(), content = ref('')
 const projectOffset = ref(0), sessionOffset = ref(0), runOffset = ref(0)
 const name = ref(''), workspace = ref(''), runtime = ref('stub'), prompt = ref(''), scenario = ref('normal'), confirmPath = ref('')
 const taskImages=ref<SessionAttachment[]>([])
+const documentImporter=ref<InstanceType<typeof ComposerTextImport>>()
+async function importStoredDocument(item:SessionAttachment){
+  await nextTick()
+  if(session.value?.id===item.sessionId&&!busy.value&&!pendingExecution.value)documentImporter.value?.openStored(item)
+}
 const showProject = ref(false), showSession = ref(false), showGrant = ref(false)
 const canChooseNative=nativeChooserAvailable(), choosingFolder=ref(false), folderError=ref(''), manualPath=ref(!canChooseNative)
 let folderEpoch=0
@@ -1280,9 +1285,9 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
                   <span>{{t(sendBlockReason)}}</span><button v-if="sendBlockReason==='workspaceSendUnauthorized'||sendBlockReason==='workspaceSendGuard'" type="button" class="quiet" :disabled="busy" @click="openComposerAuthorization">{{t(sendBlockReason==='workspaceSendUnauthorized'?'authorize':'workspaceScope')}}</button>
                 </div>
                 <div class="composer-bottom" style="flex-wrap:wrap;justify-content:space-between">
-                  <SessionAttachments :key="session.id" :session-id="session.id" :disabled="busy || pendingExecution || (switchModel&&!!followupContext)" :allow-task-images="allowTaskImages" :task-images="taskImages" @update:task-images="updateTaskImages"/>
+                  <SessionAttachments :key="session.id" :session-id="session.id" :disabled="busy || pendingExecution || (switchModel&&!!followupContext)" :allow-task-images="allowTaskImages" :task-images="taskImages" @update:task-images="updateTaskImages" @import-document="importStoredDocument"/>
                   <AgentPicker v-if="session.runtimeId!=='remote'" :key="session.id" :current-runtime="session.runtimeId" :pending-runtime="switchModel?followupRuntime:undefined" :runtimes="conversationRuntimes" :catalog="workbench" :disabled="pickerBlocked" @choose="chooseComposerRuntime" @configure="openAgentSetup" @manage="showWorkbench=true"/>
-                  <ComposerTextImport :key="session.id" v-model="prompt" :disabled="busy || pendingExecution || (switchModel&&!!followupContext)"/>
+                  <ComposerTextImport ref="documentImporter" :key="session.id" v-model="prompt" :session-id="session.id" :image-references="imageReferences(taskImages)" :disabled="busy || pendingExecution || (switchModel&&!!followupContext)"/>
                   <span class="composer-shortcut">{{t('workspaceShortcut')}}</span>
                   <label v-if="session.runtimeId==='stub'" class="inline-label">{{t('scenario')}}<select v-model="scenario"><option value="normal">{{t('normal')}}</option><option value="approval">{{t('approval')}}</option><option value="wait">{{t('wait')}}</option></select></label>
                   <button class="primary" :disabled="!canSubmitComposer"><WorkspaceIcon name="send" :size="16" />{{t('startRun')}}</button>
