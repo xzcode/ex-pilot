@@ -113,6 +113,16 @@ public final class ProfileRuntime implements AgentRuntime {
         return wrap(delegate.resumeSession(request, unwrapCheckpoint(checkpoint)));
     }
 
+    @Override public RuntimeSession resumeSessionWithImages(SessionRequest request, String checkpoint, java.util.List<RunImage> images) {
+        requireEnabled();
+        return wrap(delegate.resumeSessionWithImages(request, unwrapCheckpoint(checkpoint), images));
+    }
+
+    @Override public void validateImages(SessionRequest request, String prompt, java.util.List<RunImage> images) {
+        requireEnabled();
+        delegate.validateImages(request, preparedPrompt(prompt), images);
+    }
+
     @Override public void validatePrompt(SessionRequest request, String prompt) {
         requireEnabled();
         delegate.validatePrompt(request, preparedPrompt(prompt));
@@ -153,16 +163,23 @@ public final class ProfileRuntime implements AgentRuntime {
             }
             @Override public Run execute(RunRequest request, Consumer<RuntimeEvent> observer, CancellationToken cancellation,
                                          ApprovalHandler approvals, RuntimeJournal journal) {
-                RuntimeJournal bound = new RuntimeJournal() {
+                return session.execute(input(request), events(observer), cancellation, approvals, bindJournal(journal));
+            }
+            private RuntimeJournal bindJournal(RuntimeJournal journal) {
+                return new RuntimeJournal() {
                     @Override public void save(RuntimeCheckpoint checkpoint) { journal.save(wrapCheckpoint(checkpoint)); }
                     @Override public void begin(String id, String kind, String description) { journal.begin(id, kind, description); }
                     @Override public void complete(String id, RuntimeCheckpoint checkpoint) { journal.complete(id, wrapCheckpoint(checkpoint)); }
                 };
-                return session.execute(input(request), events(observer), cancellation, approvals, bound);
             }
             @Override public Run executeWithImages(RunRequest request, java.util.List<RunImage> images,
                                                    Consumer<RuntimeEvent> observer, CancellationToken cancellation, ApprovalHandler approvals) {
                 return session.executeWithImages(input(request), images, events(observer), cancellation, approvals);
+            }
+            @Override public Run executeWithImages(RunRequest request, java.util.List<RunImage> images,
+                                                   Consumer<RuntimeEvent> observer, CancellationToken cancellation,
+                                                   ApprovalHandler approvals, RuntimeJournal journal) {
+                return session.executeWithImages(input(request), images, events(observer), cancellation, approvals, bindJournal(journal));
             }
             @Override public void cancel() { session.cancel(); }
             @Override public void close() { session.close(); }

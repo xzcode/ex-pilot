@@ -17,6 +17,14 @@ public interface AgentRuntime extends AutoCloseable {
      */
     default void validatePrompt(SessionRequest request, String prompt) { }
 
+    /** Checks the complete fresh image input, without contacting the model or starting tools. */
+    default void validateImages(SessionRequest request, String prompt, java.util.List<RunImage> images) {
+        if (!images.isEmpty() && !descriptor().capabilities().contains(RuntimeCapability.IMAGE_INPUT))
+            throw new UnsupportedCapabilityException(descriptor().id(), RuntimeCapability.IMAGE_INPUT);
+        RunImage.reviewedList(images);
+        validatePrompt(request, prompt);
+    }
+
     /** A local metadata view. Implementations must not start providers or contact a model/server. */
     default RuntimeContextView context(SessionRequest request) {
         return RuntimeContextView.unsupported(descriptor().id(), request.project().workspace().toString(),
@@ -25,6 +33,12 @@ public interface AgentRuntime extends AutoCloseable {
 
     default RuntimeSession resumeSession(SessionRequest request, String checkpoint) {
         throw new UnsupportedCapabilityException(descriptor().id(), RuntimeCapability.RESUME);
+    }
+
+    /** A recovery image must be explicitly rebound to the same immutable original images. */
+    default RuntimeSession resumeSessionWithImages(SessionRequest request, String checkpoint, java.util.List<RunImage> images) {
+        if (images.isEmpty()) return resumeSession(request, checkpoint);
+        throw new UnsupportedCapabilityException(descriptor().id(), RuntimeCapability.IMAGE_INPUT);
     }
 
     @Override

@@ -11,7 +11,7 @@ Run insertion, attachment binding and idempotency receipt commit in one transact
 a staged record cannot be deleted while task history references it. Independent retries copy
 the exact ordered references. Local GET /api/v1/runs/{id}/attachments exposes metadata only.
 Cross-session reviewed text follow-ups do not automatically transfer images.
-Remote Worker, checkpoint continuation and workflow image submission are not supported.
+Remote Worker and workflow image submission are not supported. Native checkpoints now retain the exact reviewed image binding; Codex continues to support retries rather than native checkpoint continuation.
 
 The Codex app-server v2 adapter transmits text plus image items with inline base64 data URLs
 (https://github.com/openai/codex/blob/main/codex-rs/app-server-protocol/src/protocol/v2/turn.rs).
@@ -30,8 +30,18 @@ those pairs, not image bytes. Confirmed sends remove the corresponding draft sel
 Historical user messages load the immutable run attachment metadata and original-byte
 downloads separately. Switching sessions retains draft selections in their original tabs;
 ordinary follow-ups do not transfer images. Unsupported runtimes cannot send selected images.
-Native/Claude/OpenCode/remote adapters do not advertise IMAGE_INPUT.
+The self-developed Native Harness also advertises IMAGE_INPUT. Its OpenAI-compatible
+Chat Completions request encodes the original task as a text content part followed by
+image_url parts, retaining the same original images on each subsequent model/tool turn.
+The existing context/request budgets measure the full encoded body before admission and
+before each model intent, including base64 overhead. Image-bearing native checkpoints
+keep the existing v3 shape: the ordered attachment IDs, SHA-256 digests, and media types
+are bound into the checkpoint identity, while the bytes remain in the immutable run
+attachments. Continuation must resolve the same images and use the existing journal.
+A mismatched, missing, or reordered image set cannot resume an image-bearing checkpoint.
+Claude Code, OpenCode and remote adapters still do not advertise IMAGE_INPUT.
+Provider support for the selected model is not assumed merely from adapter capability.
 
-中文：新增任务图片引用、原子绑定、重试保留及 Codex app-server 结构化图片传输。仅支持本地
-Codex 普通任务；当前 API 支持 PNG/JPEG，最多四张、合计 512 KiB（现有 1 MiB RPC 帧约束）。
-其他运行时明确拒绝，不会静默丢弃图片。已接入输入框选图、缩略图、会话草稿及历史任务附件；真实账户验收仍待完成。
+中文：新增任务图片引用、原子绑定、重试保留及 Codex app-server 结构化图片传输。支持本地
+Codex 与 Native Harness 普通任务；当前 API 支持 PNG/JPEG，最多四张、合计 512 KiB（现有 1 MiB RPC 帧约束）。
+Native Harness 在每轮请求保留原始图片，恢复时校验相同的附件绑定，完整请求仍受配置的上下文预算约束。其他运行时明确拒绝，不会静默丢弃图片。已接入输入框选图、缩略图、会话草稿及历史任务附件；真实账户验收仍待完成。
