@@ -25,7 +25,19 @@ export const attachmentMessages={
     attachmentsPrevious:'Newer',
     attachmentsNext:'Older',
     attachmentsImage:'Image preview',
-    attachmentsStaged:'Stored locally, not sent to Agent'
+    attachmentsStaged:'Stored locally',
+    imagesManagerNote:'Files stay in this session. Explicitly add supported images to the next task, then send the task to the selected Agent.',
+    imagesAttach:'Use in next task',
+    imagesAttached:'Selected for next task',
+    imagesRemove:'Remove image',
+    imagesLimit:'Choose up to 4 PNG or JPEG images, 512 KiB combined. Larger files can remain staged.',
+    imagesDraftTitle:'Images for next task',
+    imagesDraftNote:'These images will be sent with your next task, not with a text-only follow-up.',
+    imagesHistoryTitle:'Task images',
+    imagesHistoryError:'Could not load task image references.',
+    imagesUnsupported:'This Agent does not currently support the selected task images. Remove them before sending.',
+    imagesBoundDelete:'Remove an image from the draft before deleting its staged file.',
+    capImageInput:'Image input'
   },
   zh:{
     attachmentsOpen:'附件',
@@ -53,6 +65,18 @@ export const attachmentMessages={
     attachmentsPrevious:'较新',
     attachmentsNext:'较早',
     attachmentsImage:'图片预览',
-    attachmentsStaged:'已保存至本地，尚未发送给 Agent'
+    attachmentsStaged:'已保存至本地',
+    imagesManagerNote:'文件保存在当前会话。明确选中支持的图片作为下次任务输入，再发送任务给所选 Agent。',
+    imagesAttach:'用于下次任务',
+    imagesAttached:'已选入下次任务',
+    imagesRemove:'移除图片',
+    imagesLimit:'最多选择 4 张 PNG 或 JPEG，合计不超过 512 KiB。较大的文件仍可保存在会话中。',
+    imagesDraftTitle:'下次任务图片',
+    imagesDraftNote:'图片随下次任务发送，不会自动传给仅文本的后续任务。',
+    imagesHistoryTitle:'任务图片',
+    imagesHistoryError:'无法加载任务图片引用。',
+    imagesUnsupported:'当前 Agent 不支持选中的任务图片。请先移除图片再发送。',
+    imagesBoundDelete:'删除暂存文件前请先将其移出任务草稿。',
+    capImageInput:'图片输入'
   }
 } as const

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import {ref,onBeforeUnmount} from 'vue'
+import {validImageMetadata,validImageSelection} from './imageInputs'
 import CreationDialog from './CreationDialog.vue'
 import WorkspaceIcon from './WorkspaceIcon.vue'
 import {usePreferences} from './preferences'
 import {get,attachmentPath,attachmentDownloadUrl,stageSessionAttachment,deleteSessionAttachment,sessionAttachmentBytes,MAX_ATTACHMENT_FILE_BYTES,type SessionAttachment} from './api'
-const props=defineProps<{sessionId:string;disabled:boolean}>()
+const props=defineProps<{sessionId:string;disabled:boolean;allowTaskImages:boolean;taskImages:SessionAttachment[]}>()
+const emit=defineEmits<{'update:taskImages':[items:SessionAttachment[]]}>()
 const {t}=usePreferences()
 type Candidate={id:string;file:File}
 const opened=ref(false), busy=ref(false), loading=ref(false), previewLoading=ref(false)
@@ -101,7 +103,19 @@ async function upload(){
     if(current(epoch)){resetPreview();await load(0)}
   }finally{if(current(epoch))busy.value=false}
 }
+function inDraft(item:SessionAttachment){return props.taskImages.some(value=>value.id===item.id)}
+function canToggle(item:SessionAttachment){
+  return props.allowTaskImages&&validImageMetadata(item,props.sessionId)
+}
+function toggleTaskImage(item:SessionAttachment){
+  if(busy.value||props.disabled||!canToggle(item))return
+  if(inDraft(item)){emit('update:taskImages',props.taskImages.filter(value=>value.id!==item.id));return}
+  const next=[...props.taskImages,item]
+  if(!validImageSelection(next,props.sessionId)){error.value=t('imagesLimit');return}
+  error.value='';emit('update:taskImages',next)
+}
 async function deleteStored(item:SessionAttachment){
+  if(inDraft(item)){error.value=t('imagesBoundDelete');return}
   if(busy.value||props.disabled||!window.confirm(t('attachmentsDeleteConfirm')))return
   const epoch=generation;busy.value=true;error.value=''
   try{await deleteSessionAttachment(props.sessionId,item.id)}
@@ -115,7 +129,8 @@ onBeforeUnmount(close)
   <Teleport to="body">
     <CreationDialog v-if="opened" :title="t('attachmentsTitle')" :busy="busy" @close="close">
       <div class="session-attachments form-stack" @dragover.prevent @drop.prevent="drop" @paste="paste">
-        <p class="attachment-notice">{{t('attachmentsNote')}}</p>
+        <p class="attachment-notice">{{t(allowTaskImages?'imagesManagerNote':'attachmentsNote')}}</p>
+        <p v-if="allowTaskImages" class="muted">{{t('imagesLimit')}}</p>
         <p class="muted">{{t('attachmentsPrivacy')}}</p>
         <div class="attachment-drop" data-testid="attachment-drop">
           <label>{{t('attachmentsChoose')}}<input type="file" multiple :disabled="busy||disabled" data-testid="attachment-choose" @change="choose"></label>
@@ -147,6 +162,7 @@ onBeforeUnmount(close)
             <WorkspaceIcon name="file" :size="18"/>
             <div class="attachment-meta"><b>{{item.name}}</b><small>{{formatBytes(item.sizeBytes)}} · {{item.sha256.slice(0,12)}}</small><small>{{t('attachmentsStaged')}}</small></div>
             <button type="button" :disabled="busy" @click="preview(item.name,item.sizeBytes,()=>sessionAttachmentBytes(item))">{{t('attachmentsPreview')}}</button>
+            <button v-if="canToggle(item)" type="button" :aria-pressed="inDraft(item)" :disabled="busy||disabled" :class="{primary:!inDraft(item)}" data-testid="attachment-use-in-task" @click="toggleTaskImage(item)">{{t(inDraft(item)?'imagesAttached':'imagesAttach')}}</button>
             <a :href="attachmentDownloadUrl(sessionId,item.id)" download>{{t('attachmentsDownload')}}</a>
             <button type="button" :disabled="busy||disabled" @click="deleteStored(item)">{{t('attachmentsDelete')}}</button>
           </div>

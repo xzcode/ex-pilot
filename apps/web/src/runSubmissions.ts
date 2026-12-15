@@ -1,7 +1,9 @@
+import {validImageReferences,type RunImageReference} from './imageInputs'
+
 /** One explicit submission survives a page reload until its server response is confirmed. */
 export interface RunSubmission {
   kind: 'start' | 'retry' | 'resume'; key: string; path: string;
-  body: Record<string, string | boolean>; projectId: string; sessionId: string
+  body: Record<string, string | boolean | RunImageReference[]>; projectId: string; sessionId: string
 }
 
 const STORAGE = 'execvori.pendingRunSubmission.v1'
@@ -16,7 +18,9 @@ function valid(value: unknown): value is RunSubmission {
     || !submission.body || typeof submission.body !== 'object' || Array.isArray(submission.body)) return false
   const body = submission.body
   if (submission.kind === 'start') {
-    return submission.path === '/runs' && Object.keys(body).length === 3 && body.sessionId === submission.sessionId
+    const hasImages=Object.prototype.hasOwnProperty.call(body,'attachments')
+    return submission.path === '/runs' && Object.keys(body).length === (hasImages?4:3) && body.sessionId === submission.sessionId
+      && (!hasImages || (body.scenario==='normal'&&validImageReferences(body.attachments)))
       && typeof body.prompt === 'string' && body.prompt.trim().length > 0 && body.prompt.length <= 16384
       && typeof body.scenario === 'string' && ['normal', 'approval', 'wait'].includes(body.scenario)
   }
