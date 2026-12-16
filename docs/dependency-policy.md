@@ -93,3 +93,11 @@ official interface references are recorded in [external-runtimes.md](external-ru
 The guard's test-only npm workspace pins `diff` 8.0.4 (BSD-3-Clause) to check patch reconstruction
 against the reviewed ACP behavior. It is not imported by the production guard or shipped in the
 Java/native runtime. Its lockfile is checked in alongside the protocol tests.
+
+## M17 native terminal candidate
+
+The server-only PTY transport candidate pins JetBrains pty4j 0.14.0 (EPL-1.0), Kotlin stdlib
+2.4.20 (Apache-2.0), and JNA platform at the existing 5.19.1 version. The JDK process pipes
+do not supply a real PTY or resize operation. No PTY authority is exposed by this slice.
+[Terminal transport](m17-terminal-transport.md) records the explicit integration and native
+redistribution prerequisites; no candidate package may be promoted on transport tests alone.

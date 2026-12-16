@@ -11,6 +11,23 @@
   <artifactId>execvori-server</artifactId>
   <name>EX Pilot local control server</name>
   <dependencies>
+    <!-- Native pseudoterminal transport. Keep this out of the Agent SPI/control modules. -->
+    <dependency>
+      <groupId>org.jetbrains.pty4j</groupId>
+      <artifactId>pty4j</artifactId>
+      <version>${pty4j.version}</version>
+    </dependency>
+    <!-- The Boot BOM otherwise selects Kotlin 1.9; pty4j 0.14 is compiled against 2.4. -->
+    <dependency>
+      <groupId>org.jetbrains.kotlin</groupId>
+      <artifactId>kotlin-stdlib</artifactId>
+      <version>${pty4j.kotlin.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>net.java.dev.jna</groupId>
+      <artifactId>jna-platform</artifactId>
+      <version>${jna.version}</version>
+    </dependency>
     <!-- Read-only document text extraction runs in a bounded child JVM. -->
     <dependency>
       <groupId>org.apache.pdfbox</groupId>
