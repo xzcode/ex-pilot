@@ -76,6 +76,10 @@ final class OpenCodeSession extends ExternalSession {
                 || !initialize.path("agentInfo").path("name").asText().equalsIgnoreCase("opencode")
                 || !initialize.path("agentInfo").path("version").asText().equals("2.4.3"))
             throw new ProviderException("OpenCode returned an unsupported ACP identity or version");
+        // ACP v1 requires explicit negotiation of non-baseline prompt content.
+        JsonNode imageCapability = initialize.path("agentCapabilities").path("promptCapabilities").path("image");
+        if (!execution.images.isEmpty() && (!imageCapability.isBoolean() || !imageCapability.booleanValue()))
+            throw new ProviderException("OpenCode did not advertise ACP image input; no task was submitted");
         ObjectNode newSession = object().put("cwd", workspace.toString()); newSession.putArray("mcpServers");
         JsonNode session = call(execution, "session/new", newSession);
         providerSession = identifier(session.path("sessionId"));
@@ -91,7 +95,11 @@ final class OpenCodeSession extends ExternalSession {
         catch (UnsupportedOperationException ignored) { }
         execution.start(providerSession);
         ObjectNode prompt = object().put("sessionId", providerSession);
-        prompt.putArray("prompt").addObject().put("type", "text").put("text", execution.request.prompt());
+        ArrayNode blocks = prompt.putArray("prompt");
+        blocks.addObject().put("type", "text").put("text", execution.request.prompt());
+        for (var image : execution.images)
+            blocks.addObject().put("type", "image").put("mimeType", image.mediaType())
+                    .put("data", java.util.Base64.getEncoder().encodeToString(image.bytes()));
         JsonNode result = call(execution, "session/prompt", prompt);
         String reason = result.path("stopReason").asText();
         if (reason.equals("cancelled")) return RunState.CANCELED;

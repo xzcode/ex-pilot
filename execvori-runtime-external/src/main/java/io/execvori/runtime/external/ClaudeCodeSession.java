@@ -56,7 +56,19 @@ final class ClaudeCodeSession extends ExternalSession {
             throw new ProviderException("Installed Claude does not confirm fail-closed workspace hooks; no task was submitted");
         execution.start(providerSession);
         ObjectNode user = object().put("type", "user").put("session_id", providerSession).put("client_composed", true);
-        user.putObject("message").put("role", "user").put("content", execution.request.prompt());
+        ObjectNode userMessage = user.putObject("message").put("role", "user");
+        // Preserve the established text-only shape. Images travel as original bytes in
+        // SDK streaming input, not as workspace paths or remote URLs.
+        if (execution.images.isEmpty()) userMessage.put("content", execution.request.prompt());
+        else {
+            var blocks = userMessage.putArray("content");
+            blocks.addObject().put("type", "text").put("text", execution.request.prompt());
+            for (var image : execution.images) {
+                blocks.addObject().put("type", "image").putObject("source")
+                        .put("type", "base64").put("media_type", image.mediaType())
+                        .put("data", java.util.Base64.getEncoder().encodeToString(image.bytes()));
+            }
+        }
         user.putNull("parent_tool_use_id");
         execution.send(user);
         Set<String> requestIds = new HashSet<>();

@@ -19,6 +19,7 @@ public final class ClaudeCodeRuntime extends ExternalRuntime {
         this.environment = Map.copyOf(environment); this.home = home;
     }
     void verifyWorkspace(Path workspace) throws IOException { ClaudePreflight.verify(workspace, environment, home); }
+    @Override boolean supportsImageInput() { return true; }
     @Override String parseVersion(String output) { var match = VERSION.matcher(output); return match.find() ? match.group(1) : null; }
     static boolean supportedFilesystem() { return java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("unix"); }
     void requireSupportedFilesystem() {

@@ -38,9 +38,16 @@ abstract class ExternalSession implements RuntimeSession {
         return execute(request, observer, cancellation, (approval, token) -> false);
     }
     @Override public Run execute(RunRequest request, Consumer<RuntimeEvent> observer, CancellationToken cancellation, ApprovalHandler approvals) {
+        return executeWithImages(request, List.of(), observer, cancellation, approvals);
+    }
+    @Override public Run executeWithImages(RunRequest request, List<RunImage> images, Consumer<RuntimeEvent> observer,
+                                          CancellationToken cancellation, ApprovalHandler approvals) {
         Objects.requireNonNull(request); Objects.requireNonNull(observer); Objects.requireNonNull(cancellation); Objects.requireNonNull(approvals);
+        var reviewed = RunImage.reviewedList(images);
+        if (!reviewed.isEmpty() && !owner.supportsImageInput())
+            throw new UnsupportedCapabilityException(owner.id, RuntimeCapability.IMAGE_INPUT);
         if (closed.get()) throw new IllegalStateException("Provider session is closed");
-        Execution execution = new Execution(request, observer, cancellation, approvals);
+        Execution execution = new Execution(request, reviewed, observer, cancellation, approvals);
         if (!active.compareAndSet(null, execution)) throw new IllegalStateException("A session permits one active execution");
         try { return execution.execute(); } finally { active.compareAndSet(execution, null); }
     }
@@ -55,6 +62,7 @@ abstract class ExternalSession implements RuntimeSession {
 
     final class Execution {
         final RunRequest request;
+        final List<RunImage> images;
         final ApprovalHandler approvals;
         private final Consumer<RuntimeEvent> observer;
         private final CancellationToken caller;
@@ -71,8 +79,8 @@ abstract class ExternalSession implements RuntimeSession {
         private boolean truncated;
         private boolean observerFailed;
 
-        Execution(RunRequest request, Consumer<RuntimeEvent> observer, CancellationToken caller, ApprovalHandler approvals) {
-            this.request = request; this.observer = observer; this.caller = caller; this.approvals = approvals;
+        Execution(RunRequest request, List<RunImage> images, Consumer<RuntimeEvent> observer, CancellationToken caller, ApprovalHandler approvals) {
+            this.request = request; this.images = images; this.observer = observer; this.caller = caller; this.approvals = approvals;
             run = Run.queued(request.runId(), metadata.id(), time);
             deadline = System.nanoTime() + options.startupTimeout().toNanos();
         }
