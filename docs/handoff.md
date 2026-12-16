@@ -1,5 +1,24 @@
 # EX Pilot delivery handoff
 
+## Current development continuation — M17 terminal
+
+The current terminal candidate is stacked on the M17 attachment/input-capacity work
+(master 08a6a70) and the native PTY transport in PR #38. The transport is private and
+has no public endpoint. The ownership slice advances the candidate database to schema 15,
+adds a dedicated persisted reservation and recovery/closure receipts, and shares
+workspace exclusion with Agent dispatch, editing, worktree operations and governance.
+
+Focused Linux Java 21 verification: 32 storage/control tests passed, including seven
+terminal ownership tests. See [terminal transport and ownership](m17-terminal-transport.md).
+This does not establish packaged or interactive terminal acceptance. Next: connect the
+PTY lifecycle to the durable receipt, implement safe input/resize/revocation/cleanup
+and local-only terminal endpoints; add the actual terminal renderer, then finish the
+remaining M17 UI and four-target release verification. Do not automatically release a
+retained terminal after restart or treat root exit as proof of descendant cleanup.
+
+The earlier first-slice evidence below remains historical and is not an acceptance
+claim for the current schema or source.
+
 ## Current M17 workspace UI first slice
 
 The user approved starting the interface redesign and correcting the inset Dock icon on
