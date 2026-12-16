@@ -1002,7 +1002,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
                 throw new StoreConflictException("Attachment no longer matches the reviewed SHA-256");
             bytes += metadata.sizeBytes();
             if (bytes > RunImage.MAX_TOTAL_BYTES)
-                throw new IllegalArgumentException("Combined images exceed the current 512 KiB input budget");
+                throw new IllegalArgumentException("Combined images exceed the current 1 MiB input budget");
             var content = readAttachment(sessionId, reference.id());
             images.add(new RunImage(metadata.id(), metadata.name(), metadata.declaredMediaType(), reference.sha256(), content.bytes()));
         }

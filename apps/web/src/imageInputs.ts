@@ -2,7 +2,7 @@ import {sessionAttachmentBytes,type SessionAttachment} from './api'
 
 export interface RunImageReference { id:string; sha256:string }
 export const MAX_RUN_IMAGES=4
-export const MAX_RUN_IMAGE_BYTES=512*1024
+export const MAX_RUN_IMAGE_BYTES=1024*1024
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const SHA=/^[a-f0-9]{64}$/
 export function validImageReferences(value:unknown):value is RunImageReference[]{
@@ -28,10 +28,10 @@ export function validImageSelection(items:unknown,sessionId:string):items is Ses
 export function imageReferences(items:SessionAttachment[]):RunImageReference[]{
   return items.map(({id,sha256})=>({id,sha256}))
 }
-export function formatImageBytes(bytes:number){return bytes>=1024?(bytes/1024).toFixed(1)+' KiB':bytes+' B'}
+export function formatImageBytes(bytes:number){return bytes>=1048576?(bytes/1048576).toFixed(1)+' MiB':bytes>=1024?(bytes/1024).toFixed(1)+' KiB':bytes+' B'}
 
 // Check dimensions before handing untrusted raster bytes to the browser decoder.
-function dimensions(bytes:ArrayBuffer,mime:string):[number,number]|undefined{
+export function imageDimensions(bytes:ArrayBuffer,mime:string):[number,number]|undefined{
   const b=new Uint8Array(bytes),v=new DataView(bytes)
   if(mime==='image/png'&&b.length>=24&&[137,80,78,71,13,10,26,10].every((n,i)=>b[i]===n)
     &&v.getUint32(8)===13&&v.getUint32(12)===0x49484452)return [v.getUint32(16),v.getUint32(20)]
@@ -54,7 +54,7 @@ function dimensions(bytes:ArrayBuffer,mime:string):[number,number]|undefined{
 export async function verifiedImageData(item:SessionAttachment,signal?:AbortSignal):Promise<string>{
   if(!validImageMetadata(item,item.sessionId))throw new Error('Unsupported image input')
   const bytes=await sessionAttachmentBytes(item,signal)
-  const size=dimensions(bytes,item.declaredMediaType)
+  const size=imageDimensions(bytes,item.declaredMediaType)
   if(!size||size[0]<1||size[1]<1||size[0]>4096||size[1]>4096||size[0]*size[1]>8_000_000)
     throw new Error('Image dimensions or format are unsupported')
   return new Promise((resolve,reject)=>{

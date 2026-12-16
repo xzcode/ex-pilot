@@ -86,7 +86,8 @@ public final class CodexProcessFixture {
                                     || !"image".equals(items.get(1).path("type").asText()))
                                 throw new IllegalArgumentException("Fixture requires structured image input");
                             String image = items.get(1).path("url").asText();
-                            if (!image.startsWith("data:image/png;base64,")) throw new IllegalArgumentException("Missing inline PNG");
+                            if (!image.startsWith("data:image/png;base64,") && !image.startsWith("data:image/jpeg;base64,"))
+                                throw new IllegalArgumentException("Missing inline raster image");
                             byte[] original = java.util.Base64.getDecoder().decode(image.substring(image.indexOf(',')+1));
                             Files.writeString(workspace.resolve("image-sha256"), java.util.HexFormat.of().formatHex(
                                     java.security.MessageDigest.getInstance("SHA-256").digest(original)));

@@ -212,7 +212,7 @@ async function documentPreviewRequest(path:string,name:string,sha256:string,body
   }
   const result:DocumentPreview=await response.json()
   if(result.name!==name||result.sha256!==sha256||result.format!==documentFormat(name)
-      ||typeof result.text!=='string'||!result.text.trim()||result.text.length>32768||typeof result.truncated!=='boolean')
+      ||typeof result.text!=='string'||!result.text.trim()||result.text.length>131072||typeof result.truncated!=='boolean')
     throw new Error('Document preview could not be verified')
   return result
 }

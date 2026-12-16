@@ -8,7 +8,7 @@ import {once} from 'node:events'
 import {createHash} from 'node:crypto'
 import {serverJar} from './support/server'
 import type {Project,Session,SessionAttachment,ManagedRun} from '../src/api'
-import {validImageReferences,validImageSelection} from '../src/imageInputs'
+import {validImageReferences,validImageSelection,MAX_RUN_IMAGE_BYTES} from '../src/imageInputs'
 
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGOQKDiAFTEMLQkA4JlSASnjAZQAAAAASUVORK5CYII=','base64')
 const digest=createHash('sha256').update(png).digest('hex')
@@ -96,5 +96,70 @@ test('image reference and metadata validation reject duplicates and cross-sessio
   expect(validImageReferences([{id,sha256,extra:'no'}])).toBe(false)
   expect(validImageSelection([item],'session-a')).toBe(true)
   expect(validImageSelection([item],'session-b')).toBe(false)
-  expect(validImageSelection([{...item,sizeBytes:512*1024+1}],'session-a')).toBe(false)
+  expect(validImageSelection([{...item,sizeBytes:MAX_RUN_IMAGE_BYTES+1}],'session-a')).toBe(false)
+})
+
+test('large source images produce separately staged reviewed JPEG copies without changing originals',async({page})=>{
+  const session=await api<Session>('/sessions',{projectId:project.id,runtimeId:'codex'})
+  await page.setViewportSize({width:1440,height:900});await page.goto(base)
+  await page.locator('.sidebar .nav-item').filter({hasText:'Image input workspace'}).click()
+  await page.locator('.sidebar .nav-item').filter({hasText:session.id.slice(0,8)}).click()
+  const base64=await page.evaluate(()=>{
+    const canvas=document.createElement('canvas')
+    canvas.width=1100;canvas.height=800
+    const context=canvas.getContext('2d')!
+    const image=context.createImageData(canvas.width,canvas.height)
+    let seed=42
+    for(let i=0;i<image.data.length;i+=4){
+      seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5
+      image.data[i]=seed&255;image.data[i+1]=(seed>>>8)&255;image.data[i+2]=(seed>>>16)&255;image.data[i+3]=255
+    }
+    context.putImageData(image,0,0)
+    return canvas.toDataURL('image/png').split(',')[1]
+  })
+  const original=Buffer.from(base64,'base64')
+  expect(original.length).toBeGreaterThan(MAX_RUN_IMAGE_BYTES)
+  const originalSha=createHash('sha256').update(original).digest('hex')
+  await page.getByTestId('open-session-attachments').click()
+  const dialog=page.getByRole('dialog',{name:'Session attachments',exact:true})
+  await dialog.getByTestId('attachment-choose').setInputFiles({name:'large-source.png',mimeType:'image/png',buffer:original})
+  const pending=dialog.getByTestId('attachment-selected')
+  await pending.getByTestId('prepare-local-image').click()
+  await expect(pending).toHaveCount(2)
+  await expect(dialog.getByTestId('prepared-copy-notice')).toBeVisible()
+  await expect(dialog.getByTestId('attachment-image')).toHaveAttribute('src',/^data:image\/jpeg;base64,/)
+  expect(await api<SessionAttachment[]>('/sessions/'+session.id+'/attachments')).toHaveLength(0)
+  await pending.filter({hasText:'large-source-prepared.jpg'}).getByRole('button',{name:'Remove from selection',exact:true}).click()
+  await dialog.getByTestId('attachment-upload').click()
+  const stored=dialog.getByTestId('attachment-stored')
+  await expect(stored).toHaveCount(1)
+  await expect(stored.getByTestId('attachment-use-in-task')).toHaveCount(0)
+  await stored.getByTestId('prepare-stored-image').click()
+  await expect(pending).toHaveCount(1)
+  await expect(pending).toContainText('large-source-prepared.jpg')
+  expect(await api<SessionAttachment[]>('/sessions/'+session.id+'/attachments')).toHaveLength(1)
+  await dialog.getByTestId('attachment-upload').click()
+  await expect(stored).toHaveCount(2)
+  const records=await api<SessionAttachment[]>('/sessions/'+session.id+'/attachments')
+  const source=records.find(item=>item.name==='large-source.png')!,copy=records.find(item=>item.name==='large-source-prepared.jpg')!
+  expect(source.sha256).toBe(originalSha)
+  expect(source.sizeBytes).toBe(original.length)
+  expect(copy.declaredMediaType).toBe('image/jpeg')
+  expect(copy.sizeBytes).toBeLessThanOrEqual(128*1024)
+  expect(copy.id).not.toBe(source.id)
+  const downloaded=await fetch(base+'/api/v1/sessions/'+session.id+'/attachments/'+source.id+'/content')
+  expect(createHash('sha256').update(Buffer.from(await downloaded.arrayBuffer())).digest('hex')).toBe(originalSha)
+  await stored.filter({hasText:'large-source-prepared.jpg'}).getByTestId('attachment-use-in-task').click()
+  await dialog.getByRole('button',{name:'Close',exact:true}).click()
+  const draft=page.getByTestId('draft-images')
+  await expect(draft).toContainText('large-source-prepared.jpg')
+  await expect(draft.locator('img')).toHaveAttribute('src',/^data:image\/jpeg;base64,/)
+  const composer=page.locator('.composer>form>textarea')
+  await composer.fill('Review the prepared copy.')
+  await composer.press('Control+Enter')
+  await expect(page.locator('.chat-workspace')).toHaveAttribute('data-run-state','SUCCEEDED',{timeout:30000})
+  expect(await readFile(join(workspace,'image-sha256'),'utf8')).toBe(copy.sha256)
+  const runs=await api<ManagedRun[]>('/runs?sessionId='+session.id)
+  const bound=await api<SessionAttachment[]>('/runs/'+runs[0].run.id+'/attachments')
+  expect(bound.map(item=>item.id)).toEqual([copy.id])
 })

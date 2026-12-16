@@ -108,7 +108,14 @@ class DocumentExtractionApiTest {
     }
 
     @Test void longDocumentProducesAnExplicitlyBoundedExcerpt() throws Exception {
-        var result = extract(client(), "long.docx", word("Long sample " + java.util.stream.IntStream.range(0, 1800).mapToObj(i -> java.util.UUID.nameUUIDFromBytes(Integer.toString(i).getBytes(StandardCharsets.UTF_8)).toString()).collect(java.util.stream.Collectors.joining(" ")), false))
+        String medium = "Long sample " + java.util.stream.IntStream.range(0, 1800).mapToObj(i -> java.util.UUID.nameUUIDFromBytes(Integer.toString(i).getBytes(StandardCharsets.UTF_8)).toString()).collect(java.util.stream.Collectors.joining(" "));
+        var complete = extract(client(), "medium.docx", word(medium, false))
+                .expectStatus().isOk().expectBody(DocumentExtractionService.Preview.class).returnResult().getResponseBody();
+        assertNotNull(complete);
+        assertFalse(complete.truncated());
+        assertTrue(complete.text().length() > 32_768);
+        assertEquals(medium, complete.text());
+        var result = extract(client(), "long.docx", word("Long sample " + java.util.stream.IntStream.range(0, 4500).mapToObj(i -> java.util.UUID.nameUUIDFromBytes(Integer.toString(i).getBytes(StandardCharsets.UTF_8)).toString()).collect(java.util.stream.Collectors.joining(" ")), false))
                 .expectStatus().isOk().expectBody(DocumentExtractionService.Preview.class).returnResult().getResponseBody();
         assertNotNull(result);
         assertTrue(result.truncated());
