@@ -122,7 +122,7 @@ def exercise(args, jars, evidence, checks, facts):
         try:
             controller, base = start("initial")
             info = call("/api/v1/system/info")
-            require(info["database"]["schemaVersion"] == 14 and info["milestone"] == "M17", "Wrong schema/product metadata")
+            require(info["database"]["schemaVersion"] == 15 and info["milestone"] == "M17", "Wrong schema/product metadata")
             parent = call("/api/v1/projects", {"name": "M16 packaged collaboration", "workspace": str(source)})
             M2.authorize(base, parent, source)
             planning = call("/api/v1/sessions", {"projectId": parent["id"], "runtimeId": "codex"})

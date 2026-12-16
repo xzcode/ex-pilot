@@ -57,7 +57,7 @@ on attempt 1. All nine assets are uploaded; the four package SHA-256 values matc
 native artifacts. It remains `draft: true`, `prerelease: true`, `published_at: null`; public
 publication is still pending.
 The current development application/package versions are **0.17.0-SNAPSHOT / 0.17.0**, with
-milestone **M17**, schema **14** and native protocol **0.7.0 / checkpoint v3**. The separately
+milestone **M17**, schema **15** and native protocol **0.7.0 / checkpoint v3**. The separately
 prepared M16 preview.3 retains its original 0.16 source and assets. The
 [0.17 preview notes](docs/releases/0.17.0-preview.md) describe this first slice and its open gates.
 

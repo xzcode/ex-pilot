@@ -243,6 +243,13 @@ final class TeamSqliteRepository {
     private Optional<UUID> projectTeam(UUID project) throws SQLException { return one("SELECT team_id FROM team_projects WHERE project_id=?",r -> uuid(r,"team_id"),project); }
     private Optional<UUID> workerTeam(UUID worker) throws SQLException { return one("SELECT team_id FROM team_workers WHERE worker_id=?",r -> uuid(r,"team_id"),worker); }
     private void requireIdleProject(UUID project) throws SQLException {
+        java.nio.file.Path root = one("SELECT COALESCE(a.workspace,p.workspace) FROM projects p LEFT JOIN workspace_authorizations a ON a.project_id=p.id WHERE p.id=?",
+                r -> java.nio.file.Path.of(r.getString(1)), project).orElseThrow(() -> new StoreNotFoundException("Project not found"));
+        for (var reserved : rows("SELECT workspace FROM terminal_leases WHERE state<>'RELEASED'",
+                r -> java.nio.file.Path.of(r.getString(1)))) {
+            if (SqliteExecutionStore.pathsOverlap(root, reserved))
+                throw new StoreConflictException("Close or reconcile the overlapping terminal before team adoption");
+        }
         if(count("SELECT COUNT(*) FROM runs r JOIN sessions s ON s.id=r.session_id WHERE s.project_id=? AND r.state NOT IN ('SUCCEEDED','FAILED','CANCELED')",project)!=0
                 || count("SELECT COUNT(*) FROM workspace_execution_guards WHERE project_id=?",project)!=0
                 || count("SELECT COUNT(*) FROM workflow_integrations WHERE target_project_id=? AND state IN ('APPLYING','RECOVERY_REQUIRED')",project)!=0

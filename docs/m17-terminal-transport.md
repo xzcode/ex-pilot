@@ -9,6 +9,34 @@ indication; input calls accept at most 16 KiB. It does not persist terminal text
 history or expose output to a model. A real PTY preserves control sequences and arbitrary
 bytes across reads; the renderer must use a streaming terminal decoder.
 
+## Durable workspace ownership (schema 15)
+
+The ownership slice adds a dedicated terminal reservation, separate from Agent runs.
+The local control service records RESERVED under its dispatch gate only after verifying
+the current workspace authorization and idle workspace. Agent admission/claim, file
+editing, overlapping paths (including available canonical aliases), managed worktree
+operations, team adoption and Worker binding reject a held reservation. Existing
+queued work also prevents reservation. Team-governed workspaces and directly bound
+Worker projects cannot acquire a manual terminal.
+
+The ACTIVE receipt records the exact process PID and start timestamp after launch.
+On store reopen or authorization revocation, RESERVED/ACTIVE becomes RECOVERY_REQUIRED;
+there is no automatic launch or release. Closure must match the exact lease and state.
+An unattempted RESERVED intent may be retired, an ACTIVE lease requires observed
+cleanup, and a RECOVERY_REQUIRED lease requires explicit operator reconciliation.
+Released receipts are retained, without command, environment or terminal bytes.
+The schema upgrade follows the existing checksummed migration and protected backup path.
+
+The owner/service layer is not connected to the PTY yet: it must establish process
+identity, enforce current authorization on every input/resize, stop on revocation,
+check descendants and coordinate reconciliation. Store disposition values record
+the caller's verified conclusion; the persistence layer does not infer OS cleanup.
+
+The Linux x64 Java 21 focused storage reactor passed all 32 tests (no failures,
+errors or skips), including seven new TerminalOwnershipTest cases and the existing
+migration, backup/recovery, team governance and workspace execution lifecycle cases.
+These are storage/control tests, not end-user terminal acceptance.
+
 ## Required integration boundary
 
 Before exposing an API or UI, acquire a durable workspace reservation under the same
@@ -44,5 +72,5 @@ On the Tokyo Linux x64 development host with Java 21, the focused Maven reactor 
 completed successfully. Four tests passed and the Windows-only case was skipped. Tests
 cover cursor eviction/byte integrity, input/size validation, real shell TTY I/O and
 resize with observed exit status, and stopping a waiting PTY root. macOS and Windows
-native behavior, packaged integration, durable ownership, UI interaction and real
+native behavior, packaged PTY/ownership integration, UI interaction and real
 user-machine acceptance remain unverified. No application endpoint or UI is enabled.

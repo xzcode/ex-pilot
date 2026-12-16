@@ -36,7 +36,7 @@ class StorageMaintenanceTest {
     @TempDir Path directory;
     private static final Instant NOW = Instant.parse("2026-12-02T00:00:00Z");
     private static final List<String> PRESERVED_TABLES = List.of("schema_migrations", "projects", "sessions", "runs",
-            "workspace_execution_guards", "runtime_operations", "runtime_checkpoints", "events");
+            "workspace_execution_guards", "runtime_operations", "runtime_checkpoints", "events", "terminal_leases");
 
     @Test
     void backupAndRecoveryKeepUnknownEffectsAndHistoryButCannotBootOrReplaceTheirSource() throws Exception {
@@ -46,7 +46,7 @@ class StorageMaintenanceTest {
         String original = sha256(database);
         Path backup = directory.resolve("备份 with spaces.sqlite");
         var receipt = StorageMaintenance.backup(database, backup);
-        assertEquals(14, receipt.schemaVersion());
+        assertEquals(15, receipt.schemaVersion());
         assertEquals(StorageMaintenance.SnapshotKind.BACKUP, receipt.kind());
         assertTrue(receipt.consistent());
         assertTrue(receipt.recoveryQuarantined());
@@ -68,7 +68,7 @@ class StorageMaintenanceTest {
             assertEquals(AclEntryType.ALLOW, acl.getAcl().getFirst().type());
         }
         var info = StorageMaintenance.inspect(backup);
-        assertEquals(14, info.schemaVersion());
+        assertEquals(15, info.schemaVersion());
         assertEquals(Integer.MAX_VALUE, info.headerVersion());
         assertTrue(info.recoveryQuarantined());
         assertEquals("ok", info.integrity());
@@ -139,7 +139,7 @@ class StorageMaintenanceTest {
                 assertEquals(3, process.exitValue(), new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
             } finally { process.destroyForcibly(); }
         }
-        assertEquals(14, StorageMaintenance.inspect(database).schemaVersion());
+        assertEquals(15, StorageMaintenance.inspect(database).schemaVersion());
     }
 
     @Test
