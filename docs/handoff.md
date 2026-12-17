@@ -619,3 +619,16 @@ uncertain shell retains workspace ownership; never release it on root exit alone
 Also update the two v15 product-info browser assertions, assert the revoked
 workspace's actual protected UI, and require an enabled send action plus HTTP
 receipt in the prepared-image browser test. See docs/m17-terminal-transport.md.
+
+### M17 terminal portability and packaging follow-up
+
+PR #40's initial all-platform CI failure was an unreachable Tencent internal npm
+mirror in the two xterm lockfile resolutions. Both were replaced with verified
+public HTTPS npm tarball URLs without changing integrity digests. The Windows
+candidate adds native local-directory identity via the existing storage JNA
+boundary, fixed cmd.exe PTY launch and dedicated Windows identity/API tests.
+Linux regression passed (41 tests; 2 Windows-only skips), Windows acceptance
+remains required. The exact pty4j JAR and all 24 bundled native files have a
+recorded digest inventory. Supplementary upstream notices and source references
+are automatically included during package staging, but downstream native
+component attribution remains a release gate. Do not release yet.

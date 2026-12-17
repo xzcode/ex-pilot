@@ -307,12 +307,10 @@ public final class ExecutionService implements AutoCloseable {
         }
     }
 
-    private static Object workspaceFileIdentity(Path root) {
+    private Object workspaceFileIdentity(Path root) {
         try {
-            var value = Files.readAttributes(root, java.nio.file.attribute.BasicFileAttributes.class, java.nio.file.LinkOption.NOFOLLOW_LINKS);
-            if (!value.isDirectory() || value.fileKey() == null) throw new IOException("Unverifiable directory");
-            return List.of(value.fileKey(), value.creationTime());
-        } catch (IOException error) {
+            return Objects.requireNonNull(store.workspaceDirectoryIdentity(root));
+        } catch (IOException | RuntimeException error) {
             throw new WorkspaceAuthorizationException("Cannot establish the workspace directory identity");
         }
     }

@@ -306,6 +306,8 @@ test('workspace file browser and three Git comparisons preserve local scope and 
   await expect(panel.locator('.file-review-change').filter({hasText:'.env'})).toHaveCount(0)
   expect(git('show',':src/main.txt')).toBe('one\nstaged\n')
   await api('/projects/'+fixture.id+'/execution-authorization/revoke',{})
+  // The project poll can observe revocation before a refresh click is dispatched.
+  // Assert the actual revoked state without racing a control that is being removed.
   await expect(panel.getByRole('button',{name:'Review workspace authorization'})).toBeVisible()
   await expect(panel.getByRole('button',{name:'Refresh files',exact:true})).toHaveCount(0)
   await expect(diff).toHaveCount(0)

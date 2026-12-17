@@ -1,0 +1,139 @@
+{
+  "artifact": "org.jetbrains.pty4j:pty4j:0.14.0",
+  "jarSha256": "4190d2a6afbfaf80b538fb5dff3978b541c344c07398ed317bb7c87e6d8a6745",
+  "sourceJarUrl": "https://repo.maven.apache.org/maven2/org/jetbrains/pty4j/pty4j/0.14.0/pty4j-0.14.0-sources.jar",
+  "sourceJarSha256": "d34cb1a360d4882c60f827822ee6b60b8717956e4f09fd9be2c5326c4729e9c0",
+  "upstreamRevision": "77314d8459911ac52dcce5388235f02a4546afe2",
+  "upstreamSourceUrl": "https://github.com/JetBrains/pty4j/tree/77314d8459911ac52dcce5388235f02a4546afe2",
+  "matchedSourceFiles": 48,
+  "unmatchedSourceFiles": [
+    "com/pty4j/unix/PtyHelpers.java",
+    "com/pty4j/unix/freebsd/OSFacadeImpl.java",
+    "com/pty4j/unix/linux/OSFacadeImpl.java",
+    "com/pty4j/unix/macosx/OSFacadeImpl.java",
+    "com/pty4j/unix/openbsd/OSFacadeImpl.java"
+  ],
+  "nativeEntries": [
+    {
+      "entry": "resources/com/pty4j/native/darwin/libpty.dylib",
+      "sha256": "23f58005abd62b014c3da665d15ee9700e58e99fc2f584c69c021a260a7bb5dd",
+      "upstreamPath": "os/darwin/libpty.dylib"
+    },
+    {
+      "entry": "resources/com/pty4j/native/darwin/pty4j-unix-spawn-helper",
+      "sha256": "43804fedb8eb2c3272e1596b73135bf616f0cd12f3075eb8b0a72c6b89d7e4e8",
+      "upstreamPath": "os/darwin/pty4j-unix-spawn-helper"
+    },
+    {
+      "entry": "resources/com/pty4j/native/freebsd/x86/libpty.so",
+      "sha256": "67088c6eb1ac32f4c82c43e0386cb86e9df68f6869ee4900cb68039cb0121598",
+      "upstreamPath": "os/freebsd/x86/libpty.so"
+    },
+    {
+      "entry": "resources/com/pty4j/native/freebsd/x86-64/libpty.so",
+      "sha256": "6bf2cf3a6ac0929d0f23529b4bfc7f97348219260f86dc84f2a0140ec611dd7c",
+      "upstreamPath": "os/freebsd/x86-64/libpty.so"
+    },
+    {
+      "entry": "resources/com/pty4j/native/linux/aarch64/libpty.so",
+      "sha256": "f91dbdc91a21735f2982fa8a8e16d04411f3c969d23c888d0b2f52233dfcceb9",
+      "upstreamPath": "os/linux/aarch64/libpty.so"
+    },
+    {
+      "entry": "resources/com/pty4j/native/linux/arm/libpty.so",
+      "sha256": "a272c1d2495138007654cf9dd1e8e57faab62e9c3eb2a1a0cc32b1a613a79a58",
+      "upstreamPath": "os/linux/arm/libpty.so"
+    },
+    {
+      "entry": "resources/com/pty4j/native/linux/mips64el/libpty.so",
+      "sha256": "7d97ff835049dcfe1137812e17a09f1d70c4b5fd32cdcfc54a6f7d703f9dc69d",
+      "upstreamPath": "os/linux/mips64el/libpty.so"
+    },
+    {
+      "entry": "resources/com/pty4j/native/linux/ppc64le/libpty.so",
+      "sha256": "60d5f3c23625eae9cd19b4c36a1b1cc540b03d500bae2bae7891cdd7be5533d8",
+      "upstreamPath": "os/linux/ppc64le/libpty.so"
+    },
+    {
+      "entry": "resources/com/pty4j/native/linux/riscv64/libpty.so",
+      "sha256": "e101b0a4282fef079d32bb0202d2ec5e2869579f45e72f09ceae5c6d0388f372",
+      "upstreamPath": "os/linux/riscv64/libpty.so"
+    },
+    {
+      "entry": "resources/com/pty4j/native/linux/x86/libpty.so",
+      "sha256": "a0502637d32147f81e43b46ec31789ca06e89747ec12fbb24f1ebd1b6a0f67f7",
+      "upstreamPath": "os/linux/x86/libpty.so"
+    },
+    {
+      "entry": "resources/com/pty4j/native/linux/x86-64/libpty.so",
+      "sha256": "cffeae023d0849036c64b2fe5e7b262760ede1a4fc0af06cc57729457f59f4f7",
+      "upstreamPath": "os/linux/x86-64/libpty.so"
+    },
+    {
+      "entry": "resources/com/pty4j/native/win/aarch64/OpenConsole.exe",
+      "sha256": "ed7622fd0d3bedc9ab9f122f5e58edf0def9e7999224f52dd395ba9f54edbe09",
+      "upstreamPath": "os/win/aarch64/OpenConsole.exe"
+    },
+    {
+      "entry": "resources/com/pty4j/native/win/aarch64/conpty.dll",
+      "sha256": "db3d173640b172bafd42d5b541b638a9aeec1c7d0e40dd636bf02822a32c912c",
+      "upstreamPath": "os/win/aarch64/conpty.dll"
+    },
+    {
+      "entry": "resources/com/pty4j/native/win/aarch64/win-helper.dll",
+      "sha256": "b4d01792ba6ec8a7c5df2516a1170e19a0a82f0937a506673818a9510052802a",
+      "upstreamPath": "os/win/aarch64/win-helper.dll"
+    },
+    {
+      "entry": "resources/com/pty4j/native/win/aarch64/winpty-agent.exe",
+      "sha256": "055ab03294342b665d666f2e7fce2ec1fe182e3bd97af6b95219d046af9bf36b",
+      "upstreamPath": "os/win/aarch64/winpty-agent.exe"
+    },
+    {
+      "entry": "resources/com/pty4j/native/win/aarch64/winpty.dll",
+      "sha256": "99c8aa61319c2a83278e4da60cdc584fe29a6818e24edc362399314d3a3e5808",
+      "upstreamPath": "os/win/aarch64/winpty.dll"
+    },
+    {
+      "entry": "resources/com/pty4j/native/win/x86/winpty-agent.exe",
+      "sha256": "1ecf08c02b534c4aed342e8a0d5a5d31d6956638d199a59ad6fbbe6519b6aa33",
+      "upstreamPath": "os/win/x86/winpty-agent.exe"
+    },
+    {
+      "entry": "resources/com/pty4j/native/win/x86/winpty.dll",
+      "sha256": "c77c5b1b19bd72d714e64c783bc0a4f0afa06dfaa684ce4105eb55be3cf3e705",
+      "upstreamPath": "os/win/x86/winpty.dll"
+    },
+    {
+      "entry": "resources/com/pty4j/native/win/x86-64/OpenConsole.exe",
+      "sha256": "b7fd936c2668b87b9ecf7b3366dc6568afc1c6f981874cba3e955a1c35cf8160",
+      "upstreamPath": "os/win/x86-64/OpenConsole.exe"
+    },
+    {
+      "entry": "resources/com/pty4j/native/win/x86-64/conpty.dll",
+      "sha256": "39fba2713e2495117b1591ae8c32a3b904bea7aa66069cf7815e2844c76d75d8",
+      "upstreamPath": "os/win/x86-64/conpty.dll"
+    },
+    {
+      "entry": "resources/com/pty4j/native/win/x86-64/cyglaunch.exe",
+      "sha256": "5d2d8da1066eb931bf86aa0895bb5cec3d7320faf258b7b20d722f16136cb3ca",
+      "upstreamPath": "os/win/x86-64/cyglaunch.exe"
+    },
+    {
+      "entry": "resources/com/pty4j/native/win/x86-64/win-helper.dll",
+      "sha256": "d1777570d51da29d94444cbfc17632e0a6b934578fb57cc39b0de7ebc0bbecc8",
+      "upstreamPath": "os/win/x86-64/win-helper.dll"
+    },
+    {
+      "entry": "resources/com/pty4j/native/win/x86-64/winpty-agent.exe",
+      "sha256": "2afff3901ae320437161c204a3ecdbb48e3713f074f533387f105acc44dc2fc6",
+      "upstreamPath": "os/win/x86-64/winpty-agent.exe"
+    },
+    {
+      "entry": "resources/com/pty4j/native/win/x86-64/winpty.dll",
+      "sha256": "21c6480093859d4811525dd68ece1905324014bbd8c1a11fea6a78b2933009f4",
+      "upstreamPath": "os/win/x86-64/winpty.dll"
+    }
+  ],
+  "nativeThirdPartyReview": "pending"
+}

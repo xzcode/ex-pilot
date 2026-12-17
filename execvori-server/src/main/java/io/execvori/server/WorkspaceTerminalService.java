@@ -10,9 +10,7 @@ import io.execvori.control.store.TerminalStore;
 import io.execvori.runtime.spi.process.ProcessAncestry;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +33,7 @@ final class WorkspaceTerminalService implements AutoCloseable {
     private static final int MAX_TRACKED = 4;
     private final ExecutionService executions;
     private final TerminalStore store;
+    private final ExecutionStore storage;
     private final boolean enabled;
     private final Map<UUID, Live> live = new ConcurrentHashMap<>();
     private boolean closed;
@@ -43,6 +42,7 @@ final class WorkspaceTerminalService implements AutoCloseable {
             @Value("${execvori.terminal.enabled:false}") boolean enabled) {
         this.executions = executions;
         this.store = (TerminalStore) store;
+        this.storage = store;
         this.enabled = enabled;
     }
 
@@ -53,11 +53,10 @@ final class WorkspaceTerminalService implements AutoCloseable {
 
     Availability availability() {
         if (!enabled) return new Availability(false, "Local interactive terminals are disabled by the operator");
-        // This slice is verified against real Unix PTYs. Do not infer Windows directory identity
-        // or process containment from the existence of a ConPTY transport alone.
-        String os = System.getProperty("os.name", "");
-        if (!(os.equals("Linux") || os.equals("Mac OS X")) || !Files.isExecutable(Path.of("/bin/sh")))
-            return new Availability(false, "This host does not provide the supported Unix terminal profile");
+        try { shellCommand(); }
+        catch (RuntimeException unsupported) {
+            return new Availability(false, "This host does not provide a supported fixed local shell executable");
+        }
         return new Availability(true, "Local unrestricted operator shell; explicit reconciliation is required after stop");
     }
 
@@ -68,7 +67,7 @@ final class WorkspaceTerminalService implements AutoCloseable {
         Live session = live.get(id);
         return new Status(lease, session != null, session != null && lease.state() == TerminalLease.State.ACTIVE && !session.stopping.get(),
                 session != null && session.stopping.get() && !session.done,
-                session != null && session.done && session.cleanupConfirmed, "/bin/sh");
+                session != null && session.done && session.cleanupConfirmed, windows() ? "cmd.exe" : "/bin/sh");
     }
 
     synchronized Status start(UUID project, UUID id, String confirmedWorkspace, boolean confirmedShell, WorkspacePty.Size size) {
@@ -84,10 +83,10 @@ final class WorkspaceTerminalService implements AutoCloseable {
         WorkspacePty pty = null;
         boolean launchAttempted = false;
         try {
-            Object identity = executions.terminalAuthority(project, id, TerminalLease.State.RESERVED, WorkspaceTerminalService::identity);
+            Object identity = executions.terminalAuthority(project, id, TerminalLease.State.RESERVED, this::identity);
             Path root = Path.of(reserved.workspace());
             launchAttempted = true;
-            pty = WorkspacePty.start(root, List.of("/bin/sh", "-i"), environment(), size);
+            pty = WorkspacePty.start(root, shellCommand(), environment(), size);
             // Register the exact Process object before any fallible OS identity query.
             Live session = new Live(reserved, pty, identity);
             live.put(id, session);
@@ -197,23 +196,45 @@ final class WorkspaceTerminalService implements AutoCloseable {
         return session;
     }
 
-    private static Object identity(Path path) {
-        try {
-            var attr = Files.readAttributes(path,BasicFileAttributes.class,LinkOption.NOFOLLOW_LINKS);
-            if (!attr.isDirectory() || attr.fileKey()==null) throw new IOException("Unverifiable directory");
-            return List.of(attr.fileKey(),attr.creationTime());
-        } catch (IOException failure) { throw new WorkspaceAuthorizationException("Terminal directory identity is unavailable"); }
+    private Object identity(Path path) {
+        try { return java.util.Objects.requireNonNull(storage.workspaceDirectoryIdentity(path)); }
+        catch (IOException | RuntimeException failure) {
+            throw new WorkspaceAuthorizationException("Terminal directory identity is unavailable");
+        }
+    }
+
+    private static boolean windows() { return System.getProperty("os.name","").startsWith("Windows"); }
+    private static List<String> shellCommand() {
+        if (windows()) {
+            String root=System.getenv("SystemRoot");
+            if(root==null)throw new IllegalStateException("Windows system directory unavailable");
+            Path shell=Path.of(root,"System32","cmd.exe").toAbsolutePath().normalize();
+            if(!Files.isRegularFile(shell))throw new IllegalStateException("Windows command processor unavailable");
+            // /D suppresses registry AutoRun; no user-provided executable or startup command.
+            return List.of(shell.toString(),"/D","/Q");
+        }
+        String os=System.getProperty("os.name","");
+        if(!(os.equals("Linux")||os.equals("Mac OS X"))||!Files.isExecutable(Path.of("/bin/sh")))
+            throw new IllegalStateException("Unix shell unavailable");
+        return List.of("/bin/sh","-i");
     }
 
     private static Map<String,String> environment() {
         // Never copy all server environment variables into an unrestricted shell. In particular,
         // API keys and provider/Java injection configuration are not forwarded.
         Map<String,String> env = new HashMap<>();
-        for (String key : List.of("HOME","USER","LOGNAME","LANG","LC_ALL","LC_CTYPE","PATH"))
-            if (System.getenv(key)!=null) env.put(key,System.getenv(key));
-        env.putIfAbsent("PATH","/usr/bin:/bin");
-        env.put("TERM","xterm-256color");
-        env.put("PS1","EX Pilot $ ");
+        if (windows()) {
+            for (String key : List.of("SystemRoot","WINDIR","COMSPEC","PATH","PATHEXT","TEMP","TMP","USERPROFILE","USERNAME","HOMEDRIVE","HOMEPATH"))
+                if(System.getenv(key)!=null)env.put(key,System.getenv(key));
+            env.put("PROMPT","EX Pilot $G ");
+            env.put("TERM","xterm-256color");
+        } else {
+            for (String key : List.of("HOME","USER","LOGNAME","LANG","LC_ALL","LC_CTYPE","PATH"))
+                if (System.getenv(key)!=null) env.put(key,System.getenv(key));
+            env.putIfAbsent("PATH","/usr/bin:/bin");
+            env.put("TERM","xterm-256color");
+            env.put("PS1","EX Pilot $ ");
+        }
         return Map.copyOf(env);
     }
 
@@ -235,7 +256,7 @@ final class WorkspaceTerminalService implements AutoCloseable {
             this.lease=lease;this.pty=pty;this.identity=identity;
         }
         void checkIdentity(Path path) {
-            if (!identity.equals(WorkspaceTerminalService.identity(path)))
+            if (!identity.equals(WorkspaceTerminalService.this.identity(path)))
                 throw new WorkspaceAuthorizationException("Terminal workspace directory identity changed");
         }
         void checkAuthority() {

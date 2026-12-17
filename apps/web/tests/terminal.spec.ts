@@ -35,7 +35,6 @@ test.afterAll(async()=>{
   if(folder)await rm(folder,{recursive:true,force:true})
 })
 test('real xterm renderer sends keyboard bytes to a local PTY and retains ownership until review',async({page})=>{
-  test.skip(process.platform==='win32','The live terminal owner currently requires a verified Unix profile')
   const violations:string[]=[]
   await page.addInitScript(()=>{(window as any).__terminalStyleViolations=[];document.addEventListener('securitypolicyviolation',event=>{
     if(event.violatedDirective.startsWith('style-src'))(window as any).__terminalStyleViolations.push(event.violatedDirective)
@@ -56,7 +55,7 @@ test('real xterm renderer sends keyboard bytes to a local PTY and retains owners
   await expect(surface.locator('.xterm-rows')).toContainText('EX Pilot',{timeout:10000})
   const input=surface.locator('.xterm-helper-textarea')
   await input.focus()
-  await page.keyboard.type("printf 'UI-%s\\n' 'PTY'")
+  await page.keyboard.type(process.platform==='win32'?'echo UI-^PTY':"printf 'UI-%s\\n' 'PTY'")
   await page.keyboard.press('Enter')
   await expect(surface.locator('.xterm-rows')).toContainText('UI-PTY',{timeout:12000})
   // xterm dynamically-generated CSS must work without relaxing script or style CSP.

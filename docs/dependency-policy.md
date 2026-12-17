@@ -106,3 +106,19 @@ The local terminal console uses pinned MIT packages @xterm/xterm 6.0.0 and
 @xterm/addon-fit 0.11.0; the web build's third-party license output includes
 their notices. The private pty4j EPL/native redistribution review remains a
 release gate; successful package builds are not a legal review.
+
+## M17 PTY artifact provenance and Windows directory identity
+
+The packaged notice inventory now supplements the exact pty4j 0.14.0 JAR with
+upstream EPL-1.0 license/NOTICE, pinned source references and a per-native-file
+digest inventory. The build refuses an unreviewed artifact version or digest.
+See [supplementary materials](third-party/pty4j-0.14.0/SOURCE-AND-NATIVE-REVIEW.md).
+The remaining native-component attribution review is still required for release.
+
+The Windows directory-identity candidate uses the storage module's existing JNA
+dependency to query a local directory handle without following final reparse
+points. GetFileInformationByHandleEx(FileIdInfo) supplies a volume serial and
+128-bit file identifier; creation time is also retained. The helper rejects
+non-fixed drives and unverifiable/reparse components. Domain/control remain
+JDK-only; no new native library is introduced. This extends, rather than weakens,
+the existing workspace identity boundary.

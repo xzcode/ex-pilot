@@ -79,10 +79,7 @@ execvori.terminal.enabled=true. The default remains disabled while native
 distribution and platform acceptance are outstanding. In an authorized idle
 project open Project tools > Terminal, review the unrestricted-shell warning,
 and explicitly confirm startup. The candidate starts a fixed /bin/sh -i on
-Linux/macOS, with a small environment allowlist instead of inheriting API keys
-or JVM injection variables. Windows live service is intentionally unavailable
-until a stable directory identity and process ownership profile are verified;
-the private ConPTY transport tests remain separate.
+Linux/macOS, or fixed System32/cmd.exe /D /Q on Windows, with a small environment allowlist instead of inheriting API keys or JVM injection variables. Windows uses a local fixed-drive directory identity based on a native metadata handle, volume serial, 128-bit file ID and creation time. Reparse/unverifiable paths fail closed. The Windows live-service candidate requires the new Windows-specific CI and packaged acceptance; it is not yet certified on Windows.
 
 Local API routes under /api/v1/projects/{projectId}/terminals use the existing
 loopback/same-origin browser guard. A client-generated UUID is the durable start
@@ -123,4 +120,6 @@ revocation cleanup. The final focused browser test passed with the packaged serv
 
 中文：已接入本地交互终端，默认关闭，需操作员明确启用。真实 Shell 与 Agent 工作区占用互斥；
 输入、输出、窗口调整均使用原生 PTY。关闭或退出后先保留恢复记录，审阅后台进程和工作区
-变化后才解除占用。当前候选仅启用 Linux/macOS；Windows 所有权支持及原生依赖发行审阅待完成。
+变化后才解除占用。已补充 Windows 目录身份和 cmd.exe PTY 候选适配；Windows 原生验收与原生依赖发行审阅仍待完成。
+
+See [PTY source and native inventory](third-party/pty4j-0.14.0/SOURCE-AND-NATIVE-REVIEW.md). The desktop package staging step now verifies the exact PTY artifact and includes these supplementary notices. The native attribution gate remains open.

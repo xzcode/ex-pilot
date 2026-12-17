@@ -956,6 +956,13 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
     }
 
     @Override
+    public Object workspaceDirectoryIdentity(Path root) throws java.io.IOException {
+        if (System.getProperty("os.name", "").startsWith("Windows"))
+            return WindowsWorkspaceIdentity.read(root);
+        return ExecutionStore.super.workspaceDirectoryIdentity(root);
+    }
+
+    @Override
     public synchronized Optional<WorkspaceAuthorization> findWorkspaceAuthorization(UUID projectId) {
         return read(() -> one("SELECT * FROM workspace_authorizations WHERE project_id=?",
                 this::authorizationRow, projectId));

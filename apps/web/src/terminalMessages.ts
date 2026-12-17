@@ -2,7 +2,7 @@ export const terminalMessages={
  en:{
   terminalTitle:'Terminal',
   terminalWarning:'Local operator shell · not an Agent sandbox. Commands have the operating system account’s permissions. Do not enter secrets you do not intend to display.',
-  terminalDisabled:'Local terminals are not enabled. An operator must enable execvori.terminal.enabled=true in the local server configuration. Windows support is not enabled in this slice.',
+  terminalDisabled:'Local terminals are not enabled. An operator must enable execvori.terminal.enabled=true in the local server configuration.',
   terminalConfirm:'I understand this opens an unrestricted local shell in the authorized workspace.',
   terminalStart:'Open shell',terminalStop:'Stop shell',terminalRefresh:'Refresh terminal status',
   terminalNoLease:'No terminal owns this workspace.',
@@ -25,7 +25,7 @@ export const terminalMessages={
  zh:{
   terminalTitle:'终端',
   terminalWarning:'本地操作员 Shell · 不是 Agent 沙箱。命令具有操作系统账号的权限，请勿输入不希望显示的敏感信息。',
-  terminalDisabled:'本地终端尚未启用。需要在本地服务配置中设置 execvori.terminal.enabled=true。本阶段暂不启用 Windows 交互终端。',
+  terminalDisabled:'本地终端尚未启用。需要在本地服务配置中设置 execvori.terminal.enabled=true。',
   terminalConfirm:'我了解这将在已授权工作区打开不受 Agent 沙箱限制的本地 Shell。',
   terminalStart:'打开 Shell',terminalStop:'停止 Shell',terminalRefresh:'刷新终端状态',
   terminalNoLease:'当前工作区没有终端占用。',

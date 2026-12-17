@@ -11,13 +11,11 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Predicate;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledOnOs;
@@ -34,7 +32,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties="execvori.terminal.enabled=true")
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
-@EnabledOnOs({OS.LINUX,OS.MAC})
+@EnabledOnOs({OS.LINUX,OS.MAC,OS.WINDOWS})
 @Timeout(50)
 class WorkspaceTerminalApiTest {
     @TempDir static Path directory;
@@ -47,7 +45,7 @@ class WorkspaceTerminalApiTest {
 
     @Test void actualPtyInputResizeStopAndExplicitRecoveryPreserveOwnership() throws Exception {
         Path root=Files.createDirectory(directory.resolve("terminal-workspace")).toRealPath();
-        Assumptions.assumeTrue(Files.readAttributes(root,BasicFileAttributes.class).fileKey()!=null);
+        assertNotNull(storage.workspaceDirectoryIdentity(root));
         var project=executions.createProject("Terminal test",root.toString());
         var session=executions.createSession(project.id(),"stub");
         var store=(TerminalStore)storage;
@@ -74,9 +72,16 @@ class WorkspaceTerminalApiTest {
         assertThrows(StoreConflictException.class,()->executions.startRun(session.id(),"blocked while terminal owns workspace","normal"));
 
         client.post().uri(path+"/resize").bodyValue(Map.of("columns",97,"rows",31)).exchange().expectStatus().isOk();
-        send(client,path,"printf 'LIVE-%s\\n' 'PTY'; stty size\r");
-        awaitOutput(client,path,text->text.contains("LIVE-PTY")&&text.contains("31 97"));
-        send(client,path,"exit 7\r");
+        boolean windows=System.getProperty("os.name","").startsWith("Windows");
+        if(windows){
+            send(client,path,"echo LIVE-^PTY\r");
+            awaitOutput(client,path,text->text.contains("LIVE-PTY"));
+            send(client,path,"exit /b 7\r");
+        }else{
+            send(client,path,"printf 'LIVE-%s\\n' 'PTY'; stty size\r");
+            awaitOutput(client,path,text->text.contains("LIVE-PTY")&&text.contains("31 97"));
+            send(client,path,"exit 7\r");
+        }
         awaitStatus(client,path,status->status.path("lease").path("state").asText().equals("RECOVERY_REQUIRED")
                 &&status.path("cleanupConfirmed").asBoolean());
         assertThrows(StoreConflictException.class,()->executions.startRun(session.id(),"still blocked","normal"));
