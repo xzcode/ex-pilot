@@ -279,6 +279,34 @@ public final class ExecutionService implements AutoCloseable {
         }
     }
 
+    /**
+     * Revalidate a durable terminal lease against the current workspace grant and directory
+     * identity under the admission/authorization gate. The callback must be passive and
+     * nonblocking (capture identity, enqueue input or observe state); never perform PTY I/O here.
+     */
+    public <T> T terminalAuthority(UUID projectId, UUID terminalId, TerminalLease.State expected,
+                                  java.util.function.Function<Path, T> action) {
+        synchronized (dispatchGate) {
+            ensureOpen();
+            if (!(store instanceof TerminalStore terminals))
+                throw new StoreConflictException("Terminal ownership persistence is unavailable");
+            var lease = terminals.findTerminal(terminalId)
+                    .filter(value -> value.projectId().equals(projectId))
+                    .orElseThrow(() -> new io.execvori.control.store.StoreNotFoundException("Terminal ownership record not found"));
+            if (lease.state() != expected || !lease.ownsWorkspace())
+                throw new StoreConflictException("Terminal no longer holds the required workspace authority");
+            var grant = workspaceAuthorization(projectId);
+            if (!grant.authorized() || !lease.workspace().equals(grant.workspace())
+                    || !lease.grantRevision().equals(grant.updatedAt()))
+                throw new WorkspaceAuthorizationException("Terminal authorization changed");
+            return inspectWorkspace(projectId, root -> {
+                if (!lease.workspace().equals(root.toString()))
+                    throw new WorkspaceAuthorizationException("Terminal workspace identity changed");
+                return action.apply(root);
+            });
+        }
+    }
+
     private static Object workspaceFileIdentity(Path root) {
         try {
             var value = Files.readAttributes(root, java.nio.file.attribute.BasicFileAttributes.class, java.nio.file.LinkOption.NOFOLLOW_LINKS);

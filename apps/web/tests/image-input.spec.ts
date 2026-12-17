@@ -156,7 +156,13 @@ test('large source images produce separately staged reviewed JPEG copies without
   await expect(draft.locator('img')).toHaveAttribute('src',/^data:image\/jpeg;base64,/)
   const composer=page.locator('.composer>form>textarea')
   await composer.fill('Review the prepared copy.')
-  await composer.press('Control+Enter')
+  // A prior attempt's workspace guard or a status poll may still be settling.
+  // Wait for actual send authority, and diagnose the submission itself before the transcript.
+  const send=page.locator('.composer>form .composer-bottom button.primary').last()
+  await expect(send).toBeEnabled({timeout:20000})
+  const accepted=page.waitForResponse(response=>response.request().method()==='POST'&&response.url().endsWith('/api/v1/runs'))
+  await send.click()
+  expect((await accepted).status()).toBe(200)
   await expect(page.locator('.chat-workspace')).toHaveAttribute('data-run-state','SUCCEEDED',{timeout:30000})
   expect(await readFile(join(workspace,'image-sha256'),'utf8')).toBe(copy.sha256)
   const runs=await api<ManagedRun[]>('/runs?sessionId='+session.id)

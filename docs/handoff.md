@@ -608,3 +608,14 @@ The accepted source, original package bytes, draft state and deferred provider d
 recorded separately. Public-distribution attribution, signing, notarization, automatic updates and
 real-provider acceptance remain open gates. This completed draft scope does not provision paid/public
 runtime services or turn fixture passes into live-provider acceptance.
+
+### M17 terminal integration candidate
+
+The next stacked slice on terminal ownership adds the opt-in local PTY service,
+bounded byte/resize API, actual xterm.js renderer, and explicit stop/reconciliation.
+Schema stays 15. Default terminal enablement is false; Linux/macOS Unix live profile
+only, pending packaged/platform and native redistribution acceptance. A live or
+uncertain shell retains workspace ownership; never release it on root exit alone.
+Also update the two v15 product-info browser assertions, assert the revoked
+workspace's actual protected UI, and require an enabled send action plus HTTP
+receipt in the prepared-image browser test. See docs/m17-terminal-transport.md.

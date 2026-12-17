@@ -1,6 +1,6 @@
-# M17 interactive terminal: native transport candidate
+# M17 interactive terminal: local integration candidate
 
-This is the private native PTY foundation, not an available end-user terminal yet.
+The native PTY foundation now has an opt-in local operator service and an xterm.js console in the integration candidate below. It is not yet a released end-user terminal.
 The server transport launches an explicitly selected absolute executable in a canonical
 workspace, with an explicit environment, and supports byte-oriented input/output,
 window resizing, root exit-code observation and bounded root/stream cleanup. Output is
@@ -27,10 +27,7 @@ cleanup, and a RECOVERY_REQUIRED lease requires explicit operator reconciliation
 Released receipts are retained, without command, environment or terminal bytes.
 The schema upgrade follows the existing checksummed migration and protected backup path.
 
-The owner/service layer is not connected to the PTY yet: it must establish process
-identity, enforce current authorization on every input/resize, stop on revocation,
-check descendants and coordinate reconciliation. Store disposition values record
-the caller's verified conclusion; the persistence layer does not infer OS cleanup.
+The owner/service layer establishes process identity, revalidates current grant and directory identity on each operation, stops on revocation and observes known descendants. Store disposition values record the caller's verified conclusion; persistence alone does not infer OS cleanup.
 
 The Linux x64 Java 21 focused storage reactor passed all 32 tests (no failures,
 errors or skips), including seven new TerminalOwnershipTest cases and the existing
@@ -73,4 +70,57 @@ completed successfully. Four tests passed and the Windows-only case was skipped.
 cover cursor eviction/byte integrity, input/size validation, real shell TTY I/O and
 resize with observed exit status, and stopping a waiting PTY root. macOS and Windows
 native behavior, packaged PTY/ownership integration, UI interaction and real
-user-machine acceptance remain unverified. No application endpoint or UI is enabled.
+user-machine acceptance remain unverified. These earlier results establish the transport foundation; the following integration slice is still a candidate.
+
+## Local interactive console (integration candidate)
+
+Enable the local operator feature explicitly with the server setting
+execvori.terminal.enabled=true. The default remains disabled while native
+distribution and platform acceptance are outstanding. In an authorized idle
+project open Project tools > Terminal, review the unrestricted-shell warning,
+and explicitly confirm startup. The candidate starts a fixed /bin/sh -i on
+Linux/macOS, with a small environment allowlist instead of inheriting API keys
+or JVM injection variables. Windows live service is intentionally unavailable
+until a stable directory identity and process ownership profile are verified;
+the private ConPTY transport tests remain separate.
+
+Local API routes under /api/v1/projects/{projectId}/terminals use the existing
+loopback/same-origin browser guard. A client-generated UUID is the durable start
+intent. Duplicate start requests return the same receipt without relaunching.
+Input and resize are bounded FIFO acceptance, not command-execution receipts.
+Output uses base64 cursor pages, xterm.js streaming bytes and explicit eviction
+warnings; there is no persistent terminal transcript or model/tool access.
+Closing the console view detaches the renderer only: the existing shell is
+found from retained project state when the view reopens. No automatic command
+resend, restart or creation of another shell is performed.
+
+Authorization and directory identity are rechecked before accepting input,
+before processing the bounded input/resize queue, and during live monitoring.
+Revocation triggers stop and invalidates further reads/input; a previously
+authorized stopped shell can show its retained final output until reconciliation.
+A durable lease is established before any launch and activated only with the
+verified root PID/start instant. A monitored stop attempts to stop only known
+owned descendants and the exact root and close the transport; no global PID kill.
+Shells can detach children between observations, so every potentially launched
+shell retains RECOVERY_REQUIRED even after locally observed cleanup. Explicit
+operator confirmation of all shell/background processes and workspace effects
+is necessary to release the workspace. Unknown identity or unresolved local
+cleanup remains visible; no restart automatically releases the reservation.
+
+The renderer uses pinned MIT dependencies @xterm/xterm 6.0.0 and
+@xterm/addon-fit 0.11.0. The existing Vite license output records both.
+The local browser filter provides a separate random stylesheet nonce to the
+trusted renderer, which assigns it only to xterm-generated style elements via
+documentOverride and a synchronous, immediately restored createElement fallback for\nthe pinned xterm viewport. Script CSP remains self-only, and unsafe-inline is not added.
+Reload after a server restart to obtain the current document policy. Terminal
+links are not activated by the renderer; no remote human or Worker route,
+automatic terminal command execution by Agents, or OS sandbox is introduced.
+
+Local Linux Java 21 API/transport/ownership and process-ancestry tests:
+26 passed, one Windows transport case skipped. The API test executes actual
+PTY bytes, resize, shell exit, blocked Agent admission, explicit review and
+revocation cleanup. The final focused browser test passed with the packaged service and xterm DOM renderer, not a simulated command interpreter. Fifteen related image/workspace/product-info browser regressions passed before the final keyboard batching and viewport nonce fixes.
+
+中文：已接入本地交互终端，默认关闭，需操作员明确启用。真实 Shell 与 Agent 工作区占用互斥；
+输入、输出、窗口调整均使用原生 PTY。关闭或退出后先保留恢复记录，审阅后台进程和工作区
+变化后才解除占用。当前候选仅启用 Linux/macOS；Windows 所有权支持及原生依赖发行审阅待完成。

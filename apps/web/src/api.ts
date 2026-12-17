@@ -226,3 +226,28 @@ export async function extractStoredDocument(item:SessionAttachment,signal?:Abort
   if(!documentFormat(item.name)||!item.sizeBytes||item.sizeBytes>MAX_DOCUMENT_BYTES)throw new Error('Unsupported document or size')
   return documentPreviewRequest(attachmentPath(item.sessionId,item.id)+'/extract',item.name,item.sha256,undefined,signal)
 }
+
+export interface TerminalLease {
+  id:string;projectId:string;workspace:string;grantRevision:string
+  state:'RESERVED'|'ACTIVE'|'RECOVERY_REQUIRED'|'RELEASED'
+  processId:number|null;processStartedAt:string|null;createdAt:string;updatedAt:string
+  disposition:'NOT_STARTED'|'OBSERVED_STOPPED'|'OPERATOR_RECONCILED'|null
+}
+export interface TerminalStatus {
+  lease:TerminalLease;tracked:boolean;connected:boolean;stopping:boolean;cleanupConfirmed:boolean;shell:string
+}
+export interface TerminalAvailability {available:boolean;reason:string}
+export interface TerminalOutput {
+  offset:number;nextOffset:number;endOffset:number;truncated:boolean;bytes:string
+  exitCode:number|null;streamEnded:boolean;readFailed:boolean
+}
+export function terminalPath(project:string,id?:string){
+  return '/projects/'+encodeURIComponent(project)+'/terminals'+(id?'/'+encodeURIComponent(id):'')
+}
+export async function terminalStyleNonce(){
+  const response=await fetch(BASE+'/browser/terminal-style',{headers:{[BROWSER]:'1'},cache:'no-store',credentials:'same-origin'})
+  if(!response.ok)throw await errorOf(response)
+  const result=await response.json()
+  if(typeof result.nonce!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(result.nonce))throw new Error('Terminal style capability unavailable')
+  return result.nonce as string
+}

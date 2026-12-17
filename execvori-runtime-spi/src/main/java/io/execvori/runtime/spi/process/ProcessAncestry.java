@@ -36,8 +36,19 @@ public final class ProcessAncestry {
                              int knownDescendants, int unconfirmedDescendants) { }
 
     public ProcessAncestry(Process rootProcess) {
+        this(rootProcess, rootProcess.toHandle(), false);
+    }
+
+    /** Some native Process implementations expose pid() but not toHandle(). */
+    public ProcessAncestry(Process rootProcess, ProcessHandle verifiedRoot) {
+        this(rootProcess, verifiedRoot, true);
+    }
+
+    private ProcessAncestry(Process rootProcess, ProcessHandle verifiedRoot, boolean verifyPid) {
         this.rootProcess = Objects.requireNonNull(rootProcess);
-        this.root = rootProcess.toHandle();
+        this.root = Objects.requireNonNull(verifiedRoot);
+        if (verifyPid && rootProcess.pid() != verifiedRoot.pid())
+            throw new IllegalArgumentException("Process and verified root identity differ");
         // Fast commands may already have exited. Never enumerate their old PID.
         if (rootProcess.isAlive()) rootIdentity = identify(root);
     }

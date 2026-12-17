@@ -47,6 +47,15 @@ class TerminalOwnershipTest {
                     () -> executions.reserveTerminal(project.id(), UUID.randomUUID()));
             executions.authorizeWorkspace(project.id(), root.toString(), true);
             UUID id = UUID.randomUUID();
+            // The default Windows JDK may not supply a stable BasicFileAttributes.fileKey.
+            // Verify the fail-closed boundary there, rather than weakening directory identity.
+            if (Files.readAttributes(root, java.nio.file.attribute.BasicFileAttributes.class,
+                    java.nio.file.LinkOption.NOFOLLOW_LINKS).fileKey() == null) {
+                assertThrows(WorkspaceAuthorizationException.class, () -> executions.reserveTerminal(project.id(), id));
+                assertTrue(store.findTerminal(id).isEmpty());
+                assertFalse(store.hasUnfinishedWorkspaceWork(root.toString()));
+                return;
+            }
             var lease = executions.reserveTerminal(project.id(), id);
             assertEquals(State.RESERVED, lease.state());
             assertEquals(root.toString(), lease.workspace());

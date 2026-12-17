@@ -101,3 +101,8 @@ The server-only PTY transport candidate pins JetBrains pty4j 0.14.0 (EPL-1.0), K
 do not supply a real PTY or resize operation. No PTY authority is exposed by this slice.
 [Terminal transport](m17-terminal-transport.md) records the explicit integration and native
 redistribution prerequisites; no candidate package may be promoted on transport tests alone.
+
+The local terminal console uses pinned MIT packages @xterm/xterm 6.0.0 and
+@xterm/addon-fit 0.11.0; the web build's third-party license output includes
+their notices. The private pty4j EPL/native redistribution review remains a
+release gate; successful package builds are not a legal review.

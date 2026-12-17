@@ -91,6 +91,16 @@ final class WorkspacePty implements AutoCloseable {
 
     boolean rootAlive() { return process.isAlive(); }
 
+    ProcessHandle rootHandle() throws IOException {
+        if (!process.isAlive()) throw new IOException("Terminal exited before process identity was established");
+        return ProcessHandle.of(process.pid()).filter(ProcessHandle::isAlive)
+                .orElseThrow(() -> new IOException("Terminal process identity unavailable"));
+    }
+
+    io.execvori.runtime.spi.process.ProcessAncestry ancestry(ProcessHandle handle) {
+        return new io.execvori.runtime.spi.process.ProcessAncestry(process, handle);
+    }
+
     /** May block if the peer stops consuming input; the owning service must bound its I/O workers. */
     void write(byte[] bytes) throws IOException {
         Objects.requireNonNull(bytes);
