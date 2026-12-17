@@ -1,5 +1,24 @@
 # EX Pilot delivery handoff
 
+## Current development continuation — M17 terminal
+
+The current terminal candidate is stacked on the M17 attachment/input-capacity work
+(master 08a6a70) and the native PTY transport in PR #38. The transport is private and
+has no public endpoint. The ownership slice advances the candidate database to schema 15,
+adds a dedicated persisted reservation and recovery/closure receipts, and shares
+workspace exclusion with Agent dispatch, editing, worktree operations and governance.
+
+Focused Linux Java 21 verification: 32 storage/control tests passed, including seven
+terminal ownership tests. See [terminal transport and ownership](m17-terminal-transport.md).
+This does not establish packaged or interactive terminal acceptance. Next: connect the
+PTY lifecycle to the durable receipt, implement safe input/resize/revocation/cleanup
+and local-only terminal endpoints; add the actual terminal renderer, then finish the
+remaining M17 UI and four-target release verification. Do not automatically release a
+retained terminal after restart or treat root exit as proof of descendant cleanup.
+
+The earlier first-slice evidence below remains historical and is not an acceptance
+claim for the current schema or source.
+
 ## Current M17 workspace UI first slice
 
 The user approved starting the interface redesign and correcting the inset Dock icon on
@@ -589,3 +608,27 @@ The accepted source, original package bytes, draft state and deferred provider d
 recorded separately. Public-distribution attribution, signing, notarization, automatic updates and
 real-provider acceptance remain open gates. This completed draft scope does not provision paid/public
 runtime services or turn fixture passes into live-provider acceptance.
+
+### M17 terminal integration candidate
+
+The next stacked slice on terminal ownership adds the opt-in local PTY service,
+bounded byte/resize API, actual xterm.js renderer, and explicit stop/reconciliation.
+Schema stays 15. Default terminal enablement is false; Linux/macOS Unix live profile
+only, pending packaged/platform and native redistribution acceptance. A live or
+uncertain shell retains workspace ownership; never release it on root exit alone.
+Also update the two v15 product-info browser assertions, assert the revoked
+workspace's actual protected UI, and require an enabled send action plus HTTP
+receipt in the prepared-image browser test. See docs/m17-terminal-transport.md.
+
+### M17 terminal portability and packaging follow-up
+
+PR #40's initial all-platform CI failure was an unreachable Tencent internal npm
+mirror in the two xterm lockfile resolutions. Both were replaced with verified
+public HTTPS npm tarball URLs without changing integrity digests. The Windows
+candidate adds native local-directory identity via the existing storage JNA
+boundary, fixed cmd.exe PTY launch and dedicated Windows identity/API tests.
+Linux regression passed (41 tests; 2 Windows-only skips), Windows acceptance
+remains required. The exact pty4j JAR and all 24 bundled native files have a
+recorded digest inventory. Supplementary upstream notices and source references
+are automatically included during package staging, but downstream native
+component attribution remains a release gate. Do not release yet.

@@ -24,9 +24,11 @@ import reactor.core.publisher.Mono;
 class BrowserOriginFilter implements WebFilter {
     private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS");
     private static final String SESSION_PATH = "/api/v1/browser/session";
+    private static final String TERMINAL_STYLE_PATH = "/api/v1/browser/terminal-style";
     private static final String CLIENT = "X-Execvori-Browser";
     private static final String TOKEN = "X-Execvori-Token";
-    private static final String CSP = "default-src 'self'; script-src 'self'; style-src 'self'; "
+    private final String terminalStyleNonce = createToken();
+    private final String CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'nonce-" + terminalStyleNonce + "'; "
             + "img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; "
             + "frame-ancestors 'none'; form-action 'self'";
     private final String token = createToken();
@@ -57,6 +59,12 @@ class BrowserOriginFilter implements WebFilter {
         boolean browser = headers.containsKey(HttpHeaders.ORIGIN)
                 || headers.containsKey("Sec-Fetch-Site") || headers.containsKey(CLIENT) || headers.containsKey(TOKEN);
         String method = request.getMethod().name();
+        if (TERMINAL_STYLE_PATH.equals(request.getURI().getRawPath())) {
+            if (!"GET".equals(method) || !"same-origin".equals(site) || !"1".equals(single(headers, CLIENT))) return forbidden(exchange);
+            // Separate from the write capability. The trusted xterm renderer uses it only
+            // for its runtime-generated stylesheet nodes; arbitrary inline styles remain blocked.
+            return json(exchange, HttpStatus.OK, "{\"nonce\":\"" + terminalStyleNonce + "\"}");
+        }
         if (SESSION_PATH.equals(request.getURI().getRawPath())) {
             if (!"GET".equals(method) || !"same-origin".equals(site) || !"1".equals(single(headers, CLIENT))) {
                 return forbidden(exchange);

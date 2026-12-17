@@ -6,6 +6,7 @@ import { loadSubmission, saveSubmission, clearSubmission, type RunSubmission } f
 import { usePreferences, formatDate as date, type MessageKey } from './preferences'
 import WorkspaceIcon from './WorkspaceIcon.vue'
 import WorkspaceFilesPanel from './WorkspaceFilesPanel.vue'
+const WorkspaceTerminalPanel=defineAsyncComponent(()=>import('./WorkspaceTerminalPanel.vue'))
 import SessionAttachments from './SessionAttachments.vue'
 import ImageInputCards from './ImageInputCards.vue'
 import {imageReferences,validImageSelection} from './imageInputs'
@@ -177,7 +178,7 @@ let detailRefresh = false, disposed = false
 
 // Presentation state is private to this browser document. Only pane dimensions use
 // sessionStorage; project content, drafts, credentials, and grants are never persisted here.
-type ProjectView = 'chat'|'workspace'|'files'|'context'|'workflows'|'engineering'
+type ProjectView = 'chat'|'workspace'|'files'|'terminal'|'context'|'workflows'|'engineering'
 type InspectorTab = 'overview'|'activity'|'artifacts'
 const projectView = ref<ProjectView>('chat'), inspectorTab = ref<InspectorTab>('overview')
 const sidebarOpen = ref(window.innerWidth > 760), inspectorOpen = ref(window.innerWidth > 1180)
@@ -1040,6 +1041,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
           <button :disabled="!project||busy" :class="{active:showHarness}" @click="showHarness=true; projectToolsOpen=false; closeMobileSidebar()"><WorkspaceIcon name="memory" /><span>{{t('harnessTitle')}}</span></button>
           <button :disabled="!project||busy" :class="{active:!managementView&&projectView==='workspace'}" @click="openProjectView('workspace')"><WorkspaceIcon name="folder" /><span>{{t('workspaceViewWorkspace')}}</span><span v-if="guard" class="attention-dot"></span></button>
           <button :disabled="!project||busy" :class="{active:!managementView&&projectView==='files'}" data-testid="open-workspace-files" @click="openProjectView('files')"><WorkspaceIcon name="file" /><span>{{t('workspaceFiles')}}</span></button>
+          <button :disabled="!project||busy" :class="{active:!managementView&&projectView==='terminal'}" data-testid="open-workspace-terminal" @click="openProjectView('terminal')"><WorkspaceIcon name="terminal" /><span>{{t('terminalTitle')}}</span></button>
           <button :disabled="!project||busy" :class="{active:!managementView&&projectView==='context'}" @click="openProjectView('context')"><WorkspaceIcon name="code" /><span>{{t('contextTitle')}}</span></button>
         </nav>
           </template>
@@ -1138,7 +1140,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
           <div v-if="collaborationReturnProject" class="workflow-return notice"><span>{{collaborationReturnProject.name}}</span><button :disabled="busy" @click="returnToCollaboration">{{t('collaborationReturn')}}</button></div>
           <div v-else-if="workflowReturnProject && workflowReturnProject.id!==project.id" class="workflow-return notice"><span>{{workflowContext?.projectId===workflowReturnProject.id?workflowContext.name:workflowReturnProject.name}}</span><button :disabled="busy" @click="returnToWorkflow">{{t('workflowReturn')}}</button></div>
 
-            <header class="project-head conversation-head"><div class="project-breadcrumb"><WorkspaceIcon name="folder" :size="17" /><h2>{{project.name}}</h2><span class="breadcrumb-separator">/</span><span>{{projectView==='chat'?t('workspaceChat'):projectView==='workflows'?t('workflows'):projectView==='engineering'?t('workspaceViewEngineering'):projectView==='context'?t('workspaceContext'):projectView==='files'?t('workspaceFiles'):t('workspaceViewWorkspace')}}</span></div><div class="actions"><button class="scope-chip" :class="{authorized:grant?.authorized}" :disabled="busy" @click="openProjectView('workspace')"><WorkspaceIcon name="shield" :size="14" />{{grant?.authorized?t('authorized'):t('notAuthorized')}}</button><button v-if="projectView==='chat'" class="icon-button" :aria-label="t('workspaceInspector')" :title="t('workspaceInspector')" :aria-expanded="inspectorOpen" @click="inspectorOpen=!inspectorOpen"><WorkspaceIcon name="details" /></button></div></header>
+            <header class="project-head conversation-head"><div class="project-breadcrumb"><WorkspaceIcon name="folder" :size="17" /><h2>{{project.name}}</h2><span class="breadcrumb-separator">/</span><span>{{projectView==='chat'?t('workspaceChat'):projectView==='workflows'?t('workflows'):projectView==='engineering'?t('workspaceViewEngineering'):projectView==='context'?t('workspaceContext'):projectView==='files'?t('workspaceFiles'):projectView==='terminal'?t('terminalTitle'):t('workspaceViewWorkspace')}}</span></div><div class="actions"><button class="scope-chip" :class="{authorized:grant?.authorized}" :disabled="busy" @click="openProjectView('workspace')"><WorkspaceIcon name="shield" :size="14" />{{grant?.authorized?t('authorized'):t('notAuthorized')}}</button><button v-if="projectView==='chat'" class="icon-button" :aria-label="t('workspaceInspector')" :title="t('workspaceInspector')" :aria-expanded="inspectorOpen" @click="inspectorOpen=!inspectorOpen"><WorkspaceIcon name="details" /></button></div></header>
             <div v-show="projectView==='workspace'" class="project-page workspace-project-page">
           <section class="project-head workspace-access-head">
             <div><h2>{{project.name}}</h2><code>{{project.workspace}}</code></div>
@@ -1189,6 +1191,9 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
           </section>
           <div v-if="guard" class="notice"><b>{{t('guard')}} · {{short(guard.runId)}}</b><p>{{guard.workspace}}</p><p>{{session?.runtimeId==='remote'?t('remoteReconcileNote'):t('guardNote')}}</p><button v-if="session?.runtimeId==='remote'" :disabled="busy" @click="showWorkers=true">{{t('remoteManageBinding')}}</button></div>
 
+            </div>
+            <div v-if="projectView==='terminal'" class="project-page terminal-page">
+              <WorkspaceTerminalPanel :key="project.id" :project-id="project.id" :workspace="grant?.workspace??project.workspace" :authorized="!!grant?.authorized" :blocked="!!guard||pendingExecution||busy" @open-authorization="openProjectView('workspace')"/>
             </div>
             <div v-if="projectView==='files'" class="project-page file-review-page">
               <WorkspaceFilesPanel :key="project.id" :project="project" :authorized="!!grant?.authorized" :guarded="!!guard||pendingExecution" @open-authorization="openProjectView('workspace')" />

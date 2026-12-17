@@ -18,6 +18,7 @@ from windows_jvm_manifest import enable_utf8_manifest
 from product_metadata import check_versions, jar_information, cli_information, product_version
 
 from macos_signing import repair_runtime_signatures
+from pty_notices import supplement_pty_notices
 
 ROOT = Path(__file__).resolve().parents[1]
 TAURI = ROOT / "apps/desktop/src-tauri"
@@ -68,6 +69,7 @@ def java_notices(jar, stage):
                     target = str(len(copied)) + "-" + basename.replace("\\", "_").replace(":", "_")
                     (destination / target).write_bytes(library.read(source))
                     copied.append({"source": source, "file": target})
+            copied.extend(supplement_pty_notices(name, data, destination))
             inventory.append({"artifact": name, "sha256": hashlib.sha256(data).hexdigest(), "notices": copied})
     (root / "index.json").write_text(json.dumps(inventory, indent=2) + "\n", encoding="utf-8")
 

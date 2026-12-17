@@ -3,6 +3,8 @@ package io.execvori.control;
 import io.execvori.control.store.EventPage;
 import io.execvori.control.store.ExecutionStore;
 import io.execvori.control.store.AttachmentStore;
+import io.execvori.control.store.TerminalStore;
+import io.execvori.control.store.TerminalLease;
 import io.execvori.runtime.spi.RunImage;
 import io.execvori.control.store.IdempotencyRequest;
 import io.execvori.control.store.RunCheckpoint;
@@ -259,12 +261,56 @@ public final class ExecutionService implements AutoCloseable {
         }
     }
 
-    private static Object workspaceFileIdentity(Path root) {
+    /**
+     * Manual terminal intent is persisted under the same dispatch gate as file edits,
+     * grants and Agent claims. No process is started by this method.
+     */
+    public TerminalLease reserveTerminal(UUID projectId, UUID terminalId) {
+        synchronized (dispatchGate) {
+            ensureOpen();
+            if (!(store instanceof TerminalStore terminals))
+                throw new StoreConflictException("Terminal ownership persistence is unavailable");
+            Path root = inspectWorkspace(projectId, path -> path);
+            WorkspaceAuthorization grant = workspaceAuthorization(projectId);
+            if (!grant.authorized() || !grant.workspace().equals(root.toString()))
+                throw new WorkspaceAuthorizationException("Terminal requires a current matching workspace grant");
+            requireWorktreeIdle(projectId);
+            return terminals.reserveTerminal(terminalId, grant, Instant.now());
+        }
+    }
+
+    /**
+     * Revalidate a durable terminal lease against the current workspace grant and directory
+     * identity under the admission/authorization gate. The callback must be passive and
+     * nonblocking (capture identity, enqueue input or observe state); never perform PTY I/O here.
+     */
+    public <T> T terminalAuthority(UUID projectId, UUID terminalId, TerminalLease.State expected,
+                                  java.util.function.Function<Path, T> action) {
+        synchronized (dispatchGate) {
+            ensureOpen();
+            if (!(store instanceof TerminalStore terminals))
+                throw new StoreConflictException("Terminal ownership persistence is unavailable");
+            var lease = terminals.findTerminal(terminalId)
+                    .filter(value -> value.projectId().equals(projectId))
+                    .orElseThrow(() -> new io.execvori.control.store.StoreNotFoundException("Terminal ownership record not found"));
+            if (lease.state() != expected || !lease.ownsWorkspace())
+                throw new StoreConflictException("Terminal no longer holds the required workspace authority");
+            var grant = workspaceAuthorization(projectId);
+            if (!grant.authorized() || !lease.workspace().equals(grant.workspace())
+                    || !lease.grantRevision().equals(grant.updatedAt()))
+                throw new WorkspaceAuthorizationException("Terminal authorization changed");
+            return inspectWorkspace(projectId, root -> {
+                if (!lease.workspace().equals(root.toString()))
+                    throw new WorkspaceAuthorizationException("Terminal workspace identity changed");
+                return action.apply(root);
+            });
+        }
+    }
+
+    private Object workspaceFileIdentity(Path root) {
         try {
-            var value = Files.readAttributes(root, java.nio.file.attribute.BasicFileAttributes.class, java.nio.file.LinkOption.NOFOLLOW_LINKS);
-            if (!value.isDirectory() || value.fileKey() == null) throw new IOException("Unverifiable directory");
-            return List.of(value.fileKey(), value.creationTime());
-        } catch (IOException error) {
+            return Objects.requireNonNull(store.workspaceDirectoryIdentity(root));
+        } catch (IOException | RuntimeException error) {
             throw new WorkspaceAuthorizationException("Cannot establish the workspace directory identity");
         }
     }

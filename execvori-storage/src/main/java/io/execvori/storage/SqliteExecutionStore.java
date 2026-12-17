@@ -16,6 +16,8 @@ import io.execvori.control.access.RemoteAccessProtocol.InvitationView;
 import io.execvori.control.store.EventPage;
 import io.execvori.control.store.ExecutionStore;
 import io.execvori.control.store.AttachmentStore;
+import io.execvori.control.store.TerminalStore;
+import io.execvori.control.store.TerminalLease;
 import io.execvori.control.store.IdempotencyRequest;
 import io.execvori.control.store.RunCheckpoint;
 import io.execvori.control.store.RunOperation;
@@ -71,7 +73,7 @@ import java.util.HexFormat;
  * Single-owner local SQLite store. One synchronized JDBC connection serializes transactions;
  * every state transition and its canonical event commit together before a method returns.
  */
-public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerStore, RemoteAccessStore, EngineeringStore, TeamStore, WorkflowIntegrationStore, AttachmentStore {
+public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerStore, RemoteAccessStore, EngineeringStore, TeamStore, WorkflowIntegrationStore, AttachmentStore, TerminalStore {
     private static final String CONTROL_SOURCE = "control";
     private static final java.time.format.DateTimeFormatter EVIDENCE_TIME = new java.time.format.DateTimeFormatterBuilder().appendInstant(9).toFormatter();
     private static final String WORKFLOW_RUN_ELIGIBLE = """
@@ -124,7 +126,15 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
             access = new RemoteAccessSqliteRepository(opened, teams);
             engineering = new EngineeringSqliteRepository(opened);
             integration = new WorkflowIntegrationSqliteRepository(opened);
-            transaction(() -> { integration.recover(Instant.now()); return null; });
+            transaction(() -> {
+                Instant now = Instant.now();
+                integration.recover(now);
+                // A persisted intent may have started a child just before the owner disappeared.
+                // Never start, automatically release, or assume cleanup after process loss.
+                update("UPDATE terminal_leases SET state='RECOVERY_REQUIRED',updated_at=? "
+                        + "WHERE state IN ('RESERVED','ACTIVE')", now);
+                return null;
+            });
         } catch (SQLException | ClassNotFoundException | java.io.IOException | RuntimeException e) {
             if (opened != null) {
                 try { opened.close(); } catch (SQLException suppressed) { e.addSuppressed(suppressed); }
@@ -154,6 +164,139 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
     }
     @Override public synchronized void recoverInterruptedWorkflowIntegrations(Instant now) { transaction(() -> { integration.recover(now); return null; }); }
     @Override public synchronized List<String> workflowIntegrationReservations() { return read(integration::reservations); }
+
+    @Override
+    public synchronized TerminalLease reserveTerminal(UUID id, WorkspaceAuthorization expected, Instant now) {
+        Objects.requireNonNull(id); Objects.requireNonNull(expected); Objects.requireNonNull(now);
+        return transaction(() -> {
+            WorkspaceAuthorization grant = one("SELECT * FROM workspace_authorizations WHERE project_id=?",
+                    this::authorizationRow, expected.projectId()).orElseThrow(() -> new StoreConflictException("Terminal requires a current workspace grant"));
+            if (!grant.authorized() || !grant.equals(expected))
+                throw new StoreConflictException("Terminal workspace authorization changed");
+            Path requested = Path.of(grant.workspace());
+            // The control service establishes filesystem identity before admission.
+            if (!requested.isAbsolute() || !requested.normalize().equals(requested) || requested.getParent() == null)
+                throw new IllegalArgumentException("Terminal requires a normalized absolute non-root workspace");
+            requireManagedWorktreeReady(grant.projectId());
+            requireManagedWorkspaceReady(requested);
+            if (unfinishedRuns(grant.projectId()) || activeWorkflow(grant.projectId())
+                    || workspaceHasUnfinishedWork(requested))
+                throw new StoreConflictException("Finish or reconcile overlapping workspace work before opening a terminal");
+            // Manual unrestricted shells have no team runtime or remote-worker execution contract.
+            // Refuse governed paths, including aliases, rather than bypass a team policy.
+            for (Path governed : rows("SELECT COALESCE(a.workspace,p.workspace) FROM projects p "
+                    + "JOIN team_projects t ON t.project_id=p.id LEFT JOIN workspace_authorizations a ON a.project_id=p.id",
+                    row -> Path.of(row.getString(1)))) {
+                if (pathsOverlap(requested, governed))
+                    throw new StoreConflictException("Manual terminals are not available in team-governed workspaces");
+            }
+            if (scalarLong("SELECT COUNT(*) FROM remote_bindings WHERE project_id=?", grant.projectId()) != 0)
+                throw new StoreConflictException("Manual terminals require a local, unbound workspace");
+            update("INSERT INTO terminal_leases(id,project_id,workspace,grant_revision,state,created_at,updated_at) "
+                    + "VALUES(?,?,?,?,'RESERVED',?,?)", id, grant.projectId(), grant.workspace(), grant.updatedAt(), now, now);
+            return requireTerminal(id);
+        });
+    }
+
+    @Override
+    public synchronized TerminalLease activateTerminal(UUID id, long pid, Instant processStartedAt, Instant now) {
+        if (pid <= 0) throw new IllegalArgumentException("A verified process identity is required");
+        Objects.requireNonNull(processStartedAt); Objects.requireNonNull(now);
+        return transaction(() -> {
+            TerminalLease lease = requireTerminal(id);
+            if (lease.state() != TerminalLease.State.RESERVED) throw new StoreConflictException("Terminal intent is not reserved");
+            WorkspaceAuthorization grant = one("SELECT * FROM workspace_authorizations WHERE project_id=?",
+                    this::authorizationRow, lease.projectId()).orElseThrow(() -> new StoreConflictException("Terminal authorization is missing"));
+            if (!grant.authorized() || !grant.workspace().equals(lease.workspace()) || !grant.updatedAt().equals(lease.grantRevision()))
+                throw new StoreConflictException("Terminal authorization changed before process activation");
+            update("UPDATE terminal_leases SET state='ACTIVE',process_id=?,process_started_at=?,updated_at=? WHERE id=?",
+                    pid, processStartedAt, now, id);
+            return requireTerminal(id);
+        });
+    }
+
+    @Override
+    public synchronized TerminalLease requireTerminalRecovery(UUID id, Instant now) {
+        Objects.requireNonNull(now);
+        return transaction(() -> {
+            TerminalLease lease = requireTerminal(id);
+            if (!lease.ownsWorkspace() || lease.state() == TerminalLease.State.RECOVERY_REQUIRED) return lease;
+            update("UPDATE terminal_leases SET state='RECOVERY_REQUIRED',updated_at=? WHERE id=?", now, id);
+            return requireTerminal(id);
+        });
+    }
+
+    @Override
+    public synchronized TerminalLease releaseTerminal(UUID id, TerminalLease.State expected,
+            TerminalLease.Disposition disposition, Instant now) {
+        Objects.requireNonNull(expected); Objects.requireNonNull(disposition); Objects.requireNonNull(now);
+        return transaction(() -> {
+            TerminalLease lease = requireTerminal(id);
+            if (lease.state() != expected || !lease.ownsWorkspace())
+                throw new StoreConflictException("Terminal ownership changed before closure");
+            boolean allowed = switch (disposition) {
+                case NOT_STARTED -> expected == TerminalLease.State.RESERVED;
+                case OBSERVED_STOPPED -> expected == TerminalLease.State.ACTIVE;
+                case OPERATOR_RECONCILED -> expected == TerminalLease.State.RECOVERY_REQUIRED;
+            };
+            if (!allowed) throw new StoreConflictException("Terminal closure does not match the retained ownership state");
+            update("UPDATE terminal_leases SET state='RELEASED',disposition=?,updated_at=? WHERE id=?", disposition, now, id);
+            return requireTerminal(id);
+        });
+    }
+
+    @Override public synchronized Optional<TerminalLease> findTerminal(UUID id) {
+        return read(() -> one("SELECT * FROM terminal_leases WHERE id=?", this::terminalRow, id));
+    }
+
+    @Override public synchronized List<TerminalLease> listTerminals(UUID projectId, int limit, long offset) {
+        validatePage(limit, offset);
+        return read(() -> {
+            if (one("SELECT * FROM projects WHERE id=?", this::projectRow, projectId).isEmpty())
+                throw new StoreNotFoundException("Project not found");
+            return rows("SELECT * FROM terminal_leases WHERE project_id=? ORDER BY rowid DESC LIMIT ? OFFSET ?",
+                    this::terminalRow, projectId, limit, offset);
+        });
+    }
+
+    private TerminalLease requireTerminal(UUID id) throws SQLException {
+        return one("SELECT * FROM terminal_leases WHERE id=?", this::terminalRow, id)
+                .orElseThrow(() -> new StoreNotFoundException("Terminal ownership record not found"));
+    }
+
+    private TerminalLease terminalRow(ResultSet row) throws SQLException {
+        long pid = row.getLong("process_id");
+        Long processId = row.wasNull() ? null : pid;
+        String born = row.getString("process_started_at"), disposition = row.getString("disposition");
+        return new TerminalLease(UUID.fromString(row.getString("id")), UUID.fromString(row.getString("project_id")),
+                row.getString("workspace"), Instant.parse(row.getString("grant_revision")),
+                TerminalLease.State.valueOf(row.getString("state")), processId, born == null ? null : Instant.parse(born),
+                Instant.parse(row.getString("created_at")), Instant.parse(row.getString("updated_at")),
+                disposition == null ? null : TerminalLease.Disposition.valueOf(disposition));
+    }
+
+    private List<Path> terminalReservations() throws SQLException {
+        return rows("SELECT workspace FROM terminal_leases WHERE state<>'RELEASED'", row -> Path.of(row.getString(1)));
+    }
+
+    private boolean reservedByTerminal(Path path) throws SQLException {
+        return terminalReservations().stream().anyMatch(owned -> pathsOverlap(owned, path));
+    }
+
+    // Compare recorded paths as well as a live canonical spelling when one is available.
+    // A retained reservation must still block its original path if it was moved or disappeared.
+    static boolean pathsOverlap(Path first, Path second) {
+        Path a = first.toAbsolutePath().normalize(), b = second.toAbsolutePath().normalize();
+        if (a.startsWith(b) || b.startsWith(a)) return true;
+        Path realA = canonicalIfAvailable(a), realB = canonicalIfAvailable(b);
+        return realA.startsWith(realB) || realB.startsWith(realA)
+                || a.startsWith(realB) || realB.startsWith(a) || b.startsWith(realA) || realA.startsWith(b);
+    }
+
+    private static Path canonicalIfAvailable(Path path) {
+        try { return path.toRealPath(); }
+        catch (java.io.IOException | SecurityException unavailable) { return path; }
+    }
 
     @Override public Object remoteAccessGate() { return accessGate; }
 
@@ -235,7 +378,15 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
     @Override public synchronized Worker helloRemote(UUID id,UUID boot,List<Workspace> workspaces,Instant now) { ensureOpen(); return remote.hello(id,boot,workspaces,now); }
     @Override public synchronized Worker revokeRemote(UUID id,Instant now) { ensureOpen(); return remote.revoke(id,now); }
     @Override public synchronized Optional<Binding> findRemoteBinding(UUID project) { ensureOpen(); return remote.binding(project); }
-    @Override public synchronized Binding bindRemote(UUID project,UUID worker,String workspace,String runtime,Instant now) { ensureOpen(); return remote.bind(project,worker,workspace,runtime,now); }
+    @Override public synchronized Binding bindRemote(UUID project,UUID worker,String workspace,String runtime,Instant now) {
+        read(() -> {
+            Path root = one("SELECT COALESCE(a.workspace,p.workspace) FROM projects p LEFT JOIN workspace_authorizations a ON a.project_id=p.id WHERE p.id=?",
+                    row -> Path.of(row.getString(1)), project).orElseThrow(() -> new StoreNotFoundException("Project not found"));
+            if (reservedByTerminal(root)) throw new StoreConflictException("Close or reconcile the manual terminal before binding a Worker");
+            return null;
+        });
+        return remote.bind(project,worker,workspace,runtime,now);
+    }
     @Override public synchronized Optional<Lease> createRemoteLease(UUID run,UUID project,String prompt,Instant now,Duration duration) { ensureOpen(); return remote.offer(run,project,prompt,now,duration); }
     @Override public synchronized Optional<Lease> pollRemote(UUID worker,UUID boot,Instant now,Duration duration) { ensureOpen(); return remote.poll(worker,boot,now,duration); }
     @Override public synchronized Lease heartbeatRemote(UUID worker,UUID boot,UUID lease,long generation,Instant now,Duration duration) { ensureOpen(); return remote.heartbeat(worker,boot,lease,generation,now,duration); }
@@ -599,6 +750,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
             Workflow workflow = requireWorkflow(workflowId);
             for (WorkflowNode node : workflow.nodes()) {
                 if (!node.runState().isTerminal() || unfinishedRuns(node.projectId())
+                        || reservedByTerminal(Path.of(node.workspace()))
                         || one("SELECT * FROM workspace_execution_guards WHERE project_id=?", this::guardRow, node.projectId()).isPresent()) {
                     throw new StoreConflictException("Verification evidence requires ended attempts and idle reconciled workspaces");
                 }
@@ -638,6 +790,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
         }
         return transaction(() -> {
             Path requested = Path.of(worktree.workspace());
+            if (reservedByTerminal(requested)) throw new StoreConflictException("The destination overlaps a manual terminal reservation");
             for (WorkspaceAuthorization grant : rows("SELECT * FROM workspace_authorizations WHERE authorized=1",
                     this::authorizationRow)) {
                 Path owned = Path.of(grant.workspace());
@@ -745,6 +898,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
     }
 
     private boolean workspaceHasUnfinishedWork(Path requested, UUID ignoredIntegrationId) throws SQLException {
+        if (reservedByTerminal(requested)) return true;
         for (WorkspaceExecutionGuard guard : rows("SELECT * FROM workspace_execution_guards", this::guardRow)) {
             Path owned = Path.of(guard.workspace());
             if (requested.startsWith(owned) || owned.startsWith(requested)) return true;
@@ -759,7 +913,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
                 + "WHERE r.state NOT IN ('SUCCEEDED','FAILED','CANCELED') "
                 + "AND NOT (r.state='PAUSED' AND EXISTS (SELECT 1 FROM run_continuations c WHERE c.source_run_id=r.id))",
                 row -> Path.of(row.getString(1)));
-        return pending.stream().anyMatch(owned -> requested.startsWith(owned) || owned.startsWith(requested));
+        return pending.stream().anyMatch(owned -> pathsOverlap(requested, owned));
     }
 
     private boolean reservedByIntegration(Path requested, UUID ignoredIntegrationId) throws SQLException {
@@ -802,6 +956,13 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
     }
 
     @Override
+    public Object workspaceDirectoryIdentity(Path root) throws java.io.IOException {
+        if (System.getProperty("os.name", "").startsWith("Windows"))
+            return WindowsWorkspaceIdentity.read(root);
+        return ExecutionStore.super.workspaceDirectoryIdentity(root);
+    }
+
+    @Override
     public synchronized Optional<WorkspaceAuthorization> findWorkspaceAuthorization(UUID projectId) {
         return read(() -> one("SELECT * FROM workspace_authorizations WHERE project_id=?",
                 this::authorizationRow, projectId));
@@ -820,6 +981,8 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
                 Path requested = Path.of(authorization.workspace());
                 if (!requested.isAbsolute()) throw new StoreConflictException("Workspace grant must be absolute");
                 requireManagedWorkspaceReady(requested);
+                if (reservedByTerminal(requested))
+                    throw new StoreConflictException("Close or reconcile the overlapping terminal before changing workspace authorization");
                 if (reservedByWorkflow(requested, authorization.projectId())) {
                     throw new StoreConflictException("An active workflow reserves this canonical workspace, including its completed nodes; another project cannot authorize it");
                 }
@@ -842,6 +1005,12 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
             update("INSERT INTO workspace_authorizations(project_id,workspace,authorized,updated_at) VALUES(?,?,?,?) "
                     + "ON CONFLICT(project_id) DO UPDATE SET workspace=excluded.workspace,authorized=excluded.authorized,updated_at=excluded.updated_at",
                     authorization.projectId(), authorization.workspace(), authorization.authorized() ? 1 : 0, authorization.updatedAt());
+            if (!authorization.authorized()) {
+                // Revocation invalidates input/start authority; live cleanup belongs to the
+                // terminal owner, and the reservation remains held until explicit reconciliation.
+                update("UPDATE terminal_leases SET state='RECOVERY_REQUIRED',updated_at=? "
+                        + "WHERE project_id=? AND state IN ('RESERVED','ACTIVE')", authorization.updatedAt(), authorization.projectId());
+            }
             return authorization;
         });
     }
@@ -1259,6 +1428,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
         Project ownedProject = one("SELECT * FROM projects WHERE id=?", this::projectRow, owner.projectId()).orElseThrow();
         Path ownedPath = one("SELECT workspace FROM workspace_authorizations WHERE project_id=?", row -> Path.of(row.getString(1)),
                 owner.projectId()).orElse(ownedProject.workspace());
+        if (reservedByTerminal(ownedPath)) throw new StoreConflictException("A manual terminal reserves this workspace");
         if (reservedByIntegration(ownedPath, null)) throw new StoreConflictException("An unresolved workflow integration reserves this workspace");
         if (!graphCreation && (scalarLong("SELECT COUNT(*) FROM workflow_attempts WHERE session_id=?", owner.id()) != 0
                 || activeWorkflow(owner.projectId()))) {
@@ -1525,12 +1695,13 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
         Objects.requireNonNull(blockedProjects, "blockedProjects");
         Set<UUID> excludedProjects = new java.util.HashSet<>(blockedProjects);
         read(() -> {
-            List<Path> reserved = integration.reservations().stream().map(Path::of).toList();
+            List<Path> reserved = new ArrayList<>(integration.reservations().stream().map(Path::of).toList());
+            reserved.addAll(terminalReservations());
             if (reserved.isEmpty()) return null;
             for (Project project : rows("SELECT p.id,p.name,COALESCE(a.workspace,p.workspace) AS workspace,p.created_at FROM projects p "
                     + "LEFT JOIN workspace_authorizations a ON a.project_id=p.id WHERE EXISTS "
                     + "(SELECT 1 FROM sessions s JOIN runs r ON r.session_id=s.id WHERE s.project_id=p.id AND r.state='QUEUED')", this::projectRow)) {
-                if (reserved.stream().anyMatch(path -> path.startsWith(project.workspace()) || project.workspace().startsWith(path)))
+                if (reserved.stream().anyMatch(path -> pathsOverlap(path, project.workspace())))
                     excludedProjects.add(project.id());
             }
             return null;
@@ -1558,6 +1729,7 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
             Project ownedProject = one("SELECT * FROM projects WHERE id=?", this::projectRow, owner.projectId()).orElseThrow();
             Path ownedPath = canonicalWorkspace == null ? one("SELECT workspace FROM workspace_authorizations WHERE project_id=?",
                     row -> Path.of(row.getString(1)), owner.projectId()).orElse(ownedProject.workspace()) : Path.of(canonicalWorkspace);
+            if (reservedByTerminal(ownedPath)) throw new StoreConflictException("A manual terminal reserves this workspace");
             if (reservedByIntegration(ownedPath, null)) throw new StoreConflictException("An unresolved workflow integration reserves this workspace");
             if (EngineeringProtocol.RUNTIME_ID.equals(owner.runtimeId())) engineering.verifyClaim(runId, canonicalWorkspace);
             Optional<WorkflowNode> workflowNode = one("SELECT n.*,r.state AS run_state FROM workflow_nodes n JOIN runs r ON r.id=n.run_id WHERE n.run_id=?",

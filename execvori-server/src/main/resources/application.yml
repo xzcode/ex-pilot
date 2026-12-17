@@ -8,6 +8,8 @@ execvori:
     path: ${user.home}/.execvori/execvori.db
   execution:
     max-concurrency: 4
+  terminal:
+    enabled: false
   engineering:
     enabled: false
     profiles: {}

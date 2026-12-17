@@ -59,6 +59,14 @@ public interface ExecutionStore extends AutoCloseable {
     /** Includes canonical-path aliases, retained guards and active workflow reservations. */
     boolean hasUnfinishedWorkspaceWork(String canonicalWorkspace);
     boolean hasUnfinishedWorkspaceWork(String canonicalWorkspace, UUID ignoredIntegrationId);
+    /** Opaque stable directory identity; storage implementations can supply platform-specific metadata. */
+    default Object workspaceDirectoryIdentity(java.nio.file.Path root) throws java.io.IOException {
+        var attributes = java.nio.file.Files.readAttributes(root, java.nio.file.attribute.BasicFileAttributes.class,
+                java.nio.file.LinkOption.NOFOLLOW_LINKS);
+        if (!attributes.isDirectory() || attributes.fileKey() == null)
+            throw new java.io.IOException("Unverifiable directory identity");
+        return List.of(attributes.fileKey(), attributes.creationTime());
+    }
     Optional<WorkspaceAuthorization> findWorkspaceAuthorization(UUID projectId);
     WorkspaceAuthorization saveWorkspaceAuthorization(WorkspaceAuthorization authorization);
     Optional<WorkspaceExecutionGuard> findWorkspaceGuard(UUID projectId);
