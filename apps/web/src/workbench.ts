@@ -29,7 +29,7 @@ export const PROVIDER_KINDS: ProviderKind[] = ['native-api','codex','claude-code
 export const PROVIDER_NAMES: Record<ProviderKind,string> = {'native-api':'OpenAI-compatible API',codex:'Codex','claude-code':'Claude Code',opencode:'OpenCode'}
 export function profileName(snapshot: WorkbenchSnapshot | undefined, runtimeId: string) {
   return snapshot?.profiles?.find(item=>item.runtimeId===runtimeId)?.name ?? snapshot?.templates.find(item => item.runtimeId === runtimeId)?.name
-    ?? snapshot?.models.find(item => item.runtimeId === runtimeId)?.name ?? runtimeId
+    ?? snapshot?.models.find(item => item.runtimeId === runtimeId)?.name ?? (runtimeId==='ex-agent-api'?'EX Agent':runtimeId)
 }
 export interface FollowupContext {
   sourceRunId: string; sourceSessionId: string; projectId: string; runtimeId: string; context: string;

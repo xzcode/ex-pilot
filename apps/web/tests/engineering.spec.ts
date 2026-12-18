@@ -220,17 +220,29 @@ test('real engineering commands require each approval, retain a lost submission,
   await panel.getByLabel('Profile',{exact:true}).selectOption('ci')
   await panel.getByLabel('Execution name',{exact:true}).fill('Browser explicit CI')
   await panel.getByLabel('Reviewed pipeline',{exact:true}).selectOption(executionId)
-  await panel.getByRole('button',{name:'Request integration action',exact:true}).click()
+  // Source verification precedes creation; wait for this reviewed CI receipt before asserting its approval UI.
+  const [ciResponse]=await Promise.all([
+    page.waitForResponse(response=>response.url()===base+'/api/v1/engineering/executions'
+      && response.request().method()==='POST' && response.request().postDataJSON()?.profileId==='ci'
+      && response.request().postDataJSON()?.sourceExecutionId===executionId,{timeout:30000}),
+    panel.getByRole('button',{name:'Request integration action',exact:true}).click()
+  ])
+  expect(ciResponse.status()).toBe(200)
+  const ciReceipt=await ciResponse.json() as EngineeringExecution
+  expect(ciReceipt.profileId).toBe('ci');expect(ciReceipt.sourceExecutionId).toBe(executionId)
+  expect(ciReceipt.projectId).toBe(project.id);expect(ciReceipt.kind).toBe('CI')
+  await expect(detail).toHaveAttribute('data-execution',ciReceipt.id)
   const ciApproval = panel.locator('.engineering-approval[data-status="PENDING"]')
   await expect(ciApproval).toContainText('/dispatch')
   await expect(ciApproval).toContainText(evidenceSha)
   expect(ciRequests).toEqual([])
   page.once('dialog',dialog => dialog.accept())
   await ciApproval.getByRole('button',{name:'Approve',exact:true}).click()
-  await expect(detail).toHaveAttribute('data-run-state','SUCCEEDED')
-  await expect(detail).toHaveAttribute('data-state','REVIEW_REQUIRED')
+  // The approved external request precedes persistence and the next UI polling cycle.
   await expect.poll(() => ciRequests.length).toBe(1)
   expect(ciRequests[0]).toEqual({method:'POST',path:'/dispatch',body:{source:head,evidence:evidenceSha}})
+  await expect(detail).toHaveAttribute('data-run-state','SUCCEEDED')
+  await expect(detail).toHaveAttribute('data-state','REVIEW_REQUIRED')
   await expect(panel.locator('.engineering-report')).not.toContainText('RESPONSE_BODY_MUST_NOT_ENTER_EVIDENCE')
   await expect(panel.locator('.engineering-review-form')).toContainText('does not prove that the remote job passed')
   await page.screenshot({path:testInfo.outputPath('m10-engineering-en-gray.png'),fullPage:true})

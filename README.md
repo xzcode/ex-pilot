@@ -12,6 +12,11 @@
 
 EX Pilot is a local-first platform for running and coordinating AI agents across projects and execution environments. Its long-term direction combines adapters for existing agent runtimes with an independently developed harness.
 
+The optional **EX Agent** runtime connects to the standalone Rust engine through its authenticated
+JSON API v1. Enable it in host configuration, then select EX Agent in the conversation workspace.
+It preserves exact tool approvals, durable event cursors and paused ownership when service outcomes
+are unknown. See the [EX Agent integration guide](docs/ex-agent-integration.md) for setup and scope.
+
 The [naming transition](docs/branding.md) covers the current EX Pilot display text, repository links
 and standardized desktop download names. The [branding verification record](docs/verification/branding.md)
 tracks the follow-up source separately from the original M12 acceptance below. Existing installation

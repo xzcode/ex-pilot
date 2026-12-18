@@ -34,6 +34,16 @@ execvori:
     startup-timeout-seconds: 20
     run-timeout-seconds: 300
     max-output-chars: 65536
+  ex-agent:
+    enabled: false
+    endpoint: http://127.0.0.1:7871/
+    token-environment: EX_AGENT_SERVICE_TOKEN
+    connection: mock
+    profile: coding
+    request-timeout-seconds: 30
+    run-timeout-seconds: 600
+    max-response-bytes: 2097152
+    max-output-chars: 65536
   native-api:
     enabled: false
     endpoint: https://api.openai.com/v1/chat/completions

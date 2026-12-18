@@ -12,6 +12,10 @@
 
 EX Pilot 是本地优先的 AI Agent 管理与执行平台，长期采用第三方运行时适配与自研 Harness 并行发展的路线。
 
+可选的 **EX Agent** 运行时通过带认证的 JSON API v1 接入独立 Rust 引擎。宿主配置启用后，
+可在对话工作区选择 EX Agent，并沿用精确工具审批、持久事件游标以及服务结果未知时保留占用的恢复规则。
+配置方式和当前范围见 [EX Agent 接入指南](docs/ex-agent-integration.md)。
+
 [名称迁移说明](docs/branding.md)记录当前 EX Pilot 显示文案、仓库链接和统一的桌面下载文件名。
 [更名验收记录](docs/verification/branding.md)单独跟踪后续源码的结果，不沿用下方原始 M12 的验收结论。
 现有安装标识与数据路径保持兼容；安装器内部名称仍可能显示 Execvori EX。

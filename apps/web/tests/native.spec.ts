@@ -191,7 +191,16 @@ test('native browser pauses after an approved write, resumes once after a lost r
   await expect(page.locator('.pending-submission')).toContainText('Submission response unconfirmed')
   resumedRunId = await page.evaluate(() => (window as Window & {acceptedResumeId?: string}).acceptedResumeId ?? '')
   expect(resumedRunId).toMatch(/^[0-9a-f-]{36}$/)
-  await expect(page.getByRole('button', {name: 'Resume from checkpoint', exact: true})).toBeDisabled()
+  // Polling may already know the accepted child while the original response remains unconfirmed.
+  // Both legitimate views must prevent a second resume; reading the matching child is not another submission.
+  await expect.poll(()=>page.locator('.checkpoint-panel').evaluate((panel,childId)=>{
+    const resume=panel.querySelectorAll<HTMLButtonElement>('.checkpoint-resume button')
+    const continuation=Array.from(panel.querySelectorAll('button')).filter(button=>
+      button.textContent?.trim()==='Open continuation · '+childId.slice(0,8))
+    return resume.length===1 ? resume[0]!.disabled : resume.length===0&&continuation.length===1
+  },resumedRunId)).toBe(true)
+  await expect(page.locator('.checkpoint-resume button:enabled')).toHaveCount(0)
+  await expect(page.locator('.pending-submission')).toBeVisible()
   await page.reload()
   await expect(page.locator('.pending-submission')).toBeVisible()
   await rejectNextSubmissionCapability(page, base + '/api/v1/runs/' + sourceRunId + '/resume',

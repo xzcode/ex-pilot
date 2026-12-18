@@ -45,6 +45,25 @@ class M5ControlLifecycleTest {
     private static final RuntimeCheckpoint AFTER = new RuntimeCheckpoint("fixture-v1", "after-response", "After the late model response");
 
     @Test
+    void shutdownCannotSettleATerminalReceiptAfterItDroppedThePrecedingEvidence() throws Exception {
+        LateCompletionRuntime runtime = new LateCompletionRuntime(true);
+        try (var store = new SqliteExecutionStore(directory.resolve("terminal-shutdown.db"));
+             var service = new ExecutionService(store, 1, List.of(runtime))) {
+            Project project = authorizedProject(service, "terminal-shutdown-workspace");
+            Session session = service.createSession(project.id(), LateCompletionRuntime.ID);
+            UUID runId = service.startRun(session.id(), "Shutdown races with terminal service receipt", "normal").run().id();
+            assertTrue(runtime.started.await(5, TimeUnit.SECONDS));
+            service.close();
+            assertTrue(runtime.completionRefused.get());
+            assertEquals(BEFORE, store.findCheckpoint(runId).orElseThrow().checkpoint());
+            assertTrue(store.pendingOperation(runId).isPresent());
+            assertTrue(store.findWorkspaceGuard(project.id()).isPresent());
+            assertEquals(RunState.PAUSED, store.findRun(runId).orElseThrow().run().state());
+            assertTrue(store.readEvents(runId, 0, 100).events().stream().noneMatch(e -> e.type() == EventType.RUN_FINISHED));
+        }
+    }
+
+    @Test
     void shutdownCannotCommitAResumableCheckpointAfterItStoppedAcceptingUsageEvidence() throws Exception {
         LateCompletionRuntime runtime = new LateCompletionRuntime();
         try (var store = new SqliteExecutionStore(directory.resolve("shutdown.db"));
@@ -129,6 +148,9 @@ class M5ControlLifecycleTest {
         final CountDownLatch release = new CountDownLatch(1);
         final AtomicBoolean lateUsageSent = new AtomicBoolean();
         final AtomicBoolean completionRefused = new AtomicBoolean();
+        final boolean terminalReceipt;
+        LateCompletionRuntime() { this(false); }
+        LateCompletionRuntime(boolean terminalReceipt) { this.terminalReceipt = terminalReceipt; }
 
         @Override public RuntimeDescriptor descriptor() {
             return new RuntimeDescriptor(ID, "Controlled M5 completion race", "1",
@@ -158,7 +180,10 @@ class M5ControlLifecycleTest {
                     observer.accept(new RuntimeEvent(UUID.randomUUID(), input.runId(), 1, Instant.now(), ID, 1,
                             EventType.MODEL_USAGE, new EventPayload.ModelUsage(1, 10, 20, 30, 30)));
                     lateUsageSent.set(true);
-                    try { journal.complete("model-1", AFTER); }
+                    try {
+                        if (terminalReceipt) journal.finish("model-1", AFTER, new EventPayload.RunFinished(RunState.CANCELED, "Observed stop"));
+                        else journal.complete("model-1", AFTER);
+                    }
                     catch (RuntimeCleanupException expected) {
                         completionRefused.set(true);
                         throw expected;

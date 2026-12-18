@@ -142,7 +142,7 @@ const selectedProfile = computed(() => workbench.value?.profiles?.find(p=>p.runt
 const selectedBaseRuntime = computed(() => selectedProfile.value?.baseRuntimeId ?? session.value?.runtimeId)
 const canResume = computed(() => !!session.value && (selectedBaseRuntime.value==='native-api' || capabilities(session.value.runtimeId).includes('RESUME')))
 const availableLocal = computed(() => available.value.filter(r => r.id !== 'remote'))
-const conversationKinds = new Set(['native-api','codex','claude-code','opencode'])
+const conversationKinds = new Set(['native-api','codex','claude-code','opencode','ex-agent-api'])
 const harnessSupported = computed(() => !!session.value && (session.value.runtimeId === 'stub' || conversationKinds.has(selectedBaseRuntime.value ?? '')) && !isWorkflowRun.value)
 const harnessCanExecute = computed(() => harnessSupported.value && !isEngineeringSession.value && (session.value?.runtimeId === 'stub' || (!!grant.value?.authorized && !guard.value)))
 const conversationRuntimes = computed(() => availableLocal.value.filter(r=>conversationKinds.has(workbench.value?.profiles.find(p=>p.runtimeId===r.id)?.baseRuntimeId ?? r.id)))
@@ -1119,7 +1119,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
         <details v-if="showWorkbench" class="runtime-diagnostics runtimes">
           <summary>{{t('providerStatus')}}</summary>
           <label class="checkbox-label"><input type="checkbox" :checked="showSimulationRuntimes" @change="toggleSimulation">{{t('workspaceShowSimulation')}}</label>
-          <div v-for="r in displayedRuntimes" :key="r.id" class="runtime-row"><span :class="['dot',r.available?'ok':'off']"></span><div><b>{{runtimeName(r.id)}}</b><small>{{r.available?(r.version||'—'):t('notAvailable')}}</small><small class="diagnostic">{{runtimeStatusMessage(r)}}</small><button v-if="!r.available&&conversationKinds.has(r.id)" class="quiet" type="button" @click="openAgentSetup">{{t('workbenchQuickAdd')}}</button><div class="capabilities" :aria-label="t('capabilities')"><span v-for="c in capabilities(r.id)" :key="c" class="pill">{{capabilityLabel(c)}}</span></div></div></div>
+          <div v-for="r in displayedRuntimes" :key="r.id" class="runtime-row"><span :class="['dot',r.available?'ok':'off']"></span><div><b>{{runtimeName(r.id)}}</b><small>{{r.available?(r.version||'—'):t('notAvailable')}}</small><small class="diagnostic">{{runtimeStatusMessage(r)}}</small><button v-if="!r.available&&conversationKinds.has(r.id)&&r.id!=='ex-agent-api'" class="quiet" type="button" @click="openAgentSetup">{{t('workbenchQuickAdd')}}</button><div class="capabilities" :aria-label="t('capabilities')"><span v-for="c in capabilities(r.id)" :key="c" class="pill">{{capabilityLabel(c)}}</span></div></div></div>
         </details>
 
         <HarnessPanel v-if="showHarness && project" :key="project.id" :project="project" :session="session" :runtime-label="session?runtimeName(session.runtimeId):''" :supported="harnessSupported" :can-execute="harnessCanExecute" :parent-busy="busy" :pending-execution="pendingExecution" @close="showHarness=false" @start="startHarness" />
@@ -1274,7 +1274,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
               <div class="composer-agent"><WorkspaceIcon name="code" :size="16" /><b>{{session.runtimeId==='stub'?t('workspaceSimulation'):runtimeName(session.runtimeId)}}</b><span v-if="selectedProfile" class="muted">{{selectedProfile.model}}</span><span class="composer-policy">{{selectedProfile ? t(selectedProfile.approvalPolicy==='AUTO_READ'?'workbenchAutoRead':selectedProfile.approvalPolicy==='READ_ONLY'?'workbenchReadOnly':'workbenchAsk') : t('workbenchAsk')}}</span></div>
               <details class="composer-runtime-details"><summary>{{t('workspaceRuntimeDetails')}}</summary>
               <p v-if="isEngineeringSession" class="notice engineering-session-note">{{t('engineeringSessionNote')}} <button type="button" @click="projectView='engineering'">{{t('engineeringOpenControls')}}</button></p>
-              <p v-else class="muted">{{session.runtimeId==='stub'?t('stubNote'):selectedBaseRuntime==='codex'?t('codexNote'):selectedBaseRuntime==='native-api'?t('nativeNote'):session.runtimeId==='remote'?t('remoteNote'):t('externalNote')}}</p>
+              <p v-else class="muted">{{session.runtimeId==='stub'?t('stubNote'):selectedBaseRuntime==='codex'?t('codexNote'):selectedBaseRuntime==='native-api'?t('nativeNote'):session.runtimeId==='ex-agent-api'?t('exAgentNote'):session.runtimeId==='remote'?t('remoteNote'):t('externalNote')}}</p>
               <div v-if="selectedProfile" class="chat-profile"><b>{{selectedProfile.name}} · {{selectedProfile.model}}</b><p>{{t('workbenchPolicy')}}: {{t(selectedProfile.approvalPolicy==='AUTO_READ'?'workbenchAutoRead':selectedProfile.approvalPolicy==='READ_ONLY'?'workbenchReadOnly':'workbenchAsk')}}</p><p class="muted">{{t('chatProfileNote')}}</p><details><summary>{{t('workbenchIdentity')}}</summary><code>{{session.runtimeId}}</code></details></div>
               <div class="capabilities" :aria-label="t('capabilities')"><span v-for="c in capabilities(session.runtimeId)" :key="c" class="pill">{{capabilityLabel(c)}}</span></div>
               </details>

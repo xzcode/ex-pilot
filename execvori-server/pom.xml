@@ -11,6 +11,10 @@
   <artifactId>execvori-server</artifactId>
   <name>EX Pilot local control server</name>
   <dependencies>
+    <dependency>
+      <groupId>io.execvori</groupId>
+      <artifactId>execvori-runtime-exagent</artifactId>
+    </dependency>
     <!-- Read-only document text extraction runs in a bounded child JVM. -->
     <dependency>
       <groupId>org.apache.pdfbox</groupId>

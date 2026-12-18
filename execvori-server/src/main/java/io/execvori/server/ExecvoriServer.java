@@ -17,6 +17,7 @@ import io.execvori.runtime.codex.CodexRuntime;
 import io.execvori.runtime.external.ClaudeCodeRuntime;
 import io.execvori.runtime.external.OpenCodeRuntime;
 import io.execvori.runtime.nativeapi.NativeRuntime;
+import io.execvori.runtime.exagent.ExAgentRuntime;
 import io.execvori.runtime.stub.StubRuntime;
 import io.execvori.storage.SqliteExecutionStore;
 import io.execvori.server.worker.RemoteWorkerMain;
@@ -33,7 +34,7 @@ import org.springframework.context.annotation.Bean;
 
 /** Local durable control API with optional, explicitly enabled execution adapters. */
 @SpringBootApplication
-@EnableConfigurationProperties({CodexProperties.class, ExternalRuntimeProperties.class, NativeProperties.class, RemoteWorkerProperties.class, RemoteAccessProperties.class, EngineeringProperties.class})
+@EnableConfigurationProperties({CodexProperties.class, ExternalRuntimeProperties.class, NativeProperties.class, ExAgentProperties.class, RemoteWorkerProperties.class, RemoteAccessProperties.class, EngineeringProperties.class})
 public class ExecvoriServer {
     public static void main(String[] args) {
         if (args.length == 2 && "document-extract-worker".equals(args[0])) {
@@ -105,7 +106,7 @@ public class ExecvoriServer {
     @Bean(destroyMethod = "close")
     ExecutionService executionService(ExecutionStore store,
             @Value("${execvori.execution.max-concurrency:4}") int maxConcurrency, CodexProperties codex,
-            ExternalRuntimeProperties providers, NativeProperties nativeApi,
+            ExternalRuntimeProperties providers, NativeProperties nativeApi, ExAgentProperties exAgent,
             RemoteCoordinator remote, RemoteWorkerProperties remoteProperties, EngineeringCatalog engineering,
             WorkbenchService workbench) {
         if (maxConcurrency < 1 || maxConcurrency > 256) {
@@ -115,7 +116,7 @@ public class ExecvoriServer {
                 List.of(new StubRuntime(), new CodexRuntime(codex.options()),
                         new ClaudeCodeRuntime(providers.claude().options("claude")),
                         new OpenCodeRuntime(providers.opencode().options("opencode")),
-                        new NativeRuntime(nativeApi.options())));
+                        new NativeRuntime(nativeApi.options()), new ExAgentRuntime(exAgent.options())));
         runtimes.add(new RemoteRuntime(remote, remoteProperties.enabled()));
         runtimes.add(new EngineeringRuntime(engineering, (EngineeringStore) store));
         runtimes.addAll(workbench.runtimes());

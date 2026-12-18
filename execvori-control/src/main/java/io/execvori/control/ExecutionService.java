@@ -711,7 +711,7 @@ public final class ExecutionService implements AutoCloseable {
 
     private static void requireConversationRuntime(AgentRuntime runtime) {
         String base = runtime instanceof ProfileRuntime profile ? profile.binding().baseRuntimeId() : runtime.descriptor().id();
-        if (!Set.of("native-api", "codex", "claude-code", "opencode").contains(base))
+        if (!Set.of("native-api", "codex", "claude-code", "opencode", "ex-agent-api").contains(base))
             throw new StoreConflictException("This runtime does not support portable local conversation follow-up");
     }
 
@@ -813,7 +813,7 @@ public final class ExecutionService implements AutoCloseable {
     private ContextStart harnessStartResult(ManagedRun run) { return new ContextStart(run, harnessRunContext(run.run().id())); }
     private void requireHarnessSession(Session owner, AgentRuntime runtime) {
         String base = runtime instanceof ProfileRuntime profile ? profile.binding().baseRuntimeId() : runtime.descriptor().id();
-        if (!Set.of("stub", "native-api", "codex", "claude-code", "opencode").contains(base)
+        if (!Set.of("stub", "native-api", "codex", "claude-code", "opencode", "ex-agent-api").contains(base)
                 || runtime.descriptor().capabilities().contains(RuntimeCapability.REMOTE_EXECUTION)
                 || store.workflowOwnsSession(owner.id()) || store.hasActiveWorkflow(owner.projectId()))
             throw new StoreConflictException("Reviewed project memory requires an independent local session");
@@ -1809,6 +1809,17 @@ public final class ExecutionService implements AutoCloseable {
             @Override public void complete(String operationId, RuntimeCheckpoint checkpoint) {
                 persist(() -> store.completeOperation(id, operationId, checkpoint,
                         eventTime(requiredRun(id), Instant.now())), false);
+            }
+            @Override public void finish(String operationId, RuntimeCheckpoint checkpoint, EventPayload.RunFinished result) {
+                synchronized (dispatchGate) {
+                    try {
+                        // Terminal receipts can settle cancellation, but never evidence dropped during shutdown.
+                        if (closing.get()) throw new RuntimeCleanupException("The controller stopped accepting operation evidence.");
+                        store.finishOperation(id, operationId, checkpoint, result, eventTime(requiredRun(id), Instant.now()));
+                    } catch (RuntimeException failure) {
+                        throw new RuntimeCleanupException("The terminal operation receipt could not be committed; retain workspace ownership for review.");
+                    }
+                }
             }
         };
     }

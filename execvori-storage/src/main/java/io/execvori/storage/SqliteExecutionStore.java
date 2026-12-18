@@ -1428,16 +1428,39 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
     public synchronized void completeOperation(UUID runId, String operationId, RuntimeCheckpoint checkpoint, Instant now) {
         transaction(() -> {
             requireJournalRun(runId, now);
-            RunOperation pending = pendingOperationInternal(runId)
-                    .orElseThrow(() -> new StoreConflictException("No operation is awaiting a committed outcome"));
-            if (!pending.operationId().equals(operationId) || now.isBefore(pending.startedAt())) {
-                throw new StoreConflictException("Operation completion does not match the current intent");
-            }
-            update("UPDATE runtime_operations SET status='COMPLETED',completed_at=? WHERE run_id=? AND operation_id=?",
-                    now, runId, operationId);
-            saveCheckpointInternal(runId, checkpoint, now);
+            completeOperationInternal(runId, operationId, checkpoint, now);
             return null;
         });
+    }
+
+    @Override
+    public synchronized void finishOperation(UUID runId, String operationId, RuntimeCheckpoint checkpoint,
+                                              EventPayload.RunFinished result, Instant now) {
+        Objects.requireNonNull(result, "result");
+        transaction(() -> {
+            ManagedRun current = requireRun(runId);
+            if ((current.run().state() != RunState.RUNNING && current.run().state() != RunState.WAITING_APPROVAL)
+                    || !result.state().isTerminal() || now == null || now.isBefore(current.run().updatedAt())) {
+                throw new StoreConflictException("A terminal receipt requires a current active attempt and monotonic time");
+            }
+            // No independently resumable checkpoint exists between settlement and the final state.
+            completeOperationInternal(runId, operationId, checkpoint, now);
+            Session owner = one("SELECT * FROM sessions WHERE id=?", this::sessionRow, current.run().sessionId()).orElseThrow();
+            appendInternal(runId, UUID.randomUUID(), owner.runtimeId(), EventType.RUN_FINISHED, result,
+                    current.run().state(), result.state(), now);
+            return null;
+        });
+    }
+
+    private void completeOperationInternal(UUID runId, String operationId, RuntimeCheckpoint checkpoint, Instant now) throws SQLException {
+        RunOperation pending = pendingOperationInternal(runId)
+                .orElseThrow(() -> new StoreConflictException("No operation is awaiting a committed outcome"));
+        if (!pending.operationId().equals(operationId) || now.isBefore(pending.startedAt())) {
+            throw new StoreConflictException("Operation completion does not match the current intent");
+        }
+        update("UPDATE runtime_operations SET status='COMPLETED',completed_at=? WHERE run_id=? AND operation_id=?",
+                now, runId, operationId);
+        saveCheckpointInternal(runId, checkpoint, now);
     }
 
     @Override
@@ -1875,7 +1898,8 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
             case EventPayload.Artifact ignored -> expected == next && !expected.isTerminal();
             case EventPayload.CancellationRequested ignored -> expected == next && !expected.isTerminal();
             case EventPayload.ModelUsage ignored -> expected == RunState.RUNNING && next == expected;
-            case EventPayload.CheckpointSaved ignored -> expected == next && (expected == RunState.RUNNING || expected == RunState.QUEUED);
+            case EventPayload.CheckpointSaved ignored -> expected == next
+                    && (expected == RunState.RUNNING || expected == RunState.QUEUED || expected == RunState.WAITING_APPROVAL);
             case EventPayload.OperationStarted ignored -> expected == RunState.RUNNING && next == expected;
             case EventPayload.RunResumed ignored -> expected == RunState.QUEUED && next == expected;
             case EventPayload.CheckpointPauseRequested ignored -> expected == next

@@ -90,6 +90,8 @@ public interface ExecutionStore extends AutoCloseable {
     void saveCheckpoint(UUID runId, RuntimeCheckpoint checkpoint, Instant now);
     void beginOperation(UUID runId, String operationId, String kind, String description, Instant now);
     void completeOperation(UUID runId, String operationId, RuntimeCheckpoint checkpoint, Instant now);
+    void finishOperation(UUID runId, String operationId, RuntimeCheckpoint checkpoint,
+                         EventPayload.RunFinished result, Instant now);
     ManagedRun requestCheckpointPause(UUID runId, Instant now);
     boolean isCheckpointPauseRequested(UUID runId);
     Optional<ManagedRun> findRun(UUID id);

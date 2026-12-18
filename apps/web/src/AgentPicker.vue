@@ -6,18 +6,21 @@ import type { Runtime } from './api'
 const props=defineProps<{currentRuntime?:string;pendingRuntime?:string;runtimes:Runtime[];catalog?:WorkbenchSnapshot;disabled?:boolean}>()
 const emit=defineEmits<{choose:[runtimeId:string];configure:[];manage:[]}>()
 const {t}=usePreferences()
-const chosenKind=ref<ProviderKind|''>('')
+type AgentKind=ProviderKind|'ex-agent-api'
+const chosenKind=ref<AgentKind|''>('')
+const agentKinds=computed<AgentKind[]>(()=>[...PROVIDER_KINDS,...(props.runtimes.some(r=>r.id==='ex-agent-api')||base(shownRuntime.value)==='ex-agent-api'?['ex-agent-api' as const]:[])])
+function kindName(kind:AgentKind){return kind==='ex-agent-api'?'EX Agent':PROVIDER_NAMES[kind]}
 function base(id:string){return props.catalog?.profiles.find(p=>p.runtimeId===id)?.baseRuntimeId??id}
-function isKind(id:string):id is ProviderKind{return PROVIDER_KINDS.includes(id as ProviderKind)}
+function isKind(id:string):id is AgentKind{return id==='ex-agent-api'||PROVIDER_KINDS.includes(id as ProviderKind)}
 const shownRuntime=computed(()=>props.pendingRuntime||props.currentRuntime||'')
 const group=computed(()=>props.runtimes.filter(r=>base(r.id)===chosenKind.value))
 const selectedModel=computed(()=>base(shownRuntime.value)===chosenKind.value?shownRuntime.value:'')
 watch(()=>base(shownRuntime.value),value=>{chosenKind.value=isKind(value)?value:''},{immediate:true})
-function options(kind:ProviderKind){return props.runtimes.filter(r=>base(r.id)===kind)}
-function agentLabel(kind:ProviderKind){
-  if(options(kind).length)return PROVIDER_NAMES[kind]
+function options(kind:AgentKind){return props.runtimes.filter(r=>base(r.id)===kind)}
+function agentLabel(kind:AgentKind){
+  if(options(kind).length)return kindName(kind)
   const discovery=props.catalog?.discovery.find(d=>d.kind===kind)
-  return PROVIDER_NAMES[kind]+' · '+t(discovery?.found&&!discovery.configured?'workspaceAgentDetected':'workspaceAgentUnavailable')
+  return kindName(kind)+' · '+t(discovery?.found&&!discovery.configured?'workspaceAgentDetected':'workspaceAgentUnavailable')
 }
 function modelLabel(id:string){
   const p=props.catalog?.profiles.find(p=>p.runtimeId===id)
@@ -41,7 +44,7 @@ function chooseModel(event:Event){
   <div class="agent-picker" data-testid="agent-picker">
     <select class="agent-picker-select" data-testid="composer-agent-kind" :aria-label="t('workspaceChooseAgent')" :value="chosenKind" :disabled="disabled" @change="chooseKind">
       <option value="" disabled>{{currentRuntime==='stub'?t('workspaceSimulation'):t('workspaceChooseAgent')}}</option>
-      <option v-for="kind in PROVIDER_KINDS" :key="kind" :value="kind">{{agentLabel(kind)}}</option>
+      <option v-for="kind in agentKinds" :key="kind" :value="kind">{{agentLabel(kind)}}</option>
     </select>
     <select v-if="chosenKind" class="agent-picker-select" data-testid="composer-model" :aria-label="t('workspaceChooseModel')" :value="selectedModel" :disabled="disabled||!group.length" @change="chooseModel">
       <option value="" disabled>{{t('workspaceChooseModel')}}</option>

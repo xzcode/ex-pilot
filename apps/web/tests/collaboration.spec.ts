@@ -82,6 +82,20 @@ async function approveNode(page:Page,key:string,expectedPath:string){
   await page.getByRole('button',{name:'Back to collaboration',exact:true}).click()
 }
 
+async function previewIntegration(page:Page,workflowId:string,targetProjectId:string){
+  // The real Git snapshot completes before the review can render. Bind this click to its exact receipt.
+  const [response]=await Promise.all([
+    page.waitForResponse(response=>response.url()===base+'/api/v1/workflows/'+workflowId+'/integrations/preview'
+      && response.request().method()==='POST' && response.request().postDataJSON()?.targetProjectId===targetProjectId,{timeout:30000}),
+    page.locator('.collaboration-panel').getByRole('button',{name:'Preview integration',exact:true}).click()
+  ])
+  expect(response.status()).toBe(200)
+  const receipt=await response.json() as WorkflowIntegration
+  expect(receipt.workflowId).toBe(workflowId);expect(receipt.targetProjectId).toBe(targetProjectId)
+  expect(receipt.state).toBe('PREVIEWED')
+  return receipt
+}
+
 test.beforeAll(async()=>{
   temporary=await mkdtemp(join(tmpdir(),'ex-pilot-collaboration-browser-'))
   const gitConfig=join(temporary,'gitconfig');await writeFile(gitConfig,'')
@@ -177,9 +191,10 @@ test('generated DAG allocation, native approval gates and reviewed Git integrati
   expect(await readFile(join(workflow.nodes.find(node=>node.key==='beta')!.workspace,'beta.txt'),'utf8')).toBe(betaText)
   const initialTarget=git(target.workspace,'rev-parse','HEAD'),parentHead=git(project.workspace,'rev-parse','HEAD')
   await panel.getByLabel('Integration target',{exact:true}).selectOption(target.projectId)
-  await panel.getByRole('button',{name:'Preview integration',exact:true}).click()
+  const previewed=await previewIntegration(page,id,target.projectId)
   const review=panel.locator('.collaboration-integration-review')
   await expect(review).toHaveAttribute('data-state','PREVIEWED')
+  await expect(review).toHaveAttribute('data-integration',previewed.id)
   await expect(review).toContainText('alpha.txt');await expect(review).toContainText('beta.txt')
   await expect(review.getByRole('button',{name:'Apply reviewed integration',exact:true})).toBeDisabled()
   expect(git(target.workspace,'rev-parse','HEAD')).toBe(initialTarget)
@@ -267,9 +282,10 @@ test('failure takeover keeps history, recovers the exact lost submission and ref
   await expect(panel.locator('.collaboration-workflow-detail')).toHaveAttribute('data-state','REVIEW_REQUIRED',{timeout:15000})
   const target=worktrees[3]!,targetHead=git(target.workspace,'rev-parse','HEAD')
   await panel.getByLabel('Integration target',{exact:true}).selectOption(target.projectId)
-  await panel.getByRole('button',{name:'Preview integration',exact:true}).click()
+  const previewed=await previewIntegration(page,id,target.projectId)
   const review=panel.locator('.collaboration-integration-review')
   await expect(review).toHaveAttribute('data-state','PREVIEWED')
+  await expect(review).toHaveAttribute('data-integration',previewed.id)
   const firstReview=await review.getAttribute('data-integration')
   // This explicit fixture edit invalidates the reviewed snapshot; it is not a model-authored change.
   const changedText='Reviewed replacement content changed after the first integration preview.\n'
@@ -280,8 +296,9 @@ test('failure takeover keeps history, recovers the exact lost submission and ref
   expect((await rejected).status()).toBe(409)
   expect(git(target.workspace,'rev-parse','HEAD')).toBe(targetHead)
   await expect(review.getByRole('button',{name:'Apply reviewed integration',exact:true})).toBeDisabled()
-  await panel.getByRole('button',{name:'Preview integration',exact:true}).click()
+  const refreshed=await previewIntegration(page,id,target.projectId)
   await expect(review).not.toHaveAttribute('data-integration',firstReview!)
+  await expect(review).toHaveAttribute('data-integration',refreshed.id)
   await review.getByLabel('I reviewed the source snapshots, changed paths and target branch shown here.',{exact:true}).check()
   await review.getByRole('button',{name:'Apply reviewed integration',exact:true}).click()
   await expect(review).toHaveAttribute('data-state','APPLIED')

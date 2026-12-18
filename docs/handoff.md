@@ -1,5 +1,52 @@
 # EX Pilot delivery handoff
 
+## EX Agent M29 API integration
+
+The optional EX Agent adapter is implemented and locally verified on 2026-12-18
+(Asia/Kuala_Lumpur), from Pilot baseline `66b4f59802093736ca9d0398f71cab37d94358ea`.
+This is the EX Agent M29 integration track. Pilot remains `0.17.0-SNAPSHOT` / `0.17.0`;
+the M17 product and native acceptance history below retains its own scope.
+
+`execvori-runtime-exagent` connects to the structured, authenticated EX Agent HTTP API v1,
+whose durable core events use schema version 2. Operator configuration enables the
+`ex-agent-api` runtime and its Agent picker entry; it is disabled by default. The host pins
+a numeric-loopback endpoint, token environment name, connection and profile. Existing native
+Harness, Codex, Claude Code and OpenCode runtime bindings remain available.
+
+The adapter uses Pilot's normal project authorization, exact-action approval, persisted events,
+usage and workspace guards. A new terminal journal receipt commits its final checkpoint,
+operation settlement and terminal event together. Cancellation waits for confirmed cleanup;
+lost acknowledgements and uncertain outcomes retain the operation and guard without replay.
+Normal resumable checkpoint completion still refuses canceled attempts. Explicit uncertain-run
+inspection and reconciliation use the control API or CLI after the operator confirms work stopped.
+
+The accepted local checks are:
+
+| Gate | Result |
+| --- | --- |
+| Full Java 21 `clean verify` | 12 modules, 89 suites, 477 tests; zero failures, errors or skips |
+| Web build | `vue-tsc --noEmit` and production build passed |
+| Packaged baseline smoke | All 18 groups passed across the existing base, M1 and M2 scripts |
+| Actual Pilot → Rust service → Linux Office file backend | All six groups passed, including real browser approval, approved write, denial, confirmed cancellation and preserved guard after service loss |
+| Final complete browser suite | All 40 cases passed in one 7.9-minute run |
+
+The Java and real-integration source-input manifest is
+`d6651e7d006d27cf4665ae1cca5d4e245b5be31c9069a332e8afdfd0a2c01540`.
+The final browser source-input manifest is
+`7564ffe3131961c7e8baeb6f10b904208298be6ee6e0d0b5bb0a11dfcad3ba9c`;
+only three browser test files changed between these identities. Their trace-supported
+synchronization corrections preserve the original safety and idempotency checks, assertion
+timeouts and production implementation. The three preceding complete browser failures remain
+documented separately; passing subsets were not combined into acceptance.
+
+See [EX Agent integration](ex-agent-integration.md) for configuration and recovery, and
+[verification evidence](verification/ex-agent-integration.md) for exact artifact hashes,
+commands, regressions and failure history. Model decisions in the real integration are controlled
+loopback responses; actual Rust tool execution and file mutation are real. Current enforced Rust
+execution is Linux. This adapter does not advertise checkpoint continuation, image input, PTY,
+remote workspace mapping or automatic replay. Live-provider, user-Mac and native installer
+acceptance remain separate.
+
 ## Current M17 workspace UI first slice
 
 The user approved starting the interface redesign and correcting the inset Dock icon on
