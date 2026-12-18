@@ -6,12 +6,15 @@ Its approved file change and retained artifacts exercise actual controller behav
 """
 
 import argparse
+from collections import deque
+from contextlib import contextmanager
 import hashlib
 from http.cookies import SimpleCookie
 import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import socket
@@ -20,8 +23,10 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import uuid
 from urllib.error import HTTPError
+from urllib.parse import urlsplit
 from urllib.request import HTTPSHandler, HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 
@@ -33,6 +38,36 @@ M2, M1 = M8.M2, M8.M1
 require, successful = M1.require, M1.successful
 
 
+def exception_trace(error):
+    # Source lines, locals and exception messages can contain credentials or request data.
+    return {"exceptionType": type(error).__module__ + "." + type(error).__name__,
+            "traceback": [{"file": Path(frame.filename).name, "line": frame.lineno,
+                           "function": frame.name} for frame in traceback.extract_tb(error.__traceback__)]}
+
+
+class RequestDiagnostics:
+    def __init__(self):
+        self.stage = "TLS and controller setup"
+        self.requests = deque(maxlen=24)
+
+    @contextmanager
+    def request(self, surface, method, path):
+        # Retain the route shape only: no host, query, fragment, request headers or body.
+        route = re.sub(r"(?i)\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", "{id}", urlsplit(path).path)
+        entry = {"stage": self.stage, "surface": surface, "method": method, "path": route}
+        self.requests.append(entry)
+        started = time.monotonic()
+        try:
+            yield
+            entry["completed"] = True
+        except Exception as error:
+            entry.update(completed=False, **exception_trace(error))
+            error.m9_request = entry
+            raise
+        finally:
+            entry["elapsedMs"] = round((time.monotonic() - started) * 1000, 3)
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -42,8 +77,9 @@ class Device:
     """HTTP test peer emulating browser headers; actual UI acceptance is separate."""
     COOKIE = "__Host-Execvori-Session"
 
-    def __init__(self, origin, certificate, secret_values):
+    def __init__(self, origin, certificate, secret_values, diagnostics=None):
         self.origin, self.secret_values = origin, secret_values
+        self.diagnostics = diagnostics
         self.cookie, self.csrf, self.identity = None, None, None
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.minimum_version = ssl.TLSVersion.TLSv1_2
@@ -62,6 +98,12 @@ class Device:
         return values
 
     def call(self, path, body=None, *, expected=200, headers=None, method=None, text=False):
+        if self.diagnostics is None:
+            return self._call(path, body, expected=expected, headers=headers, method=method, text=text)
+        with self.diagnostics.request("human HTTPS", method or ("POST" if body is not None else "GET"), path):
+            return self._call(path, body, expected=expected, headers=headers, method=method, text=text)
+
+    def _call(self, path, body=None, *, expected=200, headers=None, method=None, text=False):
         verb = method or ("POST" if body is not None else "GET")
         values = self.headers(verb == "POST", "text/plain" if text else "application/json")
         for key, value in (headers or {}).items():
@@ -102,6 +144,12 @@ class Device:
         return self.call("/api/v1/access/pair", {"token": invitation["token"]})
 
     def stream(self, run_id, after=0, last_event_id=None, ready=None):
+        if self.diagnostics is None:
+            return self._stream(run_id, after, last_event_id, ready)
+        with self.diagnostics.request("human HTTPS SSE", "GET", f"/api/v1/runs/{run_id}/events/stream"):
+            return self._stream(run_id, after, last_event_id, ready)
+
+    def _stream(self, run_id, after=0, last_event_id=None, ready=None):
         values = self.headers(accept="text/event-stream")
         if last_event_id is not None:
             values["Last-Event-ID"] = str(last_event_id)
@@ -137,7 +185,8 @@ class Device:
         return result
 
 
-def exercise(args, jars, evidence, checks, facts, secret_values):
+def exercise(args, jars, evidence, checks, facts, secret_values, diagnostics=None):
+    diagnostics = diagnostics or RequestDiagnostics()
     def passed(label):
         checks.append(label)
         print("PASS M9 " + label, flush=True)
@@ -191,7 +240,8 @@ def exercise(args, jars, evidence, checks, facts, secret_values):
 
         try:
             server, base = start("controller-first")
-            anonymous = Device(origin, certificate, secret_values)
+            diagnostics.stage = "HTTPS identity and anonymous access"
+            anonymous = Device(origin, certificate, secret_values, diagnostics)
             require(anonymous.call("/api/v1/access/session") == {"mode": "remote", "authenticated": False},
                     "Unauthenticated mode lookup disclosed additional state")
             anonymous.call("/api/v1/projects", expected=401)
@@ -207,6 +257,7 @@ def exercise(args, jars, evidence, checks, facts, secret_values):
             anonymous.call("/api/v1/access/pair", {"token": secrets.token_urlsafe(32)}, expected=401)
             passed("separate real HTTPS identity, anonymous refusal and unchanged loopback management")
 
+            diagnostics.stage = "project grants and device pairing"
             workspace = task / "granted"
             M2.initialize_repository(workspace, {"fixture-output.txt": "before fixture\n", ".gitignore": "__pycache__/\n"})
             project, session = M2.create_project_session(base, workspace, "Granted synthetic task")
@@ -227,7 +278,8 @@ def exercise(args, jars, evidence, checks, facts, secret_values):
                 return value
 
             viewer_invite, operator_invite = invite("Read-only phone", "viewer"), invite("Review device", "operator")
-            viewer, operator = Device(origin, certificate, secret_values), Device(origin, certificate, secret_values)
+            viewer = Device(origin, certificate, secret_values, diagnostics)
+            operator = Device(origin, certificate, secret_values, diagnostics)
             viewer.pair(viewer_invite)
             operator.pair(operator_invite)
             anonymous.call("/api/v1/access/pair", {"token": viewer_invite["token"]}, expected=401)
@@ -239,6 +291,7 @@ def exercise(args, jars, evidence, checks, facts, secret_values):
             require(viewer.identity["role"] == "VIEWER" and operator.identity["role"] == "OPERATOR", "Pairing role changed")
             passed("local CLI explicit grants, protected session cookies and one-use/revocable invitations")
 
+            diagnostics.stage = "project and route isolation"
             require([item["id"] for item in viewer.call("/api/v1/projects")] == [project["id"]], "Project scope leaked")
             require([item["id"] for item in viewer.call("/api/v1/sessions?projectId=" + project["id"])] == [session["id"]],
                     "Granted session was not visible")
@@ -260,24 +313,36 @@ def exercise(args, jars, evidence, checks, facts, secret_values):
                 operator.call(path, body, expected=404)
             passed("project and direct-ID isolation with an explicit remote route allowlist")
 
+            diagnostics.stage = "approval boundary: start controlled run"
             run_id = M2.start_run(base, session, "[fixture:approval] M9 remote approval of a controlled synthetic file edit.")
+            diagnostics.stage = "approval boundary: await pending action"
             M1.wait_state(base, run_id, {"WAITING_APPROVAL"}, timeout=40)
             approval = operator.call(f"/api/v1/runs/{run_id}/approvals")[0]
+            diagnostics.stage = "approval boundary: viewer decision refusal"
             viewer.call(f"/api/v1/approvals/{approval['id']}/decision", {"approved": True}, expected=403)
+            diagnostics.stage = "approval boundary: viewer cancellation refusal"
             viewer.call(f"/api/v1/runs/{run_id}/cancel", {}, expected=403)
-            for headers in [{"X-Execvori-CSRF": None}, {"X-Execvori-CSRF": "wrong"},
-                            {"Origin": "https://outside.invalid"}, {"Sec-Fetch-Site": "cross-site"},
-                            {"X-Execvori-Remote": None}]:
+            for label, headers in [("missing CSRF", {"X-Execvori-CSRF": None}),
+                                   ("wrong CSRF", {"X-Execvori-CSRF": "wrong"}),
+                                   ("foreign origin", {"Origin": "https://outside.invalid"}),
+                                   ("cross-site fetch", {"Sec-Fetch-Site": "cross-site"}),
+                                   ("missing remote marker", {"X-Execvori-Remote": None})]:
+                diagnostics.stage = "approval boundary: " + label
                 operator.call(f"/api/v1/approvals/{approval['id']}/decision", {"approved": True}, expected=403, headers=headers)
+            diagnostics.stage = "approval boundary: non-boolean decision refusal"
             operator.call(f"/api/v1/approvals/{approval['id']}/decision", {"approved": "true"}, expected=400)
+            diagnostics.stage = "approval boundary: rejected requests leave action pending"
             require(successful(base, f"/api/v1/runs/{run_id}/approvals")[0]["status"] == "PENDING",
                     "A rejected remote request changed approval state")
+            diagnostics.stage = "approval boundary: exact approved decision"
             operator.call(f"/api/v1/approvals/{approval['id']}/decision", {"approved": True})
+            diagnostics.stage = "approval boundary: observe actual file change"
             M1.wait_state(base, run_id, {"SUCCEEDED"}, timeout=40)
             require((workspace / "fixture-output.txt").read_text(encoding="utf-8") == "after simulated fixture\n",
                     "Approved synthetic file operation did not run")
             passed("viewer denial, strict same-origin/CSRF decisions and actual approved fixture file change")
 
+            diagnostics.stage = "durable events and artifacts"
             retained = M2.all_events(base, run_id)
             remote_events = viewer.call(f"/api/v1/runs/{run_id}/events?after=0&limit=100")
             require(remote_events["events"] == retained, "Remote retained events differ from local committed history")
@@ -297,6 +362,7 @@ def exercise(args, jars, evidence, checks, facts, secret_values):
                                      "provenance": "controlled Codex protocol fixture; no provider"}
             passed("durable SSE replay, log equality and checksum-verified text artifact access")
 
+            diagnostics.stage = "owned process cancellation"
             cancel_id = M2.start_run(base, session, "[fixture:wait] M9 remote cancellation after owned process startup.")
             started = M2.wait_runtime_started(base, cancel_id)
             operator.call(f"/api/v1/runs/{cancel_id}/cancel", {})
@@ -305,6 +371,7 @@ def exercise(args, jars, evidence, checks, facts, secret_values):
             passed("remote cancellation retains actual owned-process cleanup semantics")
 
             # Exercise both independent TLS listeners and an actual outbound M8 Worker together.
+            diagnostics.stage = "independent Worker supervision"
             worker_workspace, host_home = task / "worker-workspace", task / "worker-host"
             worker_workspace.mkdir()
             host_home.mkdir()
@@ -345,6 +412,7 @@ def exercise(args, jars, evidence, checks, facts, secret_values):
             passed("actual separate Worker supervision over dual TLS listeners with disjoint human and Worker credentials")
 
             # A live stream is short-lived and re-authorized; revocation also blocks its next request.
+            diagnostics.stage = "live stream revocation"
             wait_session = successful(base, "/api/v1/sessions", {"projectId": project["id"], "runtimeId": "stub"})
             wait_id = successful(base, "/api/v1/runs", {"sessionId": wait_session["id"], "prompt": "M9 bounded live stream",
                                                        "scenario": "wait"})["run"]["id"]
@@ -373,6 +441,7 @@ def exercise(args, jars, evidence, checks, facts, secret_values):
             passed("bounded live-stream completion after device revocation and retained session credential refusal")
 
             # Restart with the identical reviewed HTTPS origin and private key, preserving the DB.
+            diagnostics.stage = "same-database restart"
             successful(base, f"/api/v1/runs/{hidden_run}/cancel", {})
             M1.wait_state(base, hidden_run, {"CANCELED"})
             server.stop(force=True)
@@ -387,6 +456,7 @@ def exercise(args, jars, evidence, checks, facts, secret_values):
             anonymous.call("/api/v1/access/pair", {"token": viewer_invite["token"]}, expected=401)
             passed("same-database restart retains grants, revocations, one-use tokens and committed history")
 
+            diagnostics.stage = "logout and credential storage"
             retained_cookie = operator.cookie
             operator.call("/api/v1/access/logout", {})
             operator.cookie = retained_cookie
@@ -420,18 +490,33 @@ def main():
     checks, facts, secret_values = [], {}, []
     report = {"kind": "packaged-https-device-supervision", "platform": sys.platform,
               "version": M2.project_version(), "realProvider": False, "passed": checks, "evidence": facts}
+    diagnostics = RequestDiagnostics()
+    original_request, configured_request = M1.request, M2.request
+
+    def local_request(base_url, path, body=None, method=None, headers=None, timeout=5):
+        with diagnostics.request("local HTTP", method or ("POST" if body is not None else "GET"), path):
+            return original_request(base_url, path, body, method, headers, timeout)
+
+    # Scope instrumentation to this invocation; imports of Device by other gates retain their behavior.
+    M1.request = M2.request = local_request
     try:
-        exercise(args, M2.packaged_jars(report["version"]), evidence, checks, facts, secret_values)
+        exercise(args, M2.packaged_jars(report["version"]), evidence, checks, facts, secret_values, diagnostics)
         for log in evidence.glob("*.log"):
             content = log.read_text(encoding="utf-8", errors="replace")
             require(not any(secret in content for secret in secret_values), "A temporary human/TLS secret appeared in a process log")
         report["success"] = True
     except Exception as error:
-        message = str(error)
-        for secret in secret_values:
-            message = message.replace(secret, "[redacted]")
-        report.update(success=False, error=message)
+        detail = exception_trace(error)
+        request = getattr(error, "m9_request", None)
+        if request is not None:
+            detail["request"] = request
+        message = type(error).__name__ + " during " + diagnostics.stage
+        report.update(success=False, error=message, failure=detail)
         print("FAIL M9 packaged gate: " + message, file=sys.stderr, flush=True)
+        print(json.dumps(detail, ensure_ascii=False), file=sys.stderr, flush=True)
+    finally:
+        M1.request, M2.request = original_request, configured_request
+        facts["requestDiagnostics"] = {"stage": diagnostics.stage, "recentRequests": list(diagnostics.requests)}
     (evidence / "result.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     if report["success"]:
         print(f"M9 packaged gate passed: {len(checks)} groups. Real HTTPS and device sessions; controlled protocol fixture only.", flush=True)

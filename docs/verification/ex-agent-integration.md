@@ -8,6 +8,7 @@ It does not close the remaining EX Pilot M17 product work or replace native plat
 | Item | Identity |
 | --- | --- |
 | EX Pilot baseline | `66b4f59802093736ca9d0398f71cab37d94358ea` |
+| Published integration commit | `a7d276d3689d754ac0cf200cd8cbc605ff0b9618` |
 | Tested integration source | Baseline plus this change; 500 non-document source inputs |
 | Java and real-integration source-input manifest SHA-256 | `d6651e7d006d27cf4665ae1cca5d4e245b5be31c9069a332e8afdfd0a2c01540` |
 | Final source-input manifest after browser-only synchronization corrections | `7564ffe3131961c7e8baeb6f10b904208298be6ee6e0d0b5bb0a11dfcad3ba9c` |
@@ -151,6 +152,78 @@ attempts remain recorded separately. Seven actual final-run screenshots were ind
 the four workspace themes, Chinese mobile workspace, Chinese mobile conversation inspector and
 Agent templates. The template screenshot retains a partially scrolled heading at its top; controls
 remain visible. These captures are browser evidence, not native-window or installer acceptance.
+
+## Subsequent CI and bounded HTTPS rejection follow-up
+
+The pushed integration commit has its own [Build and smoke run 50274231272](https://github.com/xzcode/ex-pilot/actions/runs/50274231272).
+Its first Linux attempt failed before compilation when Maven Central returned HTTP 429 for the
+existing Spring Boot dependency POM. Only that failed job was retried after the workflow finished;
+the other platforms' successful jobs were retained. Their actual results are:
+
+| Platform | Java passed / explicitly skipped | Packaged application checks |
+| --- | ---: | --- |
+| macOS ARM64, attempt 1 | 418 / 59 | All 85 groups passed |
+| macOS Intel, attempt 1 | 418 / 59 | All 85 groups passed |
+| Windows, attempt 1 | 414 / 63 | All 85 groups passed |
+| Linux, attempt 2 | 477 / 0 | First eight gates passed all 58 groups; M9 failed after its first three groups |
+
+All four platforms compiled the adapter and executed the 16 added M29 tests successfully. The
+Linux M9 failure was `Remote end closed connection without response`. Later packaged checks and
+the CI browser suite did not run, so this workflow remains failed; the earlier local 40-case pass
+does not replace that result. The original Linux failure artifact is
+[17219416011](https://github.com/xzcode/ex-pilot/actions/runs/50274231272/artifacts/17219416011),
+SHA-256 `1c27a0753ffa207bc44e8e7bbbb646a94a1f3d9f2e7eaadc5b736b1c7c6ba37c`.
+
+The independent [Native desktop packages run 50274231275](https://github.com/xzcode/ex-pilot/actions/runs/50274231275)
+first completed with Linux, Windows and Intel Mac successful. Its ARM Mac job was canceled without
+ever receiving a runner or executing a step, after 17 minutes and 3 seconds. GitHub did not provide
+a cancellation reason. The overall conclusion was `failure`. A single targeted ARM retry was still
+queued when this follow-up was prepared; it is not recorded as acceptance. Native packaging uses
+`-DskipTests`; its bundled checks remain separate from the Java test counts and actual Rust integration.
+
+### Reproduction and repair
+
+The M9 script now records the failing phase, HTTP method, route with UUIDs replaced and queries
+removed, elapsed time, exception type and structured traceback frames. It records no request
+headers/body, raw exception messages, source lines, local variables, credentials or query values.
+The existing timeouts, requests, permission assertions and fixture effects are unchanged.
+
+One local M9 run against the original tested JARs reproduced `RemoteDisconnected` at the human
+HTTPS `POST /api/v1/access/invitations`, where the existing test requires HTTP 404. The original CI
+report does not identify its exact failing request; the more precise local receipt is not attributed
+retroactively to that CI run. The original local server/CLI JAR hashes appear above; their Java source
+matches the integration commit, but those pre-commit local builds embed `buildRevision=unknown`.
+
+The human gateway could reject a POST before consuming its incoming body, then close the HTTPS
+exchange while the client was still sending the body in a separate TLS record. The intentionally
+zero JVM drain allowance leaves those bytes unread. This premature closure can lose the rejection
+response. The [JDK HttpExchange contract](https://docs.oracle.com/en/java/javase/21/docs/api/jdk.httpserver/com/sun/net/httpserver/HttpExchange.html)
+describes request consumption and exchange closure. The exact Temurin 21 sources were also checked:
+response headers are already flushed, and the SSL output stream's `flush()` is a no-op.
+
+The repair is confined to the human gateway's uncommitted rejection path. Before sending a rejection,
+it discards a remainder only when there is one valid Content-Length, no Transfer-Encoding, and a
+declared size no greater than the existing 16 KiB limit. It never parses or dispatches that body.
+Malformed, duplicate, unknown, chunked and oversized lengths retain their fast-close behavior. The
+original ten-second watchdog and global zero drain setting remain in force. Route, role, CSRF,
+cookie and already-started SSE handling are unchanged, as is the Worker gateway.
+
+A real TLS regression sends headers, one body byte and the remaining body separately. It failed on
+the old implementation and passed after the repair, checking complete 404 and 403 responses and an
+unchanged pending approval. The complete affected `RemoteAccessGatewayTest` suite then passed
+**8/8 tests, zero skips**, including both normal parsing and early rejection with a stalled body;
+the existing absolute watchdog closed both within the original bound and the listener remained usable.
+The server was packaged from that tested source. One subsequent complete M9 run passed **all ten
+groups**, including denial, actual approved file mutation, separate Worker credentials, SSE revocation,
+restart and logout. Independent source review found no blocking issue.
+
+The follow-up's 500-file non-document input manifest is
+`78f2058110324c5e99b0c55864f8bc598524999914224af943db4cf842ad834c`.
+Its tested server JAR SHA-256 is
+`7b640e7be5fe1d96f7801a9eb2137842c99b53d630a427cc0758ff386e39b5dc`;
+the original CLI JAR was reused unchanged. These targeted results do not turn the failed integration
+CI run green or constitute a new full Java/browser run. A newly pushed repair requires its own exact
+commit CI results.
 
 ## Scope limits
 

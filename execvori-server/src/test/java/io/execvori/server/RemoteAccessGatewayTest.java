@@ -217,6 +217,21 @@ class RemoteAccessGatewayTest {
         }
     }
 
+    @Test void earlyPostRejectionsRetainTheirTlsResponseWhileSmallBodiesArrive() throws Exception {
+        try (Fixture f = new Fixture()) {
+            Browser operator = f.pair(Role.OPERATOR, 3600);
+            UUID run = f.executions.startRun(f.session, "delayed rejected request", "approval").run().id();
+            f.awaitState(run, RunState.WAITING_APPROVAL);
+            UUID approval = f.executions.approvals(run).getFirst().id();
+            assertEquals("NOT_FOUND", f.delayedPost("/api/v1/access/invitations", "{}",
+                    operator.cookie, operator.csrf, 404).path("code").asText());
+            assertEquals("CSRF_FORBIDDEN", f.delayedPost("/api/v1/approvals/" + approval + "/decision", "{\"approved\":true}",
+                    operator.cookie, "wrong", 403).path("code").asText());
+            assertEquals(RunState.WAITING_APPROVAL, f.executions.run(run).run().state());
+            assertEquals("PENDING", f.executions.approvals(run).getFirst().status().name());
+        }
+    }
+
     @Test void activeSseClosesOnRevocationAndExpiryAndLogoutInvalidatesServerSide() throws Exception {
         try (Fixture f = new Fixture()) {
             UUID run = f.executions.startRun(f.session, "SSE lifetime fixture", "wait").run().id();
@@ -272,19 +287,21 @@ class RemoteAccessGatewayTest {
     }
 
     @Test void stalledRequestBodyIsClosedWithinTheAbsoluteExchangeBudget() throws Exception {
-        try (Fixture f = new Fixture(); SSLSocket socket = (SSLSocket) tls.getSocketFactory().createSocket("127.0.0.1", f.base.getPort())) {
-            var parameters = socket.getSSLParameters(); parameters.setEndpointIdentificationAlgorithm("HTTPS"); socket.setSSLParameters(parameters);
-            socket.setSoTimeout(14_000); socket.startHandshake();
-            String headers = "POST /api/v1/access/pair HTTP/1.1\r\nHost: " + f.base.getRawAuthority()
-                    + "\r\nOrigin: " + f.base + "\r\nSec-Fetch-Site: same-origin\r\nX-Execvori-Remote: 1"
-                    + "\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{";
-            long started = System.nanoTime();
-            socket.getOutputStream().write(headers.getBytes(StandardCharsets.US_ASCII)); socket.getOutputStream().flush();
-            try { socket.getInputStream().readAllBytes(); }
-            catch (java.net.SocketTimeoutException timeout) { fail("The exchange watchdog must close a stalled request", timeout); }
-            catch (IOException closed) { /* Closing a blocked TLS exchange can deliver EOF or a reset. */ }
-            assertTrue(Duration.ofNanos(System.nanoTime() - started).compareTo(Duration.ofSeconds(13)) < 0);
-            assertEquals(200, f.get("/api/v1/access/session", null).statusCode());
+        for (String path : List.of("/api/v1/access/pair", "/api/v1/access/invitations")) {
+            try (Fixture f = new Fixture(); SSLSocket socket = (SSLSocket) tls.getSocketFactory().createSocket("127.0.0.1", f.base.getPort())) {
+                var parameters = socket.getSSLParameters(); parameters.setEndpointIdentificationAlgorithm("HTTPS"); socket.setSSLParameters(parameters);
+                socket.setSoTimeout(14_000); socket.startHandshake();
+                String headers = "POST " + path + " HTTP/1.1\r\nHost: " + f.base.getRawAuthority()
+                        + "\r\nOrigin: " + f.base + "\r\nSec-Fetch-Site: same-origin\r\nX-Execvori-Remote: 1"
+                        + "\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{";
+                long started = System.nanoTime();
+                socket.getOutputStream().write(headers.getBytes(StandardCharsets.US_ASCII)); socket.getOutputStream().flush();
+                try { socket.getInputStream().readAllBytes(); }
+                catch (java.net.SocketTimeoutException timeout) { fail("The exchange watchdog must close a stalled request", timeout); }
+                catch (IOException closed) { /* Closing a blocked TLS exchange can deliver EOF or a reset. */ }
+                assertTrue(Duration.ofNanos(System.nanoTime() - started).compareTo(Duration.ofSeconds(13)) < 0);
+                assertEquals(200, f.get("/api/v1/access/session", null).statusCode());
+            }
         }
     }
 
@@ -354,6 +371,32 @@ class RemoteAccessGatewayTest {
                 socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII)); socket.getOutputStream().flush();
                 String line = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII)).readLine();
                 assertNotNull(line); return Integer.parseInt(line.split(" ", 3)[1]);
+            }
+        }
+        JsonNode delayedPost(String path, String body, String cookie, String csrf, int expected) throws Exception {
+            try (SSLSocket socket = (SSLSocket) tls.getSocketFactory().createSocket("127.0.0.1", base.getPort())) {
+                var parameters = socket.getSSLParameters(); parameters.setEndpointIdentificationAlgorithm("HTTPS"); socket.setSSLParameters(parameters);
+                socket.setSoTimeout(5000); socket.startHandshake();
+                byte[] entity = body.getBytes(StandardCharsets.UTF_8);
+                String headers = "POST " + path + " HTTP/1.1\r\nHost: " + base.getRawAuthority()
+                        + "\r\nOrigin: " + base + "\r\nSec-Fetch-Site: same-origin\r\nX-Execvori-Remote: 1"
+                        + "\r\nCookie: " + cookie + "\r\nX-Execvori-CSRF: " + csrf
+                        + "\r\nContent-Type: application/json\r\nContent-Length: " + entity.length + "\r\nConnection: close\r\n\r\n";
+                var output = socket.getOutputStream();
+                output.write(headers.getBytes(StandardCharsets.US_ASCII)); output.flush();
+                output.write(entity, 0, 1); output.flush();
+                // Separate TLS records reproduce clients that finish a small upload after its headers.
+                socket.setSoTimeout(200);
+                assertThrows(java.net.SocketTimeoutException.class, () -> socket.getInputStream().read(),
+                        "Keep the bounded incoming body open until its remaining bytes arrive");
+                socket.setSoTimeout(5000);
+                output.write(entity, 1, entity.length - 1); output.flush();
+                String response = new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+                assertTrue(response.startsWith("HTTP/1.1 " + expected + " "));
+                assertTrue(response.toLowerCase(java.util.Locale.ROOT).contains("cache-control: no-store\r\n"));
+                int boundary = response.indexOf("\r\n\r\n");
+                assertTrue(boundary > 0, "The complete rejection headers must survive TLS closure");
+                return RemoteAccessJson.MAPPER.readTree(response.substring(boundary + 4));
             }
         }
         void awaitState(UUID run, RunState state) throws Exception {

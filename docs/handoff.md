@@ -47,6 +47,15 @@ execution is Linux. This adapter does not advertise checkpoint continuation, ima
 remote workspace mapping or automatic replay. Live-provider, user-Mac and native installer
 acceptance remain separate.
 
+The integration was pushed as `a7d276d3689d754ac0cf200cd8cbc605ff0b9618`.
+Its CI exposed a reproducible M9 HTTPS early-rejection closure issue after the Linux
+dependency-download retry. The follow-up consumes only a small, explicitly framed rejected
+request remainder under the original watchdog; it preserves all route, role and CSRF checks.
+The real TLS regression fails before the repair and passes after it, the affected gateway
+suite passes 8/8, and the freshly packaged M9 gate passes 10/10. Exact source/JAR identities,
+the failed CI history and remaining new-commit CI gate are recorded in the
+[integration verification follow-up](verification/ex-agent-integration.md#subsequent-ci-and-bounded-https-rejection-follow-up).
+
 ## Current M17 workspace UI first slice
 
 The user approved starting the interface redesign and correcting the inset Dock icon on

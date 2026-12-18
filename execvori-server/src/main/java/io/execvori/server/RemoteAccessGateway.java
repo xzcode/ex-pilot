@@ -498,8 +498,25 @@ public final class RemoteAccessGateway implements AutoCloseable {
         void reject(int status, String code, String message) {
             if (started) return;
             cookie = null;
-            try { bytes(status, "application/json;charset=UTF-8", RemoteAccessOutput.json(new ApiError(code, message), RESPONSE_LIMIT)); }
+            try {
+                discardBoundedRejectedBody();
+                bytes(status, "application/json;charset=UTF-8", RemoteAccessOutput.json(new ApiError(code, message), RESPONSE_LIMIT));
+            }
             catch (IOException | RuntimeException disconnected) { /* No second response after headers have started. */ }
+        }
+        private void discardBoundedRejectedBody() throws IOException {
+            Headers headers = exchange.getRequestHeaders();
+            if (headers.containsKey("Transfer-Encoding")) return;
+            String raw = single(headers, "Content-Length");
+            if (raw == null || !raw.matches("[0-9]{1,19}")) return;
+            long length;
+            try { length = Long.parseLong(raw); }
+            catch (NumberFormatException invalid) { return; }
+            if (length > RemoteAccessJson.BODY_LIMIT) return;
+            // Early TLS closure with unread incoming bytes can discard the rejection response.
+            // Consume only a small, unambiguously framed remainder, without parsing or dispatching it.
+            // The handler's absolute watchdog remains active while this read waits for a slow peer.
+            exchange.getRequestBody().readNBytes((int) length);
         }
         void bytes(int status, String type, byte[] bytes) throws IOException {
             if (bytes.length > RESPONSE_LIMIT) throw new IOException("Response exceeds its bound");
