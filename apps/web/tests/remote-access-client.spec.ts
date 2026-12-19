@@ -132,6 +132,15 @@ test('receipt reads retain the original target without sending task text, and mi
   expect(() => checkedTaskReceipt({...found,session:{...selected,projectId:'another-project'}},request)).toThrow()
   expect(() => checkedTaskReceipt({...found,session:{...selected,runtimeId:'another-agent'}},request)).toThrow()
   expect(() => checkedTaskReceipt({...found,prompt:'Another task'},request)).toThrow()
+  const followupRequest:RemoteTaskRequest = {...request,operation:'follow-up',targetId:attempt.run.id,contextSha256:'b'.repeat(64)}
+  const followupSession:Session = {...selected,id:'55555555-5555-4555-8555-555555555555'}
+  const followupAttempt:ManagedRun = {...attempt,previousRunId:attempt.run.id,
+    run:{...attempt.run,id:'66666666-6666-4666-8666-666666666666',sessionId:followupSession.id}}
+  const followupReceipt = {...found,operation:'follow-up',targetId:attempt.run.id,session:followupSession,
+    attempt:followupAttempt,contextSha256:followupRequest.contextSha256}
+  expect(checkedTaskReceipt(followupReceipt,followupRequest).attempt?.previousRunId).toBe(attempt.run.id)
+  expect(() => checkedTaskReceipt({...followupReceipt,attempt:{...followupAttempt,previousRunId:'77777777-7777-4777-8777-777777777777'}},followupRequest)).toThrow()
+  expect(() => checkedTaskReceipt({...followupReceipt,attempt:{...followupAttempt,previousRunId:null}},followupRequest)).toThrow()
 })
 
 test('a conversation source and reviewed fingerprint must match the selected follow-up attempt',() => {

@@ -114,10 +114,13 @@ jobs:
         run: |
           xcodebuild -version
           swift --version
+          python3 scripts/mobile-ios-smoke-test.py
           python3 scripts/mobile-assets.py --ios
           mkdir -p target/mobile-ios
       - name: Verify native connection policy
-        run: swift test --package-path apps/mobile/ios/ConnectionPolicy 2>&1 | tee target/mobile-ios/policy-tests.log
+        run: |
+          set -o pipefail
+          swift test --package-path apps/mobile/ios/ConnectionPolicy 2>&1 | tee target/mobile-ios/policy-tests.log
       - name: Build actual iOS Simulator app
         run: >-
           xcodebuild -project apps/mobile/ios/EXPilotMobile.xcodeproj

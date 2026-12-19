@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shlex
 import subprocess
 import time
 import uuid
@@ -14,11 +15,34 @@ APP = "com.exzone.pilot.mobile"
 
 
 def command(*arguments: str, timeout: int = 120) -> str:
-    return subprocess.run(list(arguments), check=True, text=True, capture_output=True, timeout=timeout).stdout
+    result = subprocess.run(list(arguments), text=True, capture_output=True, timeout=timeout)
+    if result.returncode:
+        raise RuntimeError(f"{shlex.join(arguments)} exited {result.returncode}\n{result.stdout}\n{result.stderr}")
+    return result.stdout
 
 
 def simctl(*arguments: str, timeout: int = 120) -> str:
     return command("xcrun", "simctl", *arguments, timeout=timeout)
+
+
+def select_phone(runtimes: list[dict], types: list[dict], devices: dict) -> tuple[dict, dict]:
+    available = [runtime for runtime in runtimes if runtime.get("isAvailable") and ".iOS-" in runtime["identifier"]]
+    available.sort(key=lambda item: tuple(int(part) for part in item["version"].split(".")), reverse=True)
+    for runtime in available:
+        supported = {item["identifier"] for item in runtime.get("supportedDeviceTypes", [])}
+        if not supported:
+            # Older simctl versions expose compatibility through the installed devices instead.
+            # We only read these devices; installation and launch use a newly created owned UUID.
+            supported = {item["deviceTypeIdentifier"] for item in devices.get(runtime["identifier"], [])
+                         if item.get("isAvailable") and item.get("deviceTypeIdentifier")}
+        phones = [item for item in types if item["identifier"] in supported
+                  and item["name"].startswith("iPhone ") and "Max" not in item["name"]]
+        if phones:
+            def rank(item: dict) -> tuple[int, bool, str]:
+                generation = re.search(r"^iPhone (\d+)", item["name"])
+                return (int(generation.group(1)) if generation else 0, "Pro" in item["name"], item["name"])
+            return runtime, max(phones, key=rank)
+    raise RuntimeError("No available iOS runtime reports a compatible iPhone device type; see simulator-inventory.json")
 
 
 def main() -> None:
@@ -29,10 +53,10 @@ def main() -> None:
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     runtimes = json.loads(simctl("list", "runtimes", "--json"))["runtimes"]
-    available = [runtime for runtime in runtimes if runtime.get("isAvailable") and ".iOS-" in runtime["identifier"]]
-    runtime = sorted(available, key=lambda item: tuple(int(part) for part in item["version"].split(".")), reverse=True)[0]
     types = json.loads(simctl("list", "devicetypes", "--json"))["devicetypes"]
-    phone = next(item for item in reversed(types) if item.get("productFamily") == "iPhone" and "Max" not in item["name"])
+    devices = json.loads(simctl("list", "devices", "--json"))["devices"]
+    (args.output / "simulator-inventory.json").write_text(json.dumps({"runtimes": runtimes, "deviceTypes": types, "devices": devices}, indent=2) + "\n")
+    runtime, phone = select_phone(runtimes, types, devices)
     device = simctl("create", "EX-Pilot-mobile-" + str(uuid.uuid4()), phone["identifier"], runtime["identifier"]).strip()
     try:
         simctl("boot", device)

@@ -28,6 +28,10 @@ cross-host migration or a source diff endpoint on the human listener without tho
 
 ## Local Web workspace
 
+The startup screen first identifies the server surface and loads its corresponding interface.
+The remote/phone client does not download the local administration workbench as part of its initial
+task view. A failed interface download retains the existing retry screen.
+
 Use **Find in workspace** or **Command/Ctrl+K** from the conversation workspace to search the
 currently loaded projects, open sessions and current task page. The dialog supports arrows, Enter,
 Escape and a normal focus cycle. Choosing a result navigates to that resource; opening, searching
