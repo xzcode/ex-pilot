@@ -1,17 +1,20 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { EVENT_TYPES, terminal } from './api'
 import type { Artifact, Approval, ExecutionEvent, ManagedRun, Session } from './api'
 import { remoteClient, RemoteApiError, type RemoteProject, type RemoteSession } from './remoteAccess'
 import { usePreferences, formatDate as date, type MessageKey } from './preferences'
 import brandIcon from '../../../assets/ex-brand/icon.png'
 import PreferenceControls from './PreferenceControls.vue'
+import WorkspaceIcon from './WorkspaceIcon.vue'
 
 const props = defineProps<{initial:RemoteSession}>()
 const emit = defineEmits<{consumed:[]}>()
 const {t} = usePreferences()
 const auth = ref<RemoteSession>(props.initial), verified = ref(props.initial.authenticated)
 const pairingCode = ref(''), busy = ref(false), signingOut = ref(false), loading = ref(false), error = ref(''), notice = ref<MessageKey>()
+const revealCode = ref(false), detailLoading = ref(false)
+const navigationElement = ref<HTMLElement>(), detailsElement = ref<HTMLElement>()
 const projects = ref<RemoteProject[]>([]), sessions = ref<Session[]>([]), runs = ref<ManagedRun[]>([])
 const project = ref<RemoteProject>(), session = ref<Session>(), run = ref<ManagedRun>()
 const projectOffset = ref(0), sessionOffset = ref(0), runOffset = ref(0)
@@ -40,10 +43,16 @@ function state(value:string) {
   return map[value] ? t(map[value]) : value
 }
 function closeStream() { source?.close(); source = undefined }
+function focusSection(element:HTMLElement|undefined) {
+  if (!element) return
+  element.focus({preventScroll:true})
+  element.scrollIntoView({block:'start',behavior:'auto'})
+}
 function clearRun() {
   ++runEpoch; ++artifactEpoch; ++historyEpoch; closeStream(); streamComplete = false
   run.value = undefined; approvals.value = []; artifacts.value = []; artifact.value = undefined; content.value = ''
   events.value = []; earlier.value = null; historyAfter.value = 0; cursor.value = 0; connection.value = 'closed'
+  detailLoading.value = false
 }
 function clearSelections() {
   ++navigationEpoch; ++projectRequest; ++sessionRequest; ++runRequest
@@ -53,6 +62,7 @@ function clearSelections() {
 function clearSensitive(reason?:MessageKey) {
   ++authEpoch; abort.abort(); abort = new AbortController(); client.forget()
   auth.value = {mode:'remote',authenticated:false}; verified.value = false; pairingCode.value = ''
+  revealCode.value = false
   clearSelections(); busy.value = false; loading.value = false; error.value = ''; notice.value = reason
 }
 function compact(event:ExecutionEvent):ExecutionEvent {
@@ -146,7 +156,8 @@ function subscribe(id:string, epoch:number, selectedEpoch:number) {
 }
 async function chooseRun(value:ManagedRun) {
   if (busy.value || !verified.value) return
-  clearRun(); run.value = value; error.value = ''
+  const origin = document.activeElement
+  clearRun(); run.value = value; error.value = ''; detailLoading.value = true
   const epoch = authEpoch, selectedEpoch = runEpoch, id = value.run.id
   try {
     const [page] = await Promise.all([
@@ -157,7 +168,10 @@ async function chooseRun(value:ManagedRun) {
     events.value = page.events.map(compact); cursor.value = page.events.at(-1)?.sequence ?? 0
     if (page.terminal && cursor.value >= page.lastSequence) { streamComplete = true; connection.value = 'closed' }
     else subscribe(id,epoch,selectedEpoch)
+    await nextTick()
+    if (current(epoch) && selectedEpoch === runEpoch && verified.value && !document.hidden && document.activeElement === origin && window.matchMedia('(max-width:680px)').matches) focusSection(detailsElement.value)
   } catch(e) { if (current(epoch) && selectedEpoch === runEpoch) error.value = message(e) }
+  finally { if (current(epoch) && selectedEpoch === runEpoch) detailLoading.value = false }
 }
 async function loadHistory(after:number) {
   if (!run.value || busy.value) return
@@ -215,7 +229,7 @@ async function refresh() {
 async function connect() {
   if (busy.value || signingOut.value || !pairingCode.value.trim()) return
   const token = pairingCode.value.trim(), epoch = authEpoch
-  pairingCode.value = ''; busy.value = true; error.value = ''; notice.value = undefined
+  pairingCode.value = ''; revealCode.value = false; busy.value = true; error.value = ''; notice.value = undefined
   try {
     const value = await client.pair(token,abort.signal)
     if (disposed || epoch !== authEpoch) return
@@ -295,45 +309,49 @@ onUnmounted(() => {
     <header class="topbar remote-topbar">
       <div class="brand"><img class="brand-icon" :src="brandIcon" width="40" height="40" alt=""><div><h1>EX Pilot</h1><p>{{t('accessRemote')}}</p></div></div>
       <div class="top-tools">
-        <PreferenceControls />
+        <PreferenceControls compact />
         <button v-if="device" :disabled="busy" @click="signOut">{{t('accessSignOut')}}</button>
       </div>
     </header>
     <div v-if="error" class="error" role="alert"><span>{{error}}</span><button @click="error=''">{{t('close')}}</button></div>
     <p v-if="notice" class="notice remote-notice" role="status">{{t(notice)}}</p>
     <main v-if="!device" id="remote-content" class="remote-pair" tabindex="-1">
-      <div class="remote-pair-mark" aria-hidden="true">↔</div><h2>{{t('accessPairTitle')}}</h2><p class="muted">{{t('accessPairHint')}}</p>
-      <form class="form-stack" @submit.prevent="connect">
-        <label>{{t('accessCode')}}<input v-model="pairingCode" type="password" maxlength="256" autocomplete="off" autocapitalize="off" spellcheck="false" required :disabled="busy || signingOut"></label>
-        <button class="primary" :disabled="busy || signingOut || !pairingCode.trim()">{{busy || signingOut?t('busy'):t('accessConnect')}}</button>
+      <div class="remote-pair-mark" aria-hidden="true"><WorkspaceIcon name="shield" :size="26"/></div>
+      <div class="remote-pair-heading"><span class="remote-eyebrow">{{t('accessRemote')}}</span><h2>{{t('accessPairTitle')}}</h2><p class="muted">{{t('accessPairHint')}}</p></div>
+      <form class="form-stack" :aria-busy="busy || signingOut" @submit.prevent="connect">
+        <label for="remote-pair-code">{{t('accessCode')}}</label>
+        <div class="remote-code-input"><input id="remote-pair-code" v-model="pairingCode" :type="revealCode?'text':'password'" maxlength="256" autocomplete="off" autocapitalize="off" spellcheck="false" required :disabled="busy || signingOut" aria-describedby="remote-pair-help"><button type="button" :disabled="busy || signingOut" :aria-pressed="revealCode" @click="revealCode=!revealCode">{{revealCode?t('accessHide'):t('accessShowCode')}}</button></div>
+        <button class="primary" :disabled="busy || signingOut || !pairingCode.trim()"><WorkspaceIcon name="globe" :size="17"/>{{busy || signingOut?t('busy'):t('accessConnect')}}</button>
       </form>
-      <p class="muted">{{t('accessRequestFresh')}}</p>
+      <p id="remote-pair-help" class="remote-pair-help"><WorkspaceIcon name="info" :size="16"/><span>{{t('accessRequestFresh')}}</span></p>
     </main>
     <template v-else>
       <section class="remote-device" :data-device="device.id">
         <div><span class="muted">{{t('accessDevice')}}</span><h2>{{device.name}}</h2></div>
-        <span class="pill" :data-role="device.role">{{device.role==='VIEWER'?t('accessReadOnly'):t('accessCanOperate')}}</span>
-        <p class="muted">{{t('accessSessionExpires')}}<time>{{date(auth.authenticated?auth.expiresAt:undefined)}}</time></p>
-        <button :disabled="busy || loading" @click="refresh">{{loading?t('busy'):t('refresh')}}</button>
+        <span class="pill remote-permission" :data-role="device.role" :title="device.role==='VIEWER'?t('accessViewerNote'):t('accessOperatorNote')"><WorkspaceIcon name="shield" :size="15"/>{{device.role==='VIEWER'?t('accessReadOnly'):t('accessCanOperate')}}</span>
+        <p class="muted">{{t('accessSessionExpires')}}<time :datetime="auth.authenticated?auth.expiresAt:undefined">{{date(auth.authenticated?auth.expiresAt:undefined)}}</time></p>
+        <button class="remote-refresh" :disabled="busy || loading" @click="refresh"><WorkspaceIcon name="refresh" :size="16"/>{{loading?t('busy'):t('refresh')}}</button>
       </section>
       <div v-if="!verified" class="placeholder" role="status"><p>{{t('accessAuthOffline')}}</p><button :disabled="busy || loading" @click="refresh">{{t('accessReconnect')}}</button></div>
       <main v-else id="remote-content" class="remote-workspace" tabindex="-1">
-        <aside class="remote-navigation">
+        <aside ref="navigationElement" class="remote-navigation" tabindex="-1" :aria-label="t('accessNavigation')">
           <section class="access-card remote-projects"><div class="section-title"><h2>{{t('projects')}}</h2><span class="muted">{{device.projectIds.length}}</span></div>
             <p v-if="!projects.length" class="muted">{{t('noItems')}}</p>
-            <button v-for="item in projects" :key="item.id" class="nav-item" :class="{active:project?.id===item.id}" :data-project="item.id" :disabled="busy" @click="chooseProject(item)"><span class="nav-symbol">▣</span><span class="nav-text"><b>{{item.name}}</b></span></button>
+            <button v-for="item in projects" :key="item.id" class="nav-item" :class="{active:project?.id===item.id}" :aria-current="project?.id===item.id?'true':undefined" :data-project="item.id" :disabled="busy" @click="chooseProject(item)"><span class="nav-symbol"><WorkspaceIcon name="folder" :size="18"/></span><span class="nav-text"><b>{{item.name}}</b></span></button>
             <div class="pager"><button :disabled="busy || projectOffset===0" @click="page('projects',Math.max(0,projectOffset-PAGE))">{{t('prev')}}</button><button :disabled="busy || projects.length<PAGE" @click="page('projects',projectOffset+PAGE)">{{t('next')}}</button></div>
           </section>
           <section class="access-card remote-sessions"><h2>{{t('sessions')}}</h2><p v-if="!project" class="muted empty">{{t('accessSelectProject')}}</p><p v-else-if="!sessions.length" class="muted empty">{{t('noItems')}}</p>
-            <button v-for="item in sessions" :key="item.id" class="nav-item" :class="{active:session?.id===item.id}" :data-session="item.id" :disabled="busy" @click="chooseSession(item)"><span class="nav-text"><b>{{item.runtimeId}}</b><small>{{short(item.id)}} · {{date(item.createdAt)}}</small></span></button>
+            <button v-for="item in sessions" :key="item.id" class="nav-item" :class="{active:session?.id===item.id}" :aria-current="session?.id===item.id?'true':undefined" :data-session="item.id" :disabled="busy" @click="chooseSession(item)"><span class="nav-text"><b>{{item.runtimeId}}</b><small>{{short(item.id)}} · {{date(item.createdAt)}}</small></span></button>
             <div v-if="project" class="pager"><button :disabled="busy || sessionOffset===0" @click="page('sessions',Math.max(0,sessionOffset-PAGE))">{{t('prev')}}</button><button :disabled="busy || sessions.length<PAGE" @click="page('sessions',sessionOffset+PAGE)">{{t('next')}}</button></div>
           </section>
           <section class="access-card remote-runs"><h2>{{t('runs')}}</h2><p v-if="!session" class="muted empty">{{t('accessSelectSession')}}</p><p v-else-if="!runs.length" class="muted empty">{{t('noItems')}}</p>
-            <button v-for="item in runs" :key="item.run.id" class="run-item" :class="{active:run?.run.id===item.run.id}" :data-run="item.run.id" :disabled="busy" @click="chooseRun(item)"><span :class="['status-dot',item.run.state.toLowerCase()]"></span><span class="nav-text"><b>{{engineeringReadOnly?t('engineeringRunLabel'):item.prompt}}</b><small>{{state(item.run.state)}} · {{short(item.run.id)}}</small></span></button>
+            <button v-for="item in runs" :key="item.run.id" class="run-item" :class="{active:run?.run.id===item.run.id}" :aria-current="run?.run.id===item.run.id?'true':undefined" :data-run="item.run.id" :disabled="busy" @click="chooseRun(item)"><span :class="['status-dot',item.run.state.toLowerCase()]"></span><span class="nav-text"><b>{{engineeringReadOnly?t('engineeringRunLabel'):item.prompt}}</b><small>{{state(item.run.state)}} · {{short(item.run.id)}}</small></span></button>
             <div v-if="session" class="pager"><button :disabled="busy || runOffset===0" @click="page('runs',Math.max(0,runOffset-PAGE))">{{t('prev')}}</button><button :disabled="busy || runs.length<PAGE" @click="page('runs',runOffset+PAGE)">{{t('next')}}</button></div>
           </section>
+          <button v-if="run" type="button" class="remote-details-jump" @click="focusSection(detailsElement)">{{t('accessViewTask')}}<WorkspaceIcon name="down" :size="16"/></button>
         </aside>
-        <section v-if="run" class="run-detail remote-run-detail" :data-run="run.run.id" :data-state="run.run.state">
+        <section v-if="run" ref="detailsElement" class="run-detail remote-run-detail" :data-run="run.run.id" :data-state="run.run.state" :aria-busy="detailLoading" tabindex="-1" :aria-label="t('runDetails')">
+          <div class="remote-task-location"><button type="button" class="remote-back-to-list" @click="focusSection(navigationElement)"><WorkspaceIcon name="sidebar" :size="16"/>{{t('accessBackToTasks')}}</button><span>{{project?.name}}</span><WorkspaceIcon name="chevron" :size="12"/><span>{{session?.runtimeId}}</span></div>
           <div class="section-title"><h2>{{t('runDetails')}}</h2><span :class="['pill',run.run.state.toLowerCase()]">{{state(run.run.state)}}</span></div>
           <div class="detail-meta"><code>{{run.run.id}}</code><time>{{date(run.run.createdAt)}}</time></div>
           <p v-if="engineeringReadOnly" class="notice remote-engineering-note">{{t('engineeringRemoteReadOnly')}}</p>
@@ -354,9 +372,86 @@ onUnmounted(() => {
             <p class="muted">{{t('accessEventPreview')}}</p>
           </section>
         </section>
-        <section v-else class="placeholder access-card"><div class="placeholder-icon" aria-hidden="true">◈</div><p>{{t('accessSelectRun')}}</p></section>
+        <section v-else class="placeholder access-card remote-empty"><div class="placeholder-icon" aria-hidden="true"><WorkspaceIcon name="activity" :size="34"/></div><h2>{{t('accessRemote')}}</h2><p>{{t('accessSelectRun')}}</p></section>
       </main>
     </template>
     <footer><span>EX Pilot</span><span>{{t('accessRemote')}}</span></footer>
   </div>
 </template>
+<style scoped>
+.remote-console{background:var(--bg)}
+.remote-topbar{padding:14px 24px;background:var(--panel);gap:18px}
+.remote-topbar .brand-icon{width:34px;height:34px}
+.remote-topbar .brand{gap:10px}
+.remote-topbar .brand h1{font-size:16px;letter-spacing:-.4px}
+.remote-topbar .brand p{font-size:11px}
+.remote-topbar .top-tools{gap:12px}
+.remote-pair{max-width:460px;padding:32px;gap:22px;box-shadow:0 16px 50px color-mix(in srgb,var(--ink) 5%,transparent)}
+.remote-pair-mark{width:52px;height:52px;border:1px solid color-mix(in srgb,var(--accent) 25%,var(--line));border-radius:15px}
+.remote-eyebrow{display:block;font-size:10px;font-weight:650;letter-spacing:.08em;color:var(--accent);margin-bottom:8px}
+.remote-pair-heading h2{font-size:25px;margin-bottom:10px;letter-spacing:-.6px}
+.remote-pair-heading p{line-height:1.75}
+.remote-pair .form-stack{gap:9px;margin:0}
+.remote-code-input{display:flex;gap:7px;align-items:stretch;margin-bottom:7px}
+.remote-code-input input{width:100%;min-width:0;font-size:14px}
+.remote-code-input button{font-size:11px;padding:5px 9px;min-width:72px;white-space:normal;flex-shrink:0;color:var(--muted)}
+.remote-pair .primary{display:flex;align-items:center;justify-content:center;gap:9px;min-height:44px;border-radius:9px}
+.remote-pair-help{display:flex;align-items:flex-start;gap:8px;color:var(--muted);font-size:11px;line-height:1.7;border-top:1px solid var(--line);padding-top:16px}
+.remote-pair-help svg{flex-shrink:0;margin-top:2px}
+.remote-device{padding:16px 24px;gap:14px 24px}
+.remote-device h2{margin-top:3px;letter-spacing:-.3px}
+.remote-permission{display:inline-flex;align-items:center;gap:6px;white-space:normal;line-height:1.5;padding:5px 9px;background:var(--hover);border-color:transparent}
+.remote-permission[data-role=OPERATOR]{color:var(--accent);background:var(--selected)}
+.remote-device time{margin-top:3px;color:var(--ink);font-variant-numeric:tabular-nums;font-size:11px}
+.remote-refresh{display:flex;align-items:center;justify-content:center;gap:7px}
+.remote-workspace{background:transparent;border:0;border-radius:0;padding:24px;gap:22px}
+.remote-navigation{scroll-margin-top:18px;outline-offset:4px}
+.remote-navigation .access-card{border-radius:12px;background:var(--panel);box-shadow:none;padding:16px}
+.remote-navigation .nav-item,.remote-navigation .run-item{border-radius:8px;font-size:12px}
+.remote-navigation .nav-item.active,.remote-navigation .run-item.active{border-color:color-mix(in srgb,var(--accent) 25%,var(--line));background:var(--selected)}
+.remote-navigation .nav-symbol{display:flex;align-items:center}
+.remote-navigation .pager{padding-top:9px;border-top:1px solid var(--line)}
+.remote-navigation .pager button{font-size:11px;color:var(--muted);border-color:transparent;background:transparent}
+.remote-run-detail{padding:24px;border-radius:14px;scroll-margin-top:16px;outline-offset:3px;gap:14px}
+.remote-task-location{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:11px;color:var(--muted);padding-bottom:12px;border-bottom:1px solid var(--line)}
+.remote-task-location>span{overflow-wrap:anywhere;min-width:0}
+.remote-task-location>svg{flex-shrink:0}
+.remote-run-detail .detail-meta{gap:6px 12px}
+.remote-run-detail .task-prompt{line-height:1.8;background:color-mix(in srgb,var(--selected) 38%,var(--input));border-color:var(--line);border-radius:10px;font-size:14px}
+.remote-run-detail .approval{border-color:color-mix(in srgb,var(--warning) 45%,var(--line));border-radius:10px;padding:14px}
+.remote-run-detail .approval pre{font-size:12px;line-height:1.7;margin:0 0 10px}
+.remote-run-detail .approval .actions{padding-top:10px;border-top:1px solid var(--line)}
+.remote-run-detail .artifact{border-radius:9px;padding:12px}
+.remote-run-detail .event{border-radius:9px;padding:12px;background:var(--input)}
+.remote-run-detail .event pre{line-height:1.7;scrollbar-width:thin}
+.remote-empty{min-height:330px;border-radius:14px;background:var(--panel);padding:32px}
+.remote-empty .placeholder-icon{display:grid;place-items:center;width:66px;height:66px;border-radius:18px;background:var(--selected);color:var(--accent);margin-bottom:4px}
+.remote-empty h2{color:var(--ink);font-size:19px}
+.remote-empty p{line-height:1.7;max-width:28ch}
+.remote-details-jump,.remote-back-to-list{display:none}
+@media(max-width:900px){
+  .remote-workspace{padding:16px;gap:16px}
+  .remote-run-detail{padding:18px}
+  .remote-topbar{padding:12px 18px}
+}
+@media(max-width:680px){
+  .remote-topbar{padding:12px 16px}
+  .remote-topbar .top-tools{gap:10px}
+  .remote-device{padding:14px 16px;gap:10px}
+  .remote-pair{padding:25px;gap:19px;margin:26px auto}
+  .remote-pair-heading h2{font-size:23px}
+  .remote-workspace{padding:12px;gap:14px}
+  .remote-navigation .access-card{padding:12px}
+  .remote-navigation .nav-item{padding:10px 7px}
+  .remote-navigation .pager button{min-height:36px}
+  .remote-details-jump{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--accent);background:var(--selected);border-color:transparent;font-size:12px}
+  .remote-back-to-list{display:inline-flex;align-items:center;gap:6px;width:100%;padding:4px 0;text-align:left;background:transparent;border:0;color:var(--accent);font-size:12px}
+  .remote-run-detail{padding:16px}
+  .remote-run-detail .task-prompt{padding:12px}
+  .remote-run-detail .approval{padding:12px}
+  .remote-run-detail .history-tools{justify-content:flex-start;gap:6px}
+  .remote-run-detail .history-tools .muted{flex-basis:100%}
+  .remote-run-detail .history-tools button{min-height:36px;font-size:11px;padding:6px 8px}
+  .remote-console>footer{padding:10px 16px;font-size:10px}
+}
+</style>

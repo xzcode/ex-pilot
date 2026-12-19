@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, useId, watch } from 'vue'
 import { ApiError, get, post, type Runtime } from './api'
 import { usePreferences } from './preferences'
+import WorkspaceIcon from './WorkspaceIcon.vue'
 import { chooseNativePath, nativeChooserAvailable } from './nativeChooser'
 import { PROVIDER_KINDS, PROVIDER_NAMES, type AgentTemplate, type ApprovalPolicy, type ProviderKind, type WorkbenchModel, type WorkbenchProvider, type WorkbenchSnapshot } from './workbench'
 import './workbench.css'
 const props=defineProps<{parentBusy:boolean;hasProject:boolean;initialQuick?:boolean}>()
 const emit=defineEmits<{close:[];changed:[snapshot:WorkbenchSnapshot];use:[runtimeId:string]}>()
 const {t}=usePreferences()
+const panel=ref<HTMLElement>(),searchInput=ref<HTMLInputElement>(),query=ref(''),tabId=useId()
+const tabKeys=['providers','models','templates'] as const
 const snapshot=ref<WorkbenchSnapshot>(), tab=ref<'providers'|'models'|'templates'>('providers'), editing=ref(false)
+const focusedTab=ref<typeof tab.value>('providers')
 const busy=ref(false), loading=ref(false), error=ref(''), saved=ref(false), needsReload=ref(false)
 const probes=ref<Record<string,Runtime>>({})
 const canChooseNative=nativeChooserAvailable(), choosingExecutable=ref(false)
@@ -95,6 +99,25 @@ const isNativeModel=computed(()=>selectedProvider.value?.kind==='native-api')
 function message(value:unknown){return value instanceof Error?value.message:String(value)}
 function providerName(id:string){return snapshot.value?.providers.find(item=>item.id===id)?.name ?? id}
 function modelName(id:string){return snapshot.value?.models.find(item=>item.id===id)?.name ?? id}
+function matches(...values:string[]){return values.join(' ').toLocaleLowerCase().includes(query.value.trim().toLocaleLowerCase())}
+const visibleProviders=computed(()=>snapshot.value?.providers.filter(item=>matches(item.name,PROVIDER_NAMES[item.kind],item.kind==='native-api'?item.endpoint:item.executable))??[])
+const visibleModels=computed(()=>snapshot.value?.models.filter(item=>matches(item.name,item.model,providerName(item.providerId)))??[])
+const visibleTemplates=computed(()=>snapshot.value?.templates.filter(item=>matches(item.name,item.instructions,modelName(item.modelId)))??[])
+const totalCount=computed(()=>snapshot.value?.[tab.value].length??0)
+const visibleCount=computed(()=>tab.value==='providers'?visibleProviders.value.length:tab.value==='models'?visibleModels.value.length:visibleTemplates.value.length)
+const tabHint=computed(()=>tab.value==='providers'?'workbenchProvidersHint':tab.value==='models'?'workbenchModelsHint':'workbenchTemplatesHint')
+function clearSearch(){query.value='';searchInput.value?.focus()}
+function focusEditor(){void nextTick(()=>{if(editing.value&&!disposed)panel.value?.querySelector<HTMLInputElement>('.workbench-editor input:not([type=hidden]):not(:disabled)')?.focus()})}
+function navigateTabs(event:KeyboardEvent){
+  if(blocked.value||event.altKey||event.ctrlKey||event.metaKey||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return
+  const current=event.target instanceof Element?event.target.closest<HTMLElement>('[data-workbench-tab]'):null
+  const index=tabKeys.findIndex(value=>value===current?.dataset.workbenchTab)
+  if(index<0)return
+  event.preventDefault()
+  const next=event.key==='Home'?0:event.key==='End'?tabKeys.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabKeys.length)%tabKeys.length
+  // Manual activation preserves the open editor until Enter, Space or an explicit click.
+  panel.value?.querySelector<HTMLElement>('[data-workbench-tab="'+tabKeys[next]+'"]')?.focus()
+}
 function policyName(value:ApprovalPolicy){return t(value==='AUTO_READ'?'workbenchAutoRead':value==='READ_ONLY'?'workbenchReadOnly':'workbenchAsk')}
 function price(value:number|string|null|undefined){return value==null?'':String(value)}
 function enabledProfile(runtimeId:string){return snapshot.value?.profiles.some(item=>item.runtimeId===runtimeId&&item.enabled&&item.selectable) ?? false}
@@ -110,31 +133,31 @@ async function load(){
   }catch(reason){if(!disposed && version===epoch)error.value=message(reason)}
   finally{if(!disposed && version===epoch)loading.value=false}
 }
-function changeTab(value:typeof tab.value){if(blocked.value)return;tab.value=value;resetEditing();saved.value=false;error.value=''}
+function changeTab(value:typeof tab.value){if(blocked.value||(value===tab.value&&!quickOpen.value))return;tab.value=value;query.value='';resetEditing();saved.value=false;error.value=''}
 function editProvider(value?:WorkbenchProvider){
   if(blocked.value)return
   closeQuick()
   Object.assign(provider,{id:value?.id ?? '',name:value?.name ?? 'OpenAI',kind:value?.kind ?? 'native-api',enabled:value?.enabled ?? true,endpoint:value?.endpoint || 'https://api.openai.com/v1/chat/completions',apiKeyEnvironment:value?.apiKeyEnvironment ?? 'EX_NATIVE_API_KEY',apiKey:'',clearApiKey:false,hasApiKey:value?.hasApiKey ?? false,allowLoopbackHttp:value?.allowLoopbackHttp ?? false,executable:value?.executable ?? '',arguments:(value?.arguments ?? []).join('\n'),startupTimeoutSeconds:value?.startupTimeoutSeconds ?? 30,runTimeoutSeconds:value?.runTimeoutSeconds ?? 300,expectedRevision:snapshot.value?.revision ?? 0})
-  editing.value=true;saved.value=false;error.value=''
+  editing.value=true;saved.value=false;error.value='';focusEditor()
 }
 function editModel(value?:WorkbenchModel){
   if(blocked.value)return
   closeQuick()
   Object.assign(model,{id:value?.id ?? '',name:value?.name ?? '',providerId:value?.providerId ?? snapshot.value?.providers[0]?.id ?? '',model:value?.model ?? '',maxTurns:value?.maxTurns ?? 8,maxToolCalls:value?.maxToolCalls ?? 24,maxReportedTokens:value?.maxReportedTokens ?? 100000,maxCompletionTokens:value?.maxCompletionTokens ?? 4096,requestTimeoutSeconds:value?.requestTimeoutSeconds ?? 30,inputPricePerMillion:price(value?.inputPricePerMillion),outputPricePerMillion:price(value?.outputPricePerMillion),currency:value?.currency || 'USD',expectedRevision:snapshot.value?.revision ?? 0})
-  editing.value=true;saved.value=false;error.value=''
+  editing.value=true;saved.value=false;error.value='';focusEditor()
 }
 function editTemplate(value?:AgentTemplate){
   if(blocked.value)return
   closeQuick()
   Object.assign(template,{id:value?.id ?? '',name:value?.name ?? '',modelId:value?.modelId ?? snapshot.value?.models[0]?.id ?? '',instructions:value?.instructions ?? '',approvalPolicy:value?.approvalPolicy ?? 'ASK',expectedRevision:snapshot.value?.revision ?? 0})
-  editing.value=true;saved.value=false;error.value=''
+  editing.value=true;saved.value=false;error.value='';focusEditor()
 }
 async function mutate(path:string,body:unknown){
   if(blocked.value)return
   busy.value=true;error.value='';saved.value=false
   try{
     const value=await post<WorkbenchSnapshot>(path,body)
-    if(!disposed){snapshot.value=value;resetEditing();saved.value=true;emit('changed',value);return value}
+    if(!disposed){snapshot.value=value;query.value='';resetEditing();saved.value=true;emit('changed',value);return value}
   }catch(reason){
     if(!disposed){
       const status=reason instanceof ApiError?reason.status:0
@@ -180,17 +203,18 @@ async function probe(item:WorkbenchProvider){
 }
 function useProfile(runtimeId:string){if(blocked.value || !props.hasProject || !enabledProfile(runtimeId))return;emit('use',runtimeId)}
 onMounted(async()=>{await load();if(!disposed&&props.initialQuick&&snapshot.value)openQuick()})
+watch(tab,value=>{focusedTab.value=value})
 watch(()=>props.initialQuick,value=>{if(value&&snapshot.value&&!disposed)openQuick()})
 onUnmounted(()=>{disposed=true;++epoch;clearSecret();closeQuick()})
 </script>
 <template>
-  <section class="workbench" :aria-label="t('workbench')">
-    <header class="workbench-head"><div><h2>{{t('workbench')}}</h2><p class="muted">{{t('workbenchIntro')}}</p></div><div class="actions"><button :disabled="busy || loading" @click="load">{{t('workbenchReload')}}</button><button :disabled="busy || parentBusy" @click="emit('close')">{{t('workbenchClose')}}</button></div></header>
+  <section ref="panel" class="workbench" :aria-label="t('workbench')" :aria-busy="busy||loading">
+    <header class="workbench-head"><div class="workbench-title"><span class="workbench-symbol"><WorkspaceIcon name="agents" :size="24" /></span><div><h2>{{t('workbench')}}</h2><p class="muted">{{t('workbenchIntro')}}</p></div></div><div class="actions"><button :disabled="busy || loading" @click="load"><WorkspaceIcon name="refresh" :size="15" />{{t('workbenchReload')}}</button><button :disabled="busy || parentBusy" @click="emit('close')">{{t('workbenchClose')}}</button></div></header>
     <div v-if="error" class="error" role="alert">{{error}}</div>
-    <div v-if="saved" class="workbench-saved" role="status">{{t('workbenchSaved')}}</div>
-    <p class="muted">{{t('workbenchPinned')}}</p>
+    <div v-if="saved" class="workbench-saved" role="status"><WorkspaceIcon name="check" :size="17" />{{t('workbenchSaved')}}</div>
+    <p class="workbench-pinned muted"><WorkspaceIcon name="shield" :size="16" /><span>{{t('workbenchPinned')}}</span></p>
     <div v-if="snapshot&&!loading" class="quick-agent-entry">
-      <button class="primary" :disabled="blocked" data-testid="add-agent" @click="openQuick">{{t('workbenchQuickAdd')}}</button>
+      <button class="primary" :disabled="blocked" data-testid="add-agent" @click="openQuick"><WorkspaceIcon name="plus" :size="17" />{{t('workbenchQuickAdd')}}</button>
       <span class="muted">{{t('workbenchQuickIntro')}}</span>
     </div>
     <section v-if="quickOpen&&snapshot" class="quick-agent-panel" :aria-label="t('workbenchQuickAdd')">
@@ -237,18 +261,21 @@ onUnmounted(()=>{disposed=true;++epoch;clearSecret();closeQuick()})
         <button class="primary" :disabled="blocked||!quickIdentifier||(quick.preset==='custom'&&(!quick.name.trim()||!quick.endpoint.trim()||!quick.apiKey))">{{t('workbenchQuickSave')}}</button>
       </form>
     </section>
-    <div class="section-title"><div class="workbench-tabs" role="tablist" :aria-label="t('workbench')">
-      <button role="tab" :aria-selected="tab==='providers'" :disabled="blocked" @click="changeTab('providers')">{{t('workbenchProviders')}} · {{snapshot?.providers.length ?? 0}}</button>
-      <button role="tab" :aria-selected="tab==='models'" :disabled="blocked" @click="changeTab('models')">{{t('workbenchModels')}} · {{snapshot?.models.length ?? 0}}</button>
-      <button role="tab" :aria-selected="tab==='templates'" :disabled="blocked" @click="changeTab('templates')">{{t('workbenchTemplates')}} · {{snapshot?.templates.length ?? 0}}</button>
+    <div class="section-title workbench-navigation"><div class="workbench-tabs" role="tablist" :aria-label="t('workbench')" @keydown="navigateTabs">
+      <button :id="tabId+'-providers'" data-workbench-tab="providers" role="tab" :aria-controls="tabId+'-panel-providers'" :tabindex="focusedTab==='providers'?0:-1" :aria-selected="tab==='providers'" :disabled="blocked" @focus="focusedTab='providers'" @click="changeTab('providers')"><WorkspaceIcon name="globe" :size="16" />{{t('workbenchProviders')}}<span>{{snapshot?.providers.length ?? 0}}</span></button>
+      <button :id="tabId+'-models'" data-workbench-tab="models" role="tab" :aria-controls="tabId+'-panel-models'" :tabindex="focusedTab==='models'?0:-1" :aria-selected="tab==='models'" :disabled="blocked" @focus="focusedTab='models'" @click="changeTab('models')"><WorkspaceIcon name="code" :size="16" />{{t('workbenchModels')}}<span>{{snapshot?.models.length ?? 0}}</span></button>
+      <button :id="tabId+'-templates'" data-workbench-tab="templates" role="tab" :aria-controls="tabId+'-panel-templates'" :tabindex="focusedTab==='templates'?0:-1" :aria-selected="tab==='templates'" :disabled="blocked" @focus="focusedTab='templates'" @click="changeTab('templates')"><WorkspaceIcon name="agents" :size="16" />{{t('workbenchTemplates')}}<span>{{snapshot?.templates.length ?? 0}}</span></button>
     </div><span v-if="snapshot" class="workbench-revision">{{t('workbenchRevision')}} {{snapshot.revision}}</span></div>
     <div v-if="loading" class="workbench-empty" role="status">{{t('busy')}}</div>
     <template v-else-if="snapshot&&!quickOpen">
-      <section v-if="tab==='providers'" class="workbench-grid" :class="{'workbench-editing':editing}" role="tabpanel" :aria-label="t('workbenchProviders')">
+      <div class="workbench-catalog-tools"><p class="muted">{{t(tabHint)}}</p><div v-if="totalCount" class="workbench-search"><WorkspaceIcon name="search" :size="17" /><input ref="searchInput" v-model="query" type="search" :aria-label="t('workbenchSearch')" :placeholder="t('workbenchSearchPlaceholder')" autocomplete="off" spellcheck="false" @keydown.esc="clearSearch"><button v-if="query" type="button" class="icon-button" :aria-label="t('workbenchClearSearch')" @click="clearSearch"><WorkspaceIcon name="close" :size="15" /></button></div></div>
+      <p v-if="query" class="workbench-search-count muted" aria-live="polite">{{visibleCount}} / {{totalCount}}</p>
+      <section v-if="tab==='providers'" :id="tabId+'-panel-providers'" class="workbench-grid" :class="{'workbench-editing':editing}" role="tabpanel" :aria-labelledby="tabId+'-providers'">
         <div class="workbench-list">
           <button class="primary" :disabled="blocked" @click="editProvider()">{{t('workbenchNewProvider')}}</button>
-          <div v-if="!snapshot.providers.length" class="workbench-empty">{{t('workbenchNoProviders')}}</div>
-          <article v-for="item in snapshot.providers" :key="item.id" class="workbench-card" :class="{active:editing&&provider.id===item.id}" :data-provider-id="item.id">
+          <div v-if="!snapshot.providers.length" class="workbench-empty"><WorkspaceIcon name="globe" :size="28" /><p>{{t('workbenchNoProviders')}}</p></div>
+          <div v-else-if="!visibleProviders.length" class="workbench-empty"><WorkspaceIcon name="search" :size="26" /><p>{{t('workbenchNoMatches')}}</p><button type="button" @click="clearSearch">{{t('workbenchClearSearch')}}</button></div>
+          <article v-for="item in visibleProviders" :key="item.id" class="workbench-card" :class="{active:editing&&provider.id===item.id}" :data-provider-id="item.id">
             <div class="section-title"><h3>{{item.name}}</h3><span :class="['pill',item.enabled?'success':'neutral']">{{item.enabled?PROVIDER_NAMES[item.kind]:t('workbenchDisabled')}}</span></div>
             <p>{{PROVIDER_NAMES[item.kind]}}</p>
             <code>{{item.kind==='native-api'?item.endpoint:item.executable||item.kind}}</code>
@@ -259,7 +286,7 @@ onUnmounted(()=>{disposed=true;++epoch;clearSecret();closeQuick()})
           <p class="muted">{{t('workbenchProbeNote')}}</p>
         </div>
         <form v-if="editing" class="workbench-editor" @submit.prevent="saveProvider" autocomplete="off">
-          <h3>{{t(provider.id?'workbenchEditProvider':'workbenchNewProvider')}}</h3>
+          <div class="workbench-editor-heading"><WorkspaceIcon name="globe" :size="20" /><div><h3>{{t(provider.id?'workbenchEditProvider':'workbenchNewProvider')}}</h3><p>{{t('workbenchProviderFormNote')}}</p></div></div>
           <fieldset :disabled="blocked">
             <label>{{t('workbenchName')}}<input v-model="provider.name" maxlength="120" required></label>
             <label>{{t('workbenchKind')}}<select v-model="provider.kind" :disabled="!!provider.id" @change="provider.name=PROVIDER_NAMES[provider.kind];provider.executable=snapshot.discovery.find(item=>item.kind===provider.kind&&item.found)?.executable??''"><option v-for="kind in PROVIDER_KINDS" :key="kind" :value="kind">{{PROVIDER_NAMES[kind]}}</option></select></label>
@@ -283,12 +310,13 @@ onUnmounted(()=>{disposed=true;++epoch;clearSecret();closeQuick()})
           <div class="actions"><button class="primary" :disabled="blocked || !provider.name.trim()">{{t('workbenchSave')}}</button><button type="button" :disabled="busy" @click="resetEditing">{{t('cancel')}}</button></div>
         </form>
       </section>
-      <section v-else-if="tab==='models'" class="workbench-grid" :class="{'workbench-editing':editing}" role="tabpanel" :aria-label="t('workbenchModels')">
+      <section v-else-if="tab==='models'" :id="tabId+'-panel-models'" class="workbench-grid" :class="{'workbench-editing':editing}" role="tabpanel" :aria-labelledby="tabId+'-models'">
         <div class="workbench-list">
           <button class="primary" :disabled="blocked || !snapshot.providers.length" @click="editModel()">{{t('workbenchNewModel')}}</button>
           <p v-if="!snapshot.providers.length" class="muted">{{t('workbenchNoProvider')}}</p>
-          <div v-if="!snapshot.models.length" class="workbench-empty">{{t('workbenchNoModels')}}</div>
-          <article v-for="item in snapshot.models" :key="item.id" class="workbench-card" :class="{active:editing&&model.id===item.id}" :data-model-id="item.id">
+          <div v-if="!snapshot.models.length" class="workbench-empty"><WorkspaceIcon name="code" :size="28" /><p>{{t('workbenchNoModels')}}</p></div>
+          <div v-else-if="!visibleModels.length" class="workbench-empty"><WorkspaceIcon name="search" :size="26" /><p>{{t('workbenchNoMatches')}}</p><button type="button" @click="clearSearch">{{t('workbenchClearSearch')}}</button></div>
+          <article v-for="item in visibleModels" :key="item.id" class="workbench-card" :class="{active:editing&&model.id===item.id}" :data-model-id="item.id">
             <div class="section-title"><h3>{{item.name}}</h3><span class="pill neutral">{{providerName(item.providerId)}}</span></div>
             <p>{{item.model || '—'}}</p><details><summary>{{t('workbenchIdentity')}}</summary><code>{{item.runtimeId}}</code></details>
             <div class="actions"><button :disabled="blocked || !hasProject || !enabledProfile(item.runtimeId)" @click="useProfile(item.runtimeId)">{{t('workbenchUse')}}</button><button :disabled="blocked" @click="editModel(item)">{{t('workbenchEdit')}}</button><button :disabled="blocked" @click="remove('models',item.id)">{{t('workbenchRemove')}}</button></div>
@@ -296,7 +324,7 @@ onUnmounted(()=>{disposed=true;++epoch;clearSecret();closeQuick()})
           <p v-if="!hasProject" class="muted">{{t('workbenchSelectProject')}}</p>
         </div>
         <form v-if="editing" class="workbench-editor" @submit.prevent="saveModel">
-          <h3>{{t(model.id?'workbenchEditModel':'workbenchNewModel')}}</h3>
+          <div class="workbench-editor-heading"><WorkspaceIcon name="code" :size="20" /><div><h3>{{t(model.id?'workbenchEditModel':'workbenchNewModel')}}</h3><p>{{t('workbenchModelFormNote')}}</p></div></div>
           <fieldset :disabled="blocked">
             <label>{{t('workbenchName')}}<input v-model="model.name" maxlength="120" required></label>
             <label>{{t('workbenchProvider')}}<select v-model="model.providerId" required><option v-for="item in snapshot.providers" :key="item.id" :value="item.id">{{item.name}} · {{PROVIDER_NAMES[item.kind]}}</option></select></label>
@@ -317,12 +345,13 @@ onUnmounted(()=>{disposed=true;++epoch;clearSecret();closeQuick()})
           <div class="actions"><button class="primary" :disabled="blocked || !model.name.trim() || !model.providerId || (isNativeModel&&!model.model.trim())">{{t('workbenchSave')}}</button><button type="button" :disabled="busy" @click="resetEditing">{{t('cancel')}}</button></div>
         </form>
       </section>
-      <section v-else class="workbench-grid" :class="{'workbench-editing':editing}" role="tabpanel" :aria-label="t('workbenchTemplates')">
+      <section v-else :id="tabId+'-panel-templates'" class="workbench-grid" :class="{'workbench-editing':editing}" role="tabpanel" :aria-labelledby="tabId+'-templates'">
         <div class="workbench-list">
           <button class="primary" :disabled="blocked || !snapshot.models.length" @click="editTemplate()">{{t('workbenchNewTemplate')}}</button>
           <p v-if="!snapshot.models.length" class="muted">{{t('workbenchNoModel')}}</p>
-          <div v-if="!snapshot.templates.length" class="workbench-empty">{{t('workbenchNoTemplates')}}</div>
-          <article v-for="item in snapshot.templates" :key="item.id" class="workbench-card" :class="{active:editing&&template.id===item.id}" :data-template-id="item.id">
+          <div v-if="!snapshot.templates.length" class="workbench-empty"><WorkspaceIcon name="agents" :size="28" /><p>{{t('workbenchNoTemplates')}}</p></div>
+          <div v-else-if="!visibleTemplates.length" class="workbench-empty"><WorkspaceIcon name="search" :size="26" /><p>{{t('workbenchNoMatches')}}</p><button type="button" @click="clearSearch">{{t('workbenchClearSearch')}}</button></div>
+          <article v-for="item in visibleTemplates" :key="item.id" class="workbench-card" :class="{active:editing&&template.id===item.id}" :data-template-id="item.id">
             <div class="section-title"><h3>{{item.name}}</h3><span class="pill neutral">{{policyName(item.approvalPolicy)}}</span></div>
             <p>{{modelName(item.modelId)}}</p><p class="muted">{{item.instructions.slice(0,180)}}{{item.instructions.length>180?'…':''}}</p>
             <details><summary>{{t('workbenchIdentity')}}</summary><code>{{item.runtimeId}}</code></details>
@@ -331,7 +360,7 @@ onUnmounted(()=>{disposed=true;++epoch;clearSecret();closeQuick()})
           <p v-if="!hasProject" class="muted">{{t('workbenchSelectProject')}}</p>
         </div>
         <form v-if="editing" class="workbench-editor" @submit.prevent="saveTemplate">
-          <h3>{{t(template.id?'workbenchEditTemplate':'workbenchNewTemplate')}}</h3>
+          <div class="workbench-editor-heading"><WorkspaceIcon name="agents" :size="20" /><div><h3>{{t(template.id?'workbenchEditTemplate':'workbenchNewTemplate')}}</h3><p>{{t('workbenchTemplateFormNote')}}</p></div></div>
           <fieldset :disabled="blocked">
             <label>{{t('workbenchName')}}<input v-model="template.name" maxlength="120" required></label>
             <label>{{t('workbenchModel')}}<select v-model="template.modelId" required @change="template.approvalPolicy='ASK'"><option v-for="item in snapshot.models" :key="item.id" :value="item.id">{{item.name}} · {{providerName(item.providerId)}}</option></select></label>

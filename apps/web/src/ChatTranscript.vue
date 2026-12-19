@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import type { ExecutionEvent } from './api'
 import { usePreferences, formatDate } from './preferences'
 import { chatMessages } from './chatMessages'
@@ -94,15 +94,17 @@ function toolLabel(value:string) {
   return known[value.toLowerCase()] ?? (value || labels.toolUnknown)
 }
 const copied = ref<{id:string; ok:boolean}>()
-watch(() => props.events[0]?.runId ?? props.prompt, () => { copied.value = undefined })
+let copyEpoch = 0
+watch([() => props.runId, () => props.events[0]?.runId, () => props.prompt], () => { ++copyEpoch; copied.value = undefined })
+onUnmounted(() => { ++copyEpoch })
 async function copyMessage(id:string, value:string) {
-  const identity = props.events[0]?.runId ?? props.prompt
+  const epoch = ++copyEpoch
   copied.value = undefined
   try {
     await navigator.clipboard.writeText(value)
-    if (identity === (props.events[0]?.runId ?? props.prompt)) copied.value = {id, ok:true}
+    if (epoch === copyEpoch) copied.value = {id, ok:true}
   } catch {
-    if (identity === (props.events[0]?.runId ?? props.prompt)) copied.value = {id, ok:false}
+    if (epoch === copyEpoch) copied.value = {id, ok:false}
   }
 }
 </script>
@@ -124,8 +126,8 @@ async function copyMessage(id:string, value:string) {
       <article class="chat-message chat-user">
         <header class="chat-message-header">
           <span class="chat-speaker">{{t('chatYou')}}</span>
-          <button type="button" class="chat-copy-message" :aria-label="copy.copyMessage" :title="copy.copyMessage" @click="copyMessage('prompt', prompt)">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="7" y="7" width="9" height="10" rx="2"/><path d="M12 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/></svg>
+          <button type="button" class="chat-copy-message" :class="{'is-copied':copied?.id==='prompt'&&copied.ok}" :aria-label="copy.copyMessage" :title="copy.copyMessage" @click="copyMessage('prompt', prompt)">
+            <svg v-if="copied?.id==='prompt'&&copied.ok" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg><svg v-else viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="7" y="7" width="9" height="10" rx="2"/><path d="M12 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/></svg>
           </button>
         </header>
         <div class="chat-user-text">{{prompt}}</div>
@@ -139,8 +141,8 @@ async function copyMessage(id:string, value:string) {
             <span class="chat-avatar" aria-hidden="true">EX</span>
             <span class="chat-speaker">{{t('chatAssistant')}}</span>
             <time :datetime="entry.timestamp">{{formatDate(entry.timestamp)}}</time>
-            <button type="button" class="chat-copy-message" :aria-label="copy.copyMessage" :title="copy.copyMessage" @click="copyMessage(entry.id, entry.text)">
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="7" y="7" width="9" height="10" rx="2"/><path d="M12 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/></svg>
+            <button type="button" class="chat-copy-message" :class="{'is-copied':copied?.id===entry.id&&copied.ok}" :aria-label="copy.copyMessage" :title="copy.copyMessage" @click="copyMessage(entry.id, entry.text)">
+              <svg v-if="copied?.id===entry.id&&copied.ok" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg><svg v-else viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="7" y="7" width="9" height="10" rx="2"/><path d="M12 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/></svg>
             </button>
           </header>
           <div class="chat-message-body">
@@ -154,7 +156,7 @@ async function copyMessage(id:string, value:string) {
             <span class="chat-tool-symbol" aria-hidden="true">
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.5" y="3.5" width="15" height="13" rx="3"/><path d="m6 7 3 3-3 3m5 0h3"/></svg>
             </span>
-            <b>{{entry.tool || copy.tool}}</b>
+            <b :title="entry.tool || copy.tool">{{entry.tool || copy.tool}}</b>
             <span class="chat-tool-state" :title="entry.status">{{toolLabel(entry.status)}}</span>
             <svg class="chat-tool-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m7 4 6 6-6 6"/></svg>
           </summary>
@@ -162,7 +164,7 @@ async function copyMessage(id:string, value:string) {
             <div class="chat-tool-metadata"><span>{{copy.toolRecordedState}} · <code>{{entry.status || copy.toolUnknown}}</code></span><time :datetime="entry.timestamp">{{formatDate(entry.timestamp)}}</time></div>
             <p v-if="stopped && toolTone(entry.status)==='working'" class="chat-tool-state-note">{{copy.toolStateNote}}</p>
             <template v-if="entry.detail"><h4>{{copy.toolDetails}}</h4><pre tabindex="0">{{entry.detail}}</pre></template>
-            <template v-if="entry.output"><h4>{{t('chatOutput')}}</h4><pre tabindex="0">{{entry.output}}</pre></template>
+            <template v-if="entry.output"><div class="chat-tool-output-heading"><h4>{{t('chatOutput')}}</h4><button type="button" :aria-label="copy.copyOutput" @click="copyMessage('output:'+entry.id,entry.output)">{{copied?.id==='output:'+entry.id&&copied.ok?t('chatCopied'):copy.copyOutput}}</button></div><pre tabindex="0" :aria-label="t('chatOutput')">{{entry.output}}</pre><p v-if="copied?.id==='output:'+entry.id" class="chat-copy-feedback" role="status">{{copied.ok?t('chatCopied'):t('chatCopyFailed')}}</p></template>
             <p v-if="entry.exitCode!==null && entry.exitCode!==undefined" class="chat-tool-exit">{{t('chatExit')}}: <code>{{entry.exitCode}}</code></p>
             <p v-if="entry.truncated" class="chat-tool-truncated">{{t('chatTruncated')}}</p>
           </div>

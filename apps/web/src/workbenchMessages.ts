@@ -1,5 +1,10 @@
 export const workbenchMessages = {
   en: {
+    workbenchSearch:'Search configurations', workbenchSearchPlaceholder:'Search by name, model or provider', workbenchClearSearch:'Clear search', workbenchNoMatches:'No configurations match this search.',
+    workbenchProvidersHint:'Connect a model API or a coding agent installed on this computer.', workbenchModelsHint:'Choose the model, execution budgets and optional cost rates.', workbenchTemplatesHint:'Keep reusable instructions and approval policies together.',
+    workbenchAgentLabel:'Agent', workbenchModelLabel:'Model', workbenchServiceLabel:'Service', workbenchExAgentBinding:'Host-configured EX Agent', workbenchExAgentBindingNote:'The EX Agent service supplies the model and profile. This connection is configured on the host.',
+    workbenchProviderFormNote:'Connection and credentials', workbenchModelFormNote:'Model and execution limits', workbenchTemplateFormNote:'Instructions and approval policy',
+    preferencesLanguageHint:'Used throughout the workspace.', preferencesThemeHint:'Applied immediately to every view.', preferencesSystemHint:'Follows your system preference.',
     workbenchCliPath:'Executable path',workbenchCliReady:'Local readiness check passed',
     workbenchQuickAdd:'Add Agent', workbenchQuickIntro:'Connect an installed coding agent or API in one step.', workbenchQuickLocal:'Installed coding agents', workbenchQuickConfigured:'Already configured', workbenchQuickDefaultModel:'Add default model', workbenchQuickInstall:'Add detected agent', workbenchQuickCliNote:'Uses the detected executable and its default model. Sign in through the official CLI if needed; detection does not prove account access.', workbenchQuickApi:'Connect an API model', workbenchQuickCustom:'Custom compatible API', workbenchQuickCustomModel:'Custom model identifier', workbenchQuickKeyNote:'Keys are stored encrypted. A built-in preset may use its official environment variable instead.', workbenchQuickModelNote:'Suggested models are presets, not an account-specific availability check. Test the runtime before use.', workbenchQuickSave:'Add provider and model', workbenchAdvanced:'Advanced settings', workbenchTimeouts:'Timeout settings',
     workbench: 'Agent workbench', workbenchIntro: 'Configure providers, models and reusable agents for this installation.',
@@ -58,6 +63,11 @@ export const workbenchMessages = {
     chatProfileNote: 'Model and policy are pinned when this session is created.', chatSaveFailed: 'The operation could not be confirmed. Check the current state before trying again.'
   },
   zh: {
+    workbenchSearch:'搜索配置', workbenchSearchPlaceholder:'按名称、模型或供应商搜索', workbenchClearSearch:'清除搜索', workbenchNoMatches:'没有找到匹配的配置。',
+    workbenchProvidersHint:'连接模型 API，或添加已安装在本机的编程 Agent。', workbenchModelsHint:'选择模型，设置执行预算与可选的费用估算。', workbenchTemplatesHint:'集中保存可复用的指令与审批策略。',
+    workbenchAgentLabel:'Agent', workbenchModelLabel:'模型', workbenchServiceLabel:'服务', workbenchExAgentBinding:'宿主配置的 EX Agent', workbenchExAgentBindingNote:'模型与配置由 EX Agent 服务提供，此连接在宿主中配置。',
+    workbenchProviderFormNote:'连接与凭据', workbenchModelFormNote:'模型与执行限制', workbenchTemplateFormNote:'指令与审批策略',
+    preferencesLanguageHint:'用于工作区中的所有界面。', preferencesThemeHint:'立即应用于所有页面。', preferencesSystemHint:'跟随系统偏好。',
     workbenchCliPath:'可执行程序路径',workbenchCliReady:'本机就绪检查通过',
     workbenchQuickAdd:'添加 Agent', workbenchQuickIntro:'一步连接已安装的编程 Agent 或 API 模型。', workbenchQuickLocal:'本机编程 Agent', workbenchQuickConfigured:'已配置', workbenchQuickDefaultModel:'添加默认模型', workbenchQuickInstall:'添加已检测 Agent', workbenchQuickCliNote:'使用检测到的程序和默认模型。需要登录时使用官方 CLI；检测到程序不代表账号已经可用。', workbenchQuickApi:'连接 API 模型', workbenchQuickCustom:'自定义兼容 API', workbenchQuickCustomModel:'自定义模型标识', workbenchQuickKeyNote:'密钥加密保存。内置供应商也可以使用其官方环境变量。', workbenchQuickModelNote:'模型列表是预设，并非当前账号的可用模型列表。使用前请检查运行时。', workbenchQuickSave:'添加供应商和模型', workbenchAdvanced:'高级设置', workbenchTimeouts:'超时设置',
     workbench: 'Agent 工作台', workbenchIntro: '为本机配置供应商、模型与可重复使用的 Agent。',

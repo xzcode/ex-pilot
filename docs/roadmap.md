@@ -1,5 +1,14 @@
 # Development roadmap
 
+## Current interface refresh
+
+The 2026-12-19 UI follow-up unifies the existing workspace and remote supervision screens, improves
+Agent selection, composer/navigation/approval visibility, settings filtering and keyboard/modal focus.
+It uses the existing EX Agent API adapter without changing execution authority. See the
+[interface guide](interface-refresh.md) and [exact verification status](verification/interface-refresh.md).
+The historical M17 first-slice results below retain their own source and scope.
+
+
 ## Current M17 workspace UI redesign — first slice scoped gates passed
 
 The user approved starting M17 on 2026-12-04 after installing the desktop preview, and also

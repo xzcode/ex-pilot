@@ -2,6 +2,9 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { get } from './api'
 import { usePreferences } from './preferences'
+import WorkspaceIcon from './WorkspaceIcon.vue'
+import brandIcon from '../../../assets/ex-brand/icon.png'
+import { useDialogFocus } from './dialogFocus'
 
 interface ProductInfo {
   product: string; version: string; milestone: string; channel: string; buildRevision: string;
@@ -12,6 +15,7 @@ interface ProductInfo {
 const emit = defineEmits<{close:[]}>()
 const { t } = usePreferences()
 const dialog = ref<HTMLDialogElement>(), info = ref<ProductInfo>()
+const {keepFocus}=useDialogFocus(dialog)
 const loading = ref(false), failed = ref(false), copied = ref(false), copyFailed = ref(false)
 const abort = new AbortController()
 let disposed = false
@@ -47,27 +51,13 @@ async function copy() {
   try { await navigator.clipboard.writeText(captured); if (!disposed && captured === summary.value && !loading.value && !failed.value) copied.value = true }
   catch { if (!disposed && captured === summary.value && !loading.value && !failed.value) copyFailed.value = true }
 }
-function keepFocusInDialog(event: KeyboardEvent) {
-  if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey || !dialog.value?.open) return
-  // Native modality makes the page inert, but boundary Tab navigation can still leave the dialog.
-  const controls = Array.from(dialog.value.querySelectorAll<HTMLElement>('button, summary, [tabindex]'))
-    .filter(element => element.tabIndex >= 0 && !element.matches(':disabled')
-      && element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden')
-  const first = controls[0], last = controls.at(-1)
-  if (!first || !last) return
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault(); last.focus()
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault(); first.focus()
-  }
-}
-onMounted(() => { dialog.value?.showModal(); void refresh() })
-onUnmounted(() => { disposed = true; abort.abort(); dialog.value?.close() })
+onMounted(() => { void refresh() })
+onUnmounted(() => { disposed = true; abort.abort() })
 </script>
 
 <template>
-  <dialog ref="dialog" class="about-dialog" aria-labelledby="about-title" aria-describedby="about-note" @keydown="keepFocusInDialog" @close="emit('close')">
-    <header class="about-heading"><div><p class="eyebrow">EX Pilot</p><h2 id="about-title">{{t('aboutTitle')}}</h2></div><button type="button" :aria-label="t('aboutClose')" autofocus @click="dialog?.close()">{{t('close')}}</button></header>
+  <dialog ref="dialog" class="about-dialog" aria-labelledby="about-title" aria-describedby="about-note" :aria-busy="loading" @keydown="keepFocus" @close="emit('close')">
+    <header class="about-heading"><div class="about-brand"><img :src="brandIcon" width="48" height="48" alt=""><div><p class="eyebrow">EX Pilot</p><h2 id="about-title">{{t('aboutTitle')}}</h2></div></div><button type="button" class="icon-button" :aria-label="t('aboutClose')" autofocus @click="dialog?.close()"><WorkspaceIcon name="close" /></button></header>
     <p id="about-note" class="muted">{{t('aboutNote')}}</p>
     <p v-if="loading" class="about-status muted" role="status">{{t('busy')}}</p>
     <p v-if="failed" class="about-status about-error" role="alert">{{t('aboutLoadFailed')}}</p>
@@ -91,3 +81,15 @@ onUnmounted(() => { disposed = true; abort.abort(); dialog.value?.close() })
     <div class="about-actions"><button type="button" class="primary" :disabled="!info || loading || failed" @click="copy">{{t('aboutCopy')}}</button><button type="button" :disabled="loading" @click="refresh">{{t('refresh')}}</button></div>
   </dialog>
 </template>
+<style scoped>
+.about-brand{display:flex;align-items:center;gap:14px;min-width:0}
+.about-brand img{flex:none;object-fit:contain}
+.about-brand h2{margin-top:4px}
+.about-facts{padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--input);row-gap:14px}
+.about-facts code{font-size:11px;line-height:1.6}
+.about-actions{padding-top:18px;border-top:1px solid var(--line)}
+.about-actions button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px}
+.about-summary{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--input)}
+.about-summary summary{color:var(--ink)}
+@media(max-width:560px){.about-brand img{width:40px;height:40px}.about-brand{gap:10px}.about-facts{padding:12px}.about-actions{flex-wrap:wrap}}
+</style>

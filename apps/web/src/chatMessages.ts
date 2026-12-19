@@ -1,6 +1,8 @@
 export const chatMessages = {
   en: {
     copyMessage: 'Copy message',
+    copyOutput: 'Copy output',
+    wrapCode: 'Wrap lines',
     queued: 'Queued',
     queuedNote: 'Waiting for an available agent.',
     running: 'Working',
@@ -37,6 +39,8 @@ export const chatMessages = {
   },
   zh: {
     copyMessage: '复制消息',
+    copyOutput: '复制输出',
+    wrapCode: '自动换行',
     queued: '排队中',
     queuedNote: '等待可用的 Agent。',
     running: '正在执行',

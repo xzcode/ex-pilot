@@ -22,6 +22,24 @@ and standardized desktop download names. The [branding verification record](docs
 tracks the follow-up source separately from the original M12 acceptance below. Existing installation
 identifiers and data paths remain compatible; internal installer names may still use Execvori EX.
 
+## Interface and interaction refresh
+
+The shared workspace now uses clearer typography, consistent cards and controls, stronger active
+navigation, and coordinated pure-black, gray, white and soft-white themes. Conversation and file
+review have direct project shortcuts. The composer separates Agent selection, input tools and
+submission; its text area grows with the draft. A visible approval notice leads to the exact
+request without deciding it.
+
+Agent settings add local search, keyboard tab navigation and a focused editor. Dialogs keep keyboard
+focus inside the active sheet and return it on close. Chat supports message, code and tool-output
+copying plus explicit code wrapping. The remote supervision page has a reviewed pairing-code
+reveal control and mobile shortcuts between task lists and details. Startup, workspace files,
+workflow, engineering, memory, Worker, access and team pages share the same visual language.
+
+EX Agent's model connection remains host-configured; its picker identifies the service binding
+instead of implying browser-side model configuration. See the [interface guide](docs/interface-refresh.md)
+and [verification record](docs/verification/interface-refresh.md) for scope and actual acceptance.
+
 ## Current M17: first workspace UI slice
 
 M17's first workspace slice is merged through [PR #22](https://github.com/xzcode/ex-pilot/pull/22),
@@ -40,11 +58,12 @@ The macOS icon export removes the extra inset around the existing brand artwork.
 window hides its title text while retaining the system title-bar drag surface and window buttons.
 Actual Dock appearance, title-bar interaction and Gatekeeper behavior still need acceptance on the user's Mac.
 
-This is an initial UI delivery, **not completion of M17.1–M17.10**. Attachment upload, a workspace
-file tree/full diff editor and an interactive PTY terminal are not implemented. Output files remain
-recorded task artifacts, and the activity view shows execution events. The next product priorities
-are workspace files/diff review, reviewed attachments and interactive terminal support; see the
-[roadmap](docs/roadmap.md).
+The first-slice acceptance below retains its historical scope, **not completion of M17.1–M17.10**.
+Subsequent workspace increments provide scoped file browsing, guarded text editing, Git revision
+comparison, session attachments and explicitly reviewed document/image input. An interactive PTY
+terminal remains open. Output files are recorded task artifacts, while the activity view displays
+execution events. See the [workspace guide](docs/m17-workspace.md),
+[attachment guide](docs/m17-attachment-storage.md) and [roadmap](docs/roadmap.md).
 
 The accepted first-slice package source and embedded revision are
 [`e3042df5be723540256df40cb693120043c8341d`](https://github.com/xzcode/ex-pilot/commit/e3042df5be723540256df40cb693120043c8341d).

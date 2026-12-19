@@ -1,5 +1,7 @@
 export const accessMessages = {
   en: {
+    accessShowCode:'Show code', accessNavigation:'Projects, sessions and tasks', accessViewTask:'View task details', accessBackToTasks:'Back to task list',
+    accessBootHint:'Connecting to your workspace.', accessBootRetryHint:'Check that the local service or remote console is available, then retry.',
     accessSigningOut:'Signing out…',
     accessTitle:'Remote access', accessSubtitle:'Supervise tasks from your other devices', accessLocalNote:'Pair a device with specific projects and permissions. Device access can be revoked here at any time.',
     accessGateway:'Remote console', accessDisabled:'Enable the HTTPS remote console in server configuration to pair a device.', accessOrigin:'Console address', accessOpen:'Open remote console',
@@ -15,6 +17,8 @@ export const accessMessages = {
     accessAuditRequested:'Requested', accessAuditSucceeded:'Succeeded', accessAuditDenied:'Denied', accessAuditFailed:'Failed', accessAuditCompleted:'Completed', accessRequestFresh:'Use a fresh pairing code from the local console.', accessCopy:'Copy code', accessHide:'Hide code', accessCopied:'Code copied', accessInviteExpires:'Pair before', accessConfirmDeny:'Deny this exact approval request?', accessConfirmApprove:'Approve only the exact request shown below?', accessConfirmCancel:'Request cancellation of this task?'
   },
   zh: {
+    accessShowCode:'显示配对码', accessNavigation:'项目、会话与任务', accessViewTask:'查看任务详情', accessBackToTasks:'返回任务列表',
+    accessBootHint:'正在连接你的工作区。', accessBootRetryHint:'确认本地服务或远程控制台可用后重试。',
     accessSigningOut:'正在退出…',
     accessTitle:'远程访问', accessSubtitle:'在其他设备上监督任务', accessLocalNote:'为设备选择可访问的项目与权限。你可以随时在此撤销设备访问。',
     accessGateway:'远程控制台', accessDisabled:'请在服务端配置中启用 HTTPS 远程控制台，再配对设备。', accessOrigin:'控制台地址', accessOpen:'打开远程控制台',
