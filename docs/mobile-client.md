@@ -65,7 +65,7 @@ the corresponding server action. Server tasks keep running when the app is close
 
 | Target | Required runtime/toolchain | Development output |
 | --- | --- | --- |
-| Android | Android 8/API 26 or newer, system WebView 111 or newer; compile/target SDK 36, Build Tools 35.0.0, JDK 17, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.10 | Installable development/debug APK, signed by a CI development certificate |
+| Android | Android 8/API 26 or newer, system WebView 111 or newer; compile/target SDK 36, Build Tools 35.0.0, JDK 17, Gradle 8.13, AGP 8.13.2, Kotlin 2.3.10, AndroidX Activity 1.13.0 | Installable development/debug APK, signed by a CI development certificate |
 | iOS | iOS 16.4 or newer; current runner Xcode/SDK version is recorded by CI | Simulator `.app` ZIP and unsigned device `.xcarchive` ZIP |
 
 The Android package is a preview, not a production signing identity or Play Store release. CI checks
@@ -129,6 +129,9 @@ revision. Its jobs execute the following gates rather than treating source prese
 - Evidence is uploaded separately from successful development packages. A failed gate does not
   produce a successful package artifact. Archive manifests distinguish Simulator and unsigned
   device builds and do not claim production signing.
+- Both download artifacts contain the repository's original `LICENSE` and `NOTICE`. Android also
+  preserves embedded license/notice files from the actual resolved runtime AAR/JAR archives,
+  including nested AAR jars, with archive and retained-file hashes in `third-party-notices/manifest.json`.
 
 Read the actual workflow result and artifact manifest for completed verification. These native
 smokes do not pair with a live provider or establish a phone-to-server authenticated task flow.
@@ -141,6 +144,8 @@ WAN availability, physical-device interaction and app-store signing each retain 
 - [Kotlin Gradle and AGP compatibility](https://kotlinlang.org/docs/gradle-configure-project.html)
 - [Android WebView URI validation](https://developer.android.com/privacy-and-security/risks/unsafe-uri-loading)
 - [Android WebViewClient TLS handling](https://developer.android.com/reference/android/webkit/WebViewClient)
+- [AndroidX Activity releases](https://developer.android.com/jetpack/androidx/releases/activity)
+- [Android compatible predictive back navigation](https://developer.android.com/guide/navigation/custom-back/predictive-back-gesture)
 - [Apple WKWebView navigation](https://developer.apple.com/documentation/webkit/wknavigationdelegate)
 - [Apple WKWebsiteDataStore](https://developer.apple.com/documentation/webkit/wkwebsitedatastore)
 - [Apple Vision text recognition](https://developer.apple.com/documentation/vision/vnrecognizetextrequest)

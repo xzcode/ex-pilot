@@ -1,14 +1,12 @@
 package com.exzone.pilot.mobile
 
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
 import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
 import android.net.http.SslError
-import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -38,12 +36,12 @@ import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import java.io.ByteArrayInputStream
 
 /** Native connection management around the server's same-origin, scoped mobile workspace. */
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
     private lateinit var store: ConnectionStore
     private lateinit var root: LinearLayout
     private lateinit var content: FrameLayout
@@ -57,7 +55,6 @@ class MainActivity : Activity() {
     private var changing = false
     private var generation = 0L
     private val dialogs = mutableMapOf<Dialog, () -> Unit>()
-    private var backCallback: OnBackInvokedCallback? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,10 +69,9 @@ class MainActivity : Activity() {
         content = FrameLayout(this)
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
-        if (Build.VERSION.SDK_INT >= 33) {
-            backCallback = OnBackInvokedCallback { goBack() }
-            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback!!)
-        }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = goBack()
+        })
         showConnections()
     }
 
@@ -388,14 +384,10 @@ class MainActivity : Activity() {
         else finish()
     }
 
-    @Deprecated("Pre-Android 13 fallback")
-    override fun onBackPressed() = goBack()
-
     override fun onPause() { cancelDialogs(); webView?.onPause(); CookieManager.getInstance().flush(); super.onPause() }
     override fun onResume() { super.onResume(); webView?.onResume() }
     override fun onDestroy() {
         ++generation
-        if (Build.VERSION.SDK_INT >= 33) backCallback?.let(onBackInvokedDispatcher::unregisterOnBackInvokedCallback)
         cancelDialogs(); disposeBrowser(); super.onDestroy()
     }
 }

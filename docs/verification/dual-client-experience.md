@@ -157,6 +157,42 @@ has separate [core](https://github.com/xzcode/ex-pilot/actions/runs/50475453574)
 
 This candidate's individual successes do not replace the subsequent complete source gate.
 
+### Fourth candidate CI findings
+
+Candidate [`7e24b0502cc13ba9db2e05b8256c9149940b5215`](https://github.com/xzcode/ex-pilot/commit/7e24b0502cc13ba9db2e05b8256c9149940b5215)
+has [core](https://github.com/xzcode/ex-pilot/actions/runs/50477580549),
+[desktop](https://github.com/xzcode/ex-pilot/actions/runs/50477580677) and
+[mobile](https://github.com/xzcode/ex-pilot/actions/runs/50477580505) evidence.
+
+- The complete browser run passed 45 of 46 cases. Both real-HTTPS remote flows and all seven
+  client-state cases passed, including task creation, reviewed follow-up, original conversation
+  text on another device, unknown-outcome recovery and the short mobile viewport. Sidebar
+  navigation and both finder hint-layout checks also passed. The remaining About-theme loop
+  still expected schema 14 at a second location; it is corrected to 15, and the browser test tree
+  was searched for other stale schema expectations.
+- Visual review confirmed the finder hints are fully visible. The remote screenshots exposed
+  inherited column layout in the search label and compact toolbar; the follow-up explicitly
+  preserves their intended horizontal layout and checks the actual element geometry.
+- Android passed all seven unit tests and generated the actual APK. Lint rejected the legacy
+  back-press override under the current target SDK. The follow-up uses AndroidX
+  `OnBackPressedDispatcher` with the existing navigation/cancel behavior and retains lint.
+  The exact Google Maven Activity 1.13.0 AAR declares compile SDK 36, extension 0, minimum AGP
+  8.9.1 and minimum Android API 23, compatible with this project's 36 / 8.13.2 / 26 settings.
+  Resolved runtime archive licenses and repository legal files are retained with the packages.
+- iOS compiled the Vision checker and passed its English two-frame visual gate. The Chinese
+  gate failed after 18 frames. Direct inspection of the late original frame showed the complete
+  brand image and title: the mixed-language recognizer returned the exact `EX Pilot` text with
+  confidence 0.5 against a 0.6 requirement. The earlier inference of a persistent application
+  rendering defect was incorrect. The follow-up recognizes the fixed Latin brand in a separate
+  English request while retaining Chinese recognition for localized controls. Confidence,
+  location/size, consecutive-frame and time requirements remain unchanged; both raw OCR results
+  are retained. The failed job is not retroactively counted as passed.
+
+All four desktop jobs passed at this candidate's own source. The Windows core job also passed its
+complete Java stage after the authorization repair; remaining in-progress core stages are not
+counted as complete successes if canceled by the follow-up. The subsequent complete candidate
+retains its own results; these outcomes are not substituted for later source acceptance.
+
 The fresh local workspace initially lacked a JDK/compiler. The restored toolchain uses the matching
 signed Debian `openjdk-21-jdk-headless` package, version `21.0.13.1+2-1~deb13u1`, SHA-256
 `25eb699c7897c0cd4c03460723c0e7d0b5a0faeb762628fce069bc452c1567d0`, and the checked-in Maven wrapper.

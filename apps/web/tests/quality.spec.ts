@@ -193,7 +193,7 @@ test('local product information is fetched on demand, copies only declared metad
     await checkTheme(page)
     await about.click()
     dialog = page.getByRole('dialog',{name:'About EX Pilot',exact:true})
-    await expect(dialog.locator('[data-info="data"]')).toContainText('v14')
+    await expect(dialog.locator('[data-info="data"]')).toContainText('v15')
     await checkAboutControls(dialog)
     await page.screenshot({path:test.info().outputPath('m11-about-en-' + theme + '.png'),fullPage:true})
     await page.keyboard.press('Escape')

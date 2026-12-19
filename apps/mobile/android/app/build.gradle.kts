@@ -1,8 +1,33 @@
+import groovy.json.JsonOutput
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.OutputFile
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+}
+
+abstract class ExportRuntimeArtifacts : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.ABSOLUTE)
+    abstract val runtimeFiles: ConfigurableFileCollection
+
+    @get:OutputFile
+    abstract val inventoryFile: RegularFileProperty
+
+    @TaskAction
+    fun export() {
+        val output = inventoryFile.get().asFile
+        output.parentFile.mkdirs()
+        output.writeText(JsonOutput.toJson(runtimeFiles.files.sortedBy { it.name }.map { it.absolutePath }))
+    }
 }
 
 val revision = providers.environmentVariable("EX_PILOT_BUILD_REVISION").orElse("development").get()
@@ -35,4 +60,12 @@ kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
-dependencies { testImplementation("junit:junit:4.13.2") }
+dependencies {
+    implementation("androidx.activity:activity:1.13.0")
+    testImplementation("junit:junit:4.13.2")
+}
+
+tasks.register<ExportRuntimeArtifacts>("exportDebugRuntimeArtifacts") {
+    runtimeFiles.from(configurations.named("debugRuntimeClasspath"))
+    inventoryFile.set(layout.buildDirectory.file("reports/runtime-artifacts.json"))
+}

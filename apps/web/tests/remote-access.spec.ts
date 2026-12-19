@@ -59,6 +59,17 @@ async function detailPage(page:Page,name:'Conversation'|'Results'|'Activity') {
   await navigation.getByRole('button',{name,exact:true}).click()
   await expect(page.locator('.remote-console')).toHaveAttribute('data-pane',name.toLowerCase())
 }
+async function checkTaskSearchLayout(page:Page) {
+  const row = page.locator('.remote-search')
+  await expect(row).toBeVisible()
+  const layout = await row.evaluate(element => {
+    const icon = element.querySelector('svg')!.getBoundingClientRect()
+    const input = element.querySelector('input')!.getBoundingClientRect()
+    return {iconRight:icon.right,inputLeft:input.left,centerDifference:Math.abs(icon.top+icon.height/2-input.top-input.height/2)}
+  })
+  expect(layout.inputLeft).toBeGreaterThanOrEqual(layout.iconRight)
+  expect(layout.centerDifference).toBeLessThanOrEqual(2)
+}
 async function connect(page:Page,token:string) {
   await page.goto(remote)
   await expect(page.getByRole('heading',{name:'Connect this device',exact:true})).toBeVisible()
@@ -346,6 +357,13 @@ test('a granted mobile device creates and reviews real tasks, keeps unknown subm
   // A short WebView content area, comparable to space remaining around native chrome/keyboard.
   await phone.setViewportSize({width:390,height:448})
   await expect(phone.locator('.remote-console')).toHaveClass(/remote-compact/)
+  const header = await phone.locator('.remote-topbar').evaluate(element => {
+    const brand = element.querySelector('.brand')!.getBoundingClientRect()
+    const tools = element.querySelector('.top-tools')!.getBoundingClientRect()
+    return {brandRight:brand.right,toolsLeft:tools.left,centerDifference:Math.abs(brand.top+brand.height/2-tools.top-tools.height/2)}
+  })
+  expect(header.toolsLeft).toBeGreaterThanOrEqual(header.brandRight)
+  expect(header.centerDifference).toBeLessThanOrEqual(2)
   await phone.getByLabel('Task instructions',{exact:true}).scrollIntoViewIfNeeded()
   await expect(phone.getByLabel('Task instructions',{exact:true})).toBeInViewport({ratio:1})
   await expect(phone.getByRole('button',{name:'Start task',exact:true})).toBeInViewport({ratio:1})
@@ -403,6 +421,7 @@ test('a granted mobile device creates and reviews real tasks, keeps unknown subm
   expect(modelRequests).toHaveLength(1)
 
   await tasksPage(phone)
+  await checkTaskSearchLayout(phone)
   await phone.getByLabel('Search tasks on this page',{exact:true}).fill('no matching task')
   await expect(phone.locator('.remote-runs')).toContainText('No tasks match these filters.')
   await phone.getByRole('button',{name:'Clear task search',exact:true}).click()
@@ -457,6 +476,7 @@ test('a granted mobile device creates and reviews real tasks, keeps unknown subm
   await tasksPage(phone)
   await expect(phone.locator('.remote-runs [data-run="' + next.run.id + '"] b')).toHaveText(nextPrompt)
   await phone.getByRole('combobox',{name:/^(Language|语言)$/}).selectOption('zh')
+  await checkTaskSearchLayout(phone)
   await phone.screenshot({path:test.info().outputPath('dual-client-mobile-tasks-zh.png'),fullPage:true})
 
   const webInvitation = await local<AccessCode>('/access/invitations',{name:'Web reviewer',role:'VIEWER',projectIds:[project.id],ttlSeconds:600,sessionSeconds:3600})
@@ -470,6 +490,7 @@ test('a granted mobile device creates and reviews real tasks, keeps unknown subm
   await expect(web.locator('.remote-runs [data-run="' + next.run.id + '"] b')).toHaveText(nextPrompt)
   await expect(web.getByRole('button',{name:'New task',exact:true})).toBeDisabled()
   await expect(web.getByRole('button',{name:'Review a follow-up',exact:true})).toHaveCount(0)
+  await checkTaskSearchLayout(web)
   await web.screenshot({path:test.info().outputPath('dual-client-web-conversation-en.png'),fullPage:true})
   expect(fixtureErrors).toEqual([])
   expect(errors).toEqual([])
