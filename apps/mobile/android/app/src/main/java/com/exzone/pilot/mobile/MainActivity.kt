@@ -101,12 +101,21 @@ class MainActivity : ComponentActivity() {
         setPadding(dp(16), dp(8), dp(16), dp(8)); setOnClickListener { if (!changing) action() }
     }
 
-    private fun applyNativeTheme() {
-        root.setBackgroundColor(color("#F4F4FA", "#12131D"))
+    private fun applySystemBarAppearance() {
         WindowCompat.getInsetsController(window, root).apply {
             isAppearanceLightStatusBars = !darkTheme
             isAppearanceLightNavigationBars = !darkTheme
         }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && ::root.isInitialized) applySystemBarAppearance()
+    }
+
+    private fun applyNativeTheme() {
+        root.setBackgroundColor(color("#F4F4FA", "#12131D"))
+        applySystemBarAppearance()
         fun apply(view: View) {
             // The web workspace owns its own theme and state. Never reload it for a native palette change.
             if (view is WebView) return

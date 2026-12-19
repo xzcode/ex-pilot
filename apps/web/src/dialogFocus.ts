@@ -1,4 +1,4 @@
-import { onMounted, onUnmounted, type Ref } from 'vue'
+import { onBeforeUnmount, onMounted, type Ref } from 'vue'
 
 /** Presentation-only focus handling for native modal dialogs. */
 export function useDialogFocus(dialog: Ref<HTMLDialogElement | undefined>, initialFocus?: () => HTMLElement | null | undefined) {
@@ -8,9 +8,13 @@ export function useDialogFocus(dialog: Ref<HTMLDialogElement | undefined>, initi
     dialog.value?.showModal()
     initialFocus?.()?.focus({preventScroll:true})
   })
-  onUnmounted(() => {
-    if (dialog.value?.open) dialog.value.close()
-    if (previous?.isConnected && !previous.closest('[inert]')) previous.focus({preventScroll:true})
+  onBeforeUnmount(() => {
+    const element=dialog.value, current=document.activeElement
+    // The native close event is queued. A user can already have focused the
+    // composer before that event removes the dialog; keep that newer choice.
+    const restore=!current || current===document.body || !!element?.contains(current)
+    if (element?.open) element.close()
+    if (restore && previous?.isConnected && !previous.closest('[inert]')) previous.focus({preventScroll:true})
   })
 
   function keepFocus(event: KeyboardEvent) {

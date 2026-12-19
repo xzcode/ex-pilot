@@ -200,6 +200,19 @@ has [core](https://github.com/xzcode/ex-pilot/actions/runs/50478994300),
 [desktop](https://github.com/xzcode/ex-pilot/actions/runs/50478994274) and
 [mobile](https://github.com/xzcode/ex-pilot/actions/runs/50478994297) evidence.
 
+All four desktop jobs completed successfully. Linux passed 488 Java tests without failures,
+errors or skips, and 45 of 46 browser cases. Eleven successful remote, finder and About screenshots
+were inspected, including the corrected search/header geometry and complete short-screen composer.
+The remaining image-copy case never sent a task POST. Its trace shows the native attachment dialog
+already closed while its queued close event had not yet unmounted the Vue component. Source review
+found that the late unmount unconditionally restores the attachment button's focus, which can
+interrupt the overlapping composer shortcut. The trace does not itself record focus events.
+The shared focus helper now restores the opener only while focus still belongs to the dialog or
+has fallen to the document body. A newer focus choice is preserved. The existing real-browser
+image-copy flow deterministically exercises that close/unmount interval and checks composer focus,
+zero tasks before the explicit shortcut, one task afterwards and the unchanged original/copy bytes.
+No shortcut replay, extra wait, larger timeout or submission-authority change was added.
+
 Android passed compilation, all seven unit tests, lint, runtime archive export, actual APK identity,
 signature and retained-license verification. The emulator installed and opened the app, but the
 HTTP-address rejection presentation check timed out. The original smoke captured only its initial
@@ -223,6 +236,16 @@ passed Android compilation and seven tests, but lint rejected two duplicate navi
 attributes because those attributes require API 27 while the app supports API 26. Removing only
 those two items leaves the API-26-compatible `WindowInsetsControllerCompat` appearance setting
 in place. Minimum/target SDK, lint and all emulator assertions remain unchanged.
+
+The subsequent isolated source [`7661a64d5569e67e2b78ee4e7bb2946c9ddc7e3d`](https://github.com/xzcode/ex-pilot/commit/7661a64d5569e67e2b78ee4e7bb2946c9ddc7e3d)
+passed the complete Android job in [run 50480329155](https://github.com/xzcode/ex-pilot/actions/runs/50480329155):
+build, seven policy tests, lint, actual package identity/signature and emulator installation/input/
+HTTP-refusal checks. Original screenshots show the rounded native form and persistent inline error;
+the earliest capture has low-contrast status icons that resolve in later captures. The final
+follow-up reapplies the existing system-bar appearance when the attached window gains focus,
+without rebuilding views or touching the Web session. The smoke also leaves the address field
+using a real tap and verifies that the inline error and original inputs remain visible, retaining
+both the original native error-popup image and a separate unobscured error image.
 
 The fresh local workspace initially lacked a JDK/compiler. The restored toolchain uses the matching
 signed Debian `openjdk-21-jdk-headless` package, version `21.0.13.1+2-1~deb13u1`, SHA-256

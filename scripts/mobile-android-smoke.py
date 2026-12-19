@@ -102,8 +102,25 @@ def main() -> None:
         assert not any(item.get("class") == "android.webkit.WebView" for item in tree.iter("node"))
         assert adb("shell", "pidof", APP).strip()
         screenshot(args.output / "android-invalid-address.png")
+        tap(node(tree, "content-desc", "Connection name"))
+        tree = wait_for(lambda view: any(item.get("content-desc") == "Connection name" and item.get("focused") == "true"
+                                        for item in app_nodes(view)),
+                        "the name focus after address rejection", args.output / "06-error-blur-focus.xml")
+        adb("shell", "input", "keyevent", "4")
+        tree = wait_for(lambda view: field_value(view, "Connection name", "Preview")
+                        and field_value(view, "HTTPS address", "http://example.invalid")
+                        and any(item.get("content-desc") == "HTTPS address" and item.get("focused") == "false"
+                                for item in app_nodes(view))
+                        and any("Enter an HTTPS origin" in item.get("text", "")
+                                for window in view.iter("window") if window.get("title") == "EX Pilot"
+                                for item in app_nodes(window)),
+                        "the persistent inline error after leaving the address", args.output / "07-inline-after-blur.xml")
+        assert not any(item.get("class") == "android.webkit.WebView" for item in tree.iter("node"))
+        assert adb("shell", "pidof", APP).strip()
+        screenshot(args.output / "android-inline-after-blur.png")
         result = {"sourceRevision": args.revision, "platform": "android-emulator", "installed": True,
                   "nativeConnectionPage": "passed", "httpAddressRejectedBeforeWebView": "passed",
+                  "inlineErrorPersistsAfterBlur": "passed",
                   "liveProvider": "NOT_RUN", "physicalDevice": "NOT_RUN", "remoteAuthenticatedTask": "NOT_RUN"}
         (args.output / "result.json").write_text(json.dumps(result, indent=2) + "\n")
         print(json.dumps(result))
