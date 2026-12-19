@@ -2,7 +2,7 @@ name: Native mobile clients
 
 on:
   push:
-    branches: [master]
+    branches: [master, 'mobile-acceptance/**']
     paths-ignore:
       - '.github/preview-request.json'
       - 'docs/releases/**'

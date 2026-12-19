@@ -18,28 +18,42 @@ def adb(*arguments: str, timeout: int = 45) -> str:
     return result.stdout
 
 
-def hierarchy() -> ET.Element:
-    adb("shell", "uiautomator", "dump", "/sdcard/ex-pilot-mobile-smoke.xml")
-    return ET.fromstring(adb("shell", "cat", "/sdcard/ex-pilot-mobile-smoke.xml"))
+def hierarchy(evidence: Path) -> ET.Element:
+    # Android's default dump only includes the active window, excluding error popups.
+    adb("shell", "uiautomator", "dump", "--windows", "/sdcard/ex-pilot-mobile-smoke.xml")
+    source = adb("shell", "cat", "/sdcard/ex-pilot-mobile-smoke.xml")
+    evidence.write_text(source)
+    return ET.fromstring(source)
 
 
-def wait_for(predicate, label: str) -> ET.Element:
+def wait_for(predicate, label: str, evidence: Path) -> ET.Element:
     deadline = time.monotonic() + 25
     while time.monotonic() < deadline:
-        tree = hierarchy()
+        tree = hierarchy(evidence)
         if predicate(tree):
+            print("Reached " + label, flush=True)
             return tree
         time.sleep(0.5)
     raise RuntimeError("Native Android UI did not reach " + label)
 
 
+def app_nodes(tree: ET.Element):
+    return (item for item in tree.iter("node") if item.get("package") == APP)
+
+
 def node(tree: ET.Element, key: str, value: str) -> ET.Element:
-    return next(item for item in tree.iter("node") if item.get(key) == value)
+    return next(item for item in app_nodes(tree) if item.get(key) == value)
+
+
+def field_value(tree: ET.Element, description: str, value: str) -> bool:
+    return any(item.get("content-desc") == description and item.get("text") == value
+               for item in app_nodes(tree))
 
 
 def tap(item: ET.Element) -> None:
     numbers = [int(value) for value in re.findall(r"\d+", item.attrib["bounds"])]
     left, top, right, bottom = numbers
+    assert right > left and bottom > top, "Cannot tap an empty or off-screen native node"
     adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
 
 
@@ -61,18 +75,30 @@ def main() -> None:
     adb("install", "-r", str(args.apk.resolve()), timeout=90)
     try:
         adb("shell", "am", "start", "-W", "-n", APP + "/.MainActivity")
-        tree = wait_for(lambda view: any(item.get("content-desc") == "HTTPS address" for item in view.iter("node")), "the connection page")
-        assert any(item.get("text") == "EX Pilot" for item in tree.iter("node"))
+        tree = wait_for(lambda view: any(item.get("content-desc") == "HTTPS address" for item in app_nodes(view)),
+                        "the connection page", args.output / "01-connections.xml")
+        assert any(item.get("text") == "EX Pilot" for item in app_nodes(tree))
         screenshot(args.output / "android-connections.png")
         tap(node(tree, "content-desc", "Connection name"))
         adb("shell", "input", "text", "Preview")
-        tree = hierarchy()
+        tree = wait_for(lambda view: field_value(view, "Connection name", "Preview"),
+                        "the actual name input", args.output / "02-name-entered.xml")
+        screenshot(args.output / "02-name-entered.png")
         tap(node(tree, "content-desc", "HTTPS address"))
         adb("shell", "input", "text", "http://example.invalid")
+        tree = wait_for(lambda view: field_value(view, "Connection name", "Preview")
+                        and field_value(view, "HTTPS address", "http://example.invalid"),
+                        "the actual HTTP address input", args.output / "03-address-entered.xml")
+        screenshot(args.output / "03-address-entered.png")
         adb("shell", "input", "keyevent", "4")
-        tree = wait_for(lambda view: any(item.get("text") == "Save and connect" for item in view.iter("node")), "the connect action")
+        tree = wait_for(lambda view: any(item.get("text") == "Save and connect" for item in app_nodes(view))
+                        and field_value(view, "Connection name", "Preview")
+                        and field_value(view, "HTTPS address", "http://example.invalid"),
+                        "the connect action with the original inputs", args.output / "04-before-connect.xml")
+        screenshot(args.output / "04-before-connect.png")
         tap(node(tree, "text", "Save and connect"))
-        tree = wait_for(lambda view: "Enter an HTTPS origin" in ET.tostring(view, encoding="unicode"), "the HTTP-address rejection")
+        tree = wait_for(lambda view: any("Enter an HTTPS origin" in item.get("text", "") for item in app_nodes(view)),
+                        "the HTTP-address rejection", args.output / "05-http-rejected.xml")
         assert not any(item.get("class") == "android.webkit.WebView" for item in tree.iter("node"))
         assert adb("shell", "pidof", APP).strip()
         screenshot(args.output / "android-invalid-address.png")
@@ -81,6 +107,16 @@ def main() -> None:
                   "liveProvider": "NOT_RUN", "physicalDevice": "NOT_RUN", "remoteAuthenticatedTask": "NOT_RUN"}
         (args.output / "result.json").write_text(json.dumps(result, indent=2) + "\n")
         print(json.dumps(result))
+    except Exception as error:
+        diagnostics = []
+        for capture in [lambda: hierarchy(args.output / "failure.xml"), lambda: screenshot(args.output / "failure.png")]:
+            try:
+                capture()
+            except Exception as capture_error:
+                diagnostics.append(str(capture_error))
+        (args.output / "failure.json").write_text(json.dumps({"sourceRevision": args.revision,
+            "status": "failed", "error": str(error), "diagnosticErrors": diagnostics}, indent=2) + "\n")
+        raise
     finally:
         adb("shell", "am", "force-stop", APP)
 

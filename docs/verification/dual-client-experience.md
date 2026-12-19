@@ -193,6 +193,31 @@ complete Java stage after the authorization repair; remaining in-progress core s
 counted as complete successes if canceled by the follow-up. The subsequent complete candidate
 retains its own results; these outcomes are not substituted for later source acceptance.
 
+### Fifth candidate and isolated native follow-up
+
+Candidate [`a163e2243aeb2e9fe2287007093f4c242f7edc0a`](https://github.com/xzcode/ex-pilot/commit/a163e2243aeb2e9fe2287007093f4c242f7edc0a)
+has [core](https://github.com/xzcode/ex-pilot/actions/runs/50478994300),
+[desktop](https://github.com/xzcode/ex-pilot/actions/runs/50478994274) and
+[mobile](https://github.com/xzcode/ex-pilot/actions/runs/50478994297) evidence.
+
+Android passed compilation, all seven unit tests, lint, runtime archive export, actual APK identity,
+signature and retained-license verification. The emulator installed and opened the app, but the
+HTTP-address rejection presentation check timed out. The original smoke captured only its initial
+screen, so that failure alone cannot establish whether input, tapping or error-window observation
+caused the missing message. The follow-up uses Android's all-windows hierarchy dump, validates the
+actual input values and retains each stage plus the final failure screen/tree. HTTP rejection,
+absence of a WebView and the app process check remain mandatory.
+
+The actual initial Android screenshot also showed low-contrast system icons and a plain ungrouped
+connection form. The native page now has explicit light/dark palettes, brand-colored actions,
+rounded cards and fields, and persistent accessible inline validation while preserving the original
+parser and `setError`. Native theme changes update existing views and leave the WebView intact.
+
+Native follow-ups can run on the owned `mobile-acceptance/**` branch with the complete existing
+mobile workflow. This lets the current master Web/core/desktop runs finish while native fixes are
+verified. A successfully verified native commit is then promoted unchanged to master for the final
+core and desktop gates; branch results never substitute a different source's code.
+
 The fresh local workspace initially lacked a JDK/compiler. The restored toolchain uses the matching
 signed Debian `openjdk-21-jdk-headless` package, version `21.0.13.1+2-1~deb13u1`, SHA-256
 `25eb699c7897c0cd4c03460723c0e7d0b5a0faeb762628fce069bc452c1567d0`, and the checked-in Maven wrapper.

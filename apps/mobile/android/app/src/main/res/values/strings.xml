@@ -8,6 +8,7 @@
     <string name="connection_address">HTTPS address</string>
     <string name="connection_placeholder">https://pilot.example.com:7443</string>
     <string name="save_connect">Save and connect</string>
+    <string name="new_connection">New connection</string>
     <string name="saved_connections">Saved connections</string>
     <string name="connect">Connect</string>
     <string name="return_workspace">Return to workspace</string>
