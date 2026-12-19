@@ -4,8 +4,15 @@
 
 The 2026-12-19 UI follow-up unifies the existing workspace and remote supervision screens, improves
 Agent selection, composer/navigation/approval visibility, settings filtering and keyboard/modal focus.
-It uses the existing EX Agent API adapter without changing execution authority. See the
-[interface guide](interface-refresh.md) and [exact verification status](verification/interface-refresh.md).
+It uses the existing EX Agent API adapter without changing execution authority. Final implementation
+source is [`4e08fdbe0bb63bdf41e399fb96de4a5d06313cd1`](https://github.com/xzcode/ex-pilot/commit/4e08fdbe0bb63bdf41e399fb96de4a5d06313cd1).
+The rendered review also corrected short-screen composer/About clipping and empty-welcome scroll
+restoration. A deterministic SQLite regression covers the internal wait/cancel event-ordering fix.
+See the [interface guide](interface-refresh.md) and [exact verification status](verification/interface-refresh.md)
+for the current core/browser/native results, artifact identities and explicit platform limitations.
+Both exact-source CI workflows passed all four targets on attempt 1; the final Linux reports contain
+479 passing Java tests and all 40 passing browser cases. Final-source representative screenshots were inspected.
+The four desktop packages are CI artifacts; this change does not publish another EX Pilot release.
 The historical M17 first-slice results below retain their own source and scope.
 
 
