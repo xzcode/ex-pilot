@@ -185,6 +185,60 @@ class RemoteAccessGatewayTest {
         }
     }
 
+    @Test void explicitlyGrantedTaskSubmissionUsesScopedDurableReceiptsAndCannotAcquireOtherAuthority() throws Exception {
+        try (Fixture f = new Fixture()) {
+            Browser oldOperator = f.pair(Role.OPERATOR, 3600);
+            Browser creator = f.pair(Role.OPERATOR, 3600, true);
+            UUID requestId = UUID.randomUUID();
+            // This valid UTF-8 prompt crosses the old 16 KiB administrative-body limit.
+            String prompt = "请检查任务状态".repeat(900);
+            var body = Map.of("sessionId", f.session.toString(), "prompt", prompt, "requestId", requestId.toString());
+            String lookup = "/api/v1/tasks/receipts/" + requestId + "?operation=start&targetId=" + f.session;
+            assertFalse(json(f.get("/api/v1/access/session", oldOperator.cookie)).path("device").path("allowTaskCreation").asBoolean());
+            assertTrue(json(f.get("/api/v1/access/session", creator.cookie)).path("device").path("allowTaskCreation").asBoolean());
+            assertEquals(403, f.post("/api/v1/tasks", body, oldOperator.cookie, oldOperator.csrf).statusCode());
+            assertEquals(403, f.post("/api/v1/tasks", body, creator.cookie, null).statusCode());
+            assertEquals(403, f.post("/api/v1/tasks", body, creator.cookie, creator.csrf).statusCode());
+            assertTrue(f.executions.runs(f.session, 100, 0).isEmpty());
+            assertFalse(json(f.get(lookup, creator.cookie)).path("found").asBoolean());
+
+            f.executions.authorizeWorkspace(f.project, f.executions.project(f.project).workspace().toString(), true);
+            var created = f.post("/api/v1/tasks", body, creator.cookie, creator.csrf);
+            assertEquals(200, created.statusCode(), created.body());
+            JsonNode receipt = json(created);
+            UUID runId = UUID.fromString(receipt.path("attempt").path("run").path("id").asText());
+            assertTrue(receipt.path("found").asBoolean()); assertEquals(prompt, receipt.path("prompt").asText());
+            assertEquals(requestId.toString(), receipt.path("requestId").asText());
+            assertEquals(f.session.toString(), receipt.path("session").path("id").asText());
+            assertEquals(runId.toString(), json(f.get(lookup, creator.cookie)).path("attempt").path("run").path("id").asText());
+            assertEquals(runId.toString(), json(f.post("/api/v1/tasks", body, creator.cookie, creator.csrf)).path("attempt").path("run").path("id").asText());
+            assertEquals(1, f.executions.runs(f.session, 100, 0).size());
+            Browser viewer = f.pair(Role.VIEWER, 3600);
+            var display = json(f.get("/api/v1/runs/" + runId + "/conversation-context", viewer.cookie));
+            assertEquals(prompt, display.path("userPrompt").asText());
+            assertTrue(display.path("sourceRunId").isNull()); assertTrue(display.path("contextSha256").isNull());
+            UUID foreignRun = f.executions.startRun(f.otherSession, "Other project context", "normal").run().id();
+            assertEquals(404, f.get("/api/v1/runs/" + foreignRun + "/conversation-context", viewer.cookie).statusCode());
+            assertEquals(404, f.post("/api/v1/runs/" + runId + "/conversation-context", Map.of(), creator.cookie, creator.csrf).statusCode());
+            assertEquals(409, f.post("/api/v1/tasks", Map.of("sessionId", f.session.toString(), "prompt", "Different", "requestId", requestId.toString()), creator.cookie, creator.csrf).statusCode());
+            assertEquals(400, f.post("/api/v1/tasks", Map.of("sessionId", f.session.toString(), "prompt", "No override", "requestId", UUID.randomUUID().toString(), "runtimeId", "engineering"), creator.cookie, creator.csrf).statusCode());
+            assertEquals(404, f.post("/api/v1/tasks", Map.of("sessionId", f.otherSession.toString(), "prompt", "Other project", "requestId", UUID.randomUUID().toString()), creator.cookie, creator.csrf).statusCode());
+            assertEquals(403, f.get(lookup, oldOperator.cookie).statusCode());
+            Browser otherCreator = f.pair(Role.OPERATOR, 3600, true);
+            assertFalse(json(f.get(lookup, otherCreator.cookie)).path("found").asBoolean());
+            assertEquals(400, f.get("/api/v1/tasks/receipts/" + requestId + "?targetId=" + f.session, creator.cookie).statusCode());
+            assertEquals(400, f.get("/api/v1/tasks/receipts/" + requestId + "?operation=retry&targetId=" + f.session, creator.cookie).statusCode());
+            f.awaitState(runId, RunState.SUCCEEDED);
+            assertEquals(409, f.get("/api/v1/runs/" + runId + "/follow-up-context", creator.cookie).statusCode(), "The stub must not advertise conversation follow-up");
+            assertEquals(403, f.post("/api/v1/runs/" + runId + "/follow-up", Map.of("prompt", prompt, "contextSha256", "0".repeat(64), "requestId", UUID.randomUUID().toString()), creator.cookie, null).statusCode());
+            assertEquals(400, f.post("/api/v1/runs/" + runId + "/follow-up", Map.of("prompt", "Continue", "contextSha256", "0".repeat(64), "requestId", UUID.randomUUID().toString(), "runtimeId", "native-api"), creator.cookie, creator.csrf).statusCode());
+            assertEquals(404, f.post("/api/v1/runs/" + runId + "/retry", Map.of(), creator.cookie, creator.csrf).statusCode());
+            assertEquals(404, f.post("/api/v1/sessions", Map.of("projectId", f.project.toString(), "runtimeId", "native-api"), creator.cookie, creator.csrf).statusCode());
+            f.access.revokeDevice(creator.device);
+            assertEquals(401, f.get(lookup, creator.cookie).statusCode());
+        }
+    }
+
     @Test void crossOriginNavigationCredentialSubstitutionMalformedBodiesAndPathEscapesAreRefused() throws Exception {
         try (Fixture f = new Fixture()) {
             Browser browser = f.pair(Role.OPERATOR, 3600);
@@ -339,7 +393,10 @@ class RemoteAccessGatewayTest {
             client = HttpClient.newBuilder().sslContext(tls).connectTimeout(Duration.ofSeconds(3)).build();
         }
         Browser pair(Role role, int seconds) throws Exception {
-            var invitation = access.createInvitation("Device " + role, role, List.of(project), 300, seconds);
+            return pair(role, seconds, false);
+        }
+        Browser pair(Role role, int seconds, boolean allowTaskCreation) throws Exception {
+            var invitation = access.createInvitation("Device " + role, role, List.of(project), 300, seconds, allowTaskCreation);
             var result = post("/api/v1/access/pair", Map.of("token", invitation.token()), null, null);
             assertEquals(200, result.statusCode(), result.body());
             return new Browser(result.headers().firstValue("Set-Cookie").orElseThrow().split(";", 2)[0],

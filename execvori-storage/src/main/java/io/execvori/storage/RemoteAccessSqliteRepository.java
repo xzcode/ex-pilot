@@ -55,9 +55,9 @@ final class RemoteAccessSqliteRepository {
     }
 
     private void insertInvitation(InvitationView invitation, String tokenHash) throws SQLException {
-        update("INSERT INTO access_invitations(id,name,role,token_hash,created_at,expires_at,session_seconds) VALUES(?,?,?,?,?,?,?)",
+        update("INSERT INTO access_invitations(id,name,role,token_hash,created_at,expires_at,session_seconds,allow_task_creation) VALUES(?,?,?,?,?,?,?,?)",
                     invitation.id(), invitation.name(), invitation.role(), tokenHash, invitation.createdAt(),
-                    invitation.expiresAt(), invitation.sessionSeconds());
+                    invitation.expiresAt(), invitation.sessionSeconds(), invitation.allowTaskCreation() ? 1 : 0);
             int ordinal = 0;
             for (UUID project : invitation.projectIds()) {
                 update("INSERT INTO access_invitation_projects(invitation_id,project_id,ordinal) VALUES(?,?,?)",
@@ -94,9 +94,9 @@ final class RemoteAccessSqliteRepository {
             }
             if (invitation.projectIds().isEmpty()) throw new StoreConflictException("Invitation scope is unavailable");
             teams.requirePairing(invitation);
-            update("INSERT INTO access_devices(id,invitation_id,name,role,credential_hash,created_at,expires_at,last_seen_at) VALUES(?,?,?,?,?,?,?,?)",
+            update("INSERT INTO access_devices(id,invitation_id,name,role,credential_hash,created_at,expires_at,last_seen_at,allow_task_creation) VALUES(?,?,?,?,?,?,?,?,?)",
                     deviceId, invitation.id(), invitation.name(), invitation.role(), credentialHash,
-                    now, now.plusSeconds(invitation.sessionSeconds()), now);
+                    now, now.plusSeconds(invitation.sessionSeconds()), now, invitation.allowTaskCreation() ? 1 : 0);
             update("INSERT INTO access_device_projects(device_id,project_id,ordinal) SELECT ?,project_id,ordinal "
                     + "FROM access_invitation_projects WHERE invitation_id=?", deviceId, invitation.id());
             int consumed = update("UPDATE access_invitations SET consumed_at=?,device_id=? "
@@ -151,7 +151,8 @@ final class RemoteAccessSqliteRepository {
 
     AuditEntry beginAudit(UUID id, UUID deviceId, AuditAction action, UUID resourceId, Instant now) {
         if (action != AuditAction.APPROVAL_ALLOW && action != AuditAction.APPROVAL_DENY
-                && action != AuditAction.RUN_CANCEL && action != AuditAction.ACCESS_DENIED) {
+                && action != AuditAction.RUN_CANCEL && action != AuditAction.RUN_START
+                && action != AuditAction.RUN_FOLLOW_UP && action != AuditAction.ACCESS_DENIED) {
             throw new IllegalArgumentException("The operation does not support a separate audit outcome");
         }
         Objects.requireNonNull(deviceId);
@@ -197,7 +198,8 @@ final class RemoteAccessSqliteRepository {
         List<UUID> projects = rows("SELECT project_id FROM access_device_projects WHERE device_id=? ORDER BY ordinal",
                 r -> uuid(r, "project_id"), id);
         return new Device(id, row.getString("name"), Role.valueOf(row.getString("role")), projects,
-                instant(row, "created_at"), instant(row, "expires_at"), instant(row, "revoked_at"), instant(row, "last_seen_at"));
+                instant(row, "created_at"), instant(row, "expires_at"), instant(row, "revoked_at"), instant(row, "last_seen_at"),
+                row.getInt("allow_task_creation") == 1);
     }
 
     private InvitationView invitation(ResultSet row) throws SQLException {
@@ -206,7 +208,8 @@ final class RemoteAccessSqliteRepository {
                 r -> uuid(r, "project_id"), id);
         return new InvitationView(id, row.getString("name"), Role.valueOf(row.getString("role")), projects,
                 instant(row, "created_at"), instant(row, "expires_at"), row.getInt("session_seconds"),
-                instant(row, "consumed_at"), instant(row, "revoked_at"), uuid(row, "device_id"));
+                instant(row, "consumed_at"), instant(row, "revoked_at"), uuid(row, "device_id"),
+                row.getInt("allow_task_creation") == 1);
     }
 
     private AuditEntry audit(ResultSet row) throws SQLException {

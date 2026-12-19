@@ -48,12 +48,23 @@ Worker credentials independent. Pair a named device only with a local operator-c
 single-use invitation carrying an explicit nonempty project scope and VIEWER or OPERATOR role.
 Store only credential hashes, use Secure/HttpOnly/SameSite cookies, enforce exact origin and CSRF
 checks, and recheck expiry/revocation/scope for each read, action and SSE page. VIEWER is read-only;
-OPERATOR may decide existing approvals or cancel tasks, not start/retry/resume work, change grants,
-reconcile uncertainty or administer Workers/devices. Do not let direct IDs bypass project scope.
+the base OPERATOR profile may decide existing approvals or cancel tasks. The explicitly requested
+Web/native-mobile extension adds a separate `allowTaskCreation` capability, default false and
+frozen on a new OPERATOR invitation/device. Existing devices never inherit it. Only this capability
+can submit ordinary tasks to existing scoped sessions or reviewed successful follow-ups; it cannot
+retry/resume work, change grants, reconcile uncertainty or administer Workers/devices. Recheck current
+workspace authorization inside dispatch, including stub sessions. Do not let direct IDs bypass scope.
 Device revocation and remote actions use the dedicated access gate; never hold the store monitor
 while entering ExecutionService's dispatch gate. Audit requested and observed outcomes separately.
 Remote UI state and streams clear on authentication loss, and credentials never enter browser
-storage or URLs. Mobile support is responsive Web; public hosting/native mobile apps are separate.
+storage or URLs. Device-bound request UUIDs use durable idempotency; an absent receipt never proves
+nonexecution or permits automatic replay. Follow-up display uses explicit retained user-prompt
+metadata, not parsing the internal execution prompt. The standalone Kotlin Android and SwiftUI iOS
+clients share the HTTPS Web task views and provide native connection/lifecycle controls. Keep HTTPS,
+same-origin navigation, session-clearing on connection change, and stale callback rejection; do not
+add a privileged JavaScript bridge or TLS bypass. Build and verify the actual APK, simulator app and
+unsigned device archive separately. Public hosting, signing, physical-device and live-provider
+acceptance remain explicit separate outcomes.
 
 M10 adds default-off host-configured engineering profiles. Bind immutable plans, dedicated sessions
 and runs atomically; approve each fixed BUILD/TEST/REVIEW or separate Git/CI/deployment action.

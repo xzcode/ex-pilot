@@ -1,0 +1,295 @@
+.remote-app{height:var(--remote-height,100dvh);min-height:0;overflow:hidden;background:var(--bg);display:flex;flex-direction:column;color:var(--ink)}
+.remote-app button,.remote-app input,.remote-app textarea{font:inherit}
+.remote-topbar{flex:0 0 auto;padding:12px 24px;gap:18px;background:var(--panel);border-bottom:1px solid var(--line)}
+.remote-topbar .brand{gap:10px;min-width:0}
+.remote-topbar .brand-icon{width:34px;height:34px;flex:none}
+.remote-topbar .brand h1{font-size:16px;letter-spacing:-.4px}
+.remote-topbar .brand p{font-size:11px;margin:2px 0 0;color:var(--muted)}
+.remote-topbar .top-tools{width:auto;gap:12px;min-width:0}
+.remote-signout{font-size:12px;min-height:36px}
+.remote-preference-menu{position:relative;font-size:11px}
+.remote-preference-menu>summary{display:flex;align-items:center;gap:5px;min-height:32px;cursor:pointer;list-style:none;color:var(--muted)}
+.remote-preference-menu>summary::-webkit-details-marker{display:none}
+.remote-preference-menu>div{position:absolute;right:0;top:100%;z-index:40;width:230px;max-width:calc(100vw - 28px);padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:0 8px 24px #0002}
+.remote-error{flex:0 0 auto;max-height:140px;overflow:auto;margin:0;padding:10px 20px;align-items:flex-start;font-size:13px}
+.remote-error span{overflow-wrap:anywhere}
+.remote-error button{padding:3px;display:grid;place-items:center;flex:none}
+.remote-notice{flex:0 0 auto;margin:0;padding:10px 20px;font-size:12px;line-height:1.6}
+.remote-pair{width:calc(100% - 32px);max-width:460px;max-height:calc(100% - 32px);overflow:auto;flex:0 1 auto;margin:auto;padding:32px;gap:22px;border:1px solid var(--line);border-radius:20px;background:var(--panel);box-shadow:0 16px 50px color-mix(in srgb,var(--ink) 5%,transparent)}
+.remote-pair-mark{width:52px;height:52px;display:grid;place-items:center;color:var(--accent);background:var(--selected);border:1px solid color-mix(in srgb,var(--accent) 25%,var(--line));border-radius:15px}
+.remote-eyebrow{display:block;font-size:10px;font-weight:650;letter-spacing:.08em;color:var(--accent);margin-bottom:8px}
+.remote-pair-heading h2{font-size:25px;margin-bottom:10px;letter-spacing:-.6px}
+.remote-pair-heading p{line-height:1.75;font-size:13px}
+.remote-pair .form-stack{gap:9px;margin:0;font-size:13px}
+.remote-code-input{display:flex;gap:7px;align-items:stretch;margin-bottom:7px}
+.remote-code-input input{width:100%;min-width:0;font-size:16px;min-height:44px}
+.remote-code-input button{font-size:11px;padding:5px 9px;min-width:72px;white-space:normal;flex-shrink:0;color:var(--muted)}
+.remote-pair .primary{display:flex;align-items:center;justify-content:center;gap:9px;min-height:44px;border-radius:9px}
+.remote-pair-help{display:flex;align-items:flex-start;gap:8px;color:var(--muted);font-size:11px;line-height:1.7;border-top:1px solid var(--line);padding-top:16px}
+.remote-pair-help svg{flex:none;margin-top:2px}
+.remote-device{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;flex:0 0 auto;gap:18px;padding:10px 24px;background:var(--panel);border-bottom:1px solid var(--line)}
+.remote-device>*{order:initial}
+.remote-device-identity{display:flex;gap:10px;align-items:center;min-width:0}
+.remote-device-identity>div{min-width:0}
+.remote-device-mark{display:grid;place-items:center;color:var(--accent);background:var(--selected);width:34px;height:34px;border-radius:10px;flex:none}
+.remote-device h2{font-size:13px;margin:0 0 3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.remote-online{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:10px}
+.remote-online i,.remote-stream i{width:6px;height:6px;border-radius:50%;background:var(--success);flex:none}
+.remote-online.offline i{background:var(--warning)}
+.remote-access-summary{position:relative;font-size:11px;min-width:0}
+.remote-access-summary summary{display:flex;align-items:center;gap:5px;cursor:pointer;min-height:36px;list-style:none;color:var(--muted)}
+.remote-access-summary summary::-webkit-details-marker{display:none}
+.remote-access-popover{position:absolute;right:0;top:calc(100% + 6px);width:300px;max-width:calc(100vw - 32px);padding:16px;z-index:30;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 10px 30px #0002;line-height:1.65;overflow-wrap:anywhere}
+.remote-access-popover p{margin:0 0 9px}
+.remote-access-popover p:last-child{margin-bottom:0}
+.remote-permission{font-weight:650;color:var(--accent)}
+.remote-refresh{display:flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:6px 10px;font-size:12px}
+.remote-offline{flex:1;min-height:0;overflow:auto;gap:14px;padding:28px;text-align:center;color:var(--muted)}
+.remote-offline h2{color:var(--ink);font-size:18px}
+.remote-offline p{max-width:42ch;line-height:1.7}
+.remote-pending-submission{display:flex;align-items:center;justify-content:space-between;gap:16px;flex:0 0 auto;max-height:180px;overflow:auto;padding:12px 24px;border-bottom:1px solid color-mix(in srgb,var(--warning) 45%,var(--line));background:color-mix(in srgb,var(--warning) 10%,var(--panel));font-size:12px;line-height:1.6}
+.remote-pending-submission>div{min-width:0}
+.remote-pending-submission p{margin:4px 0;color:var(--muted)}
+.remote-pending-submission code{display:block;overflow-wrap:anywhere;font-size:11px}
+.remote-pending-submission button{flex:none;min-height:40px;font-size:12px}
+.remote-submission-message{flex:0 0 auto;margin:0;padding:8px 24px;background:var(--selected);color:var(--ink);font-size:12px;line-height:1.5}
+.remote-workspace{display:grid;grid-template-columns:320px minmax(0,1fr);flex:1;min-height:0;overflow:hidden;padding:18px;gap:18px;border:0;border-radius:0;background:transparent;outline-offset:-3px}
+.remote-navigation{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:auto;gap:14px;overscroll-behavior:contain;scrollbar-width:thin;padding-right:3px;outline-offset:-3px}
+.remote-navigation-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none}
+.remote-navigation-heading h2{font-size:18px;letter-spacing:-.4px}
+.remote-new-task{display:inline-flex;align-items:center;gap:6px;min-height:37px;border-radius:9px;font-size:12px}
+.remote-selection-grid{display:grid;grid-template-columns:1fr;gap:10px}
+.remote-navigation .access-card{padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:none;min-width:0}
+.remote-navigation h3{font-size:11px;letter-spacing:.035em;color:var(--muted);text-transform:uppercase;margin:0 0 8px}
+.remote-navigation .section-title h3{margin:0}
+.remote-navigation .section-title{margin-bottom:8px}
+.remote-choice-list{display:grid;gap:4px;max-height:176px;overflow:auto;scrollbar-width:thin}
+.remote-navigation .nav-item{display:flex;align-items:center;gap:8px;min-width:0;width:100%;padding:10px 9px;border-radius:8px;font-size:12px;min-height:40px;text-align:left}
+.remote-navigation .nav-item>svg{flex:none;color:var(--muted)}
+.remote-navigation .nav-item.active{border-color:color-mix(in srgb,var(--accent) 25%,var(--line));background:var(--selected)}
+.remote-navigation .nav-item.active>svg{color:var(--accent)}
+.remote-navigation .nav-item .nav-text{min-width:0;flex:1}
+.remote-navigation .pager{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:9px;margin-top:10px;border-top:1px solid var(--line);color:var(--muted);font-size:11px}
+.remote-navigation .pager button{font-size:11px;color:var(--muted);border-color:transparent;background:transparent;min-height:32px;padding:4px 8px}
+.remote-runs{max-height:none;overflow:visible;min-width:0;display:flex;flex-direction:column;gap:6px}
+.remote-task-tools{display:grid;gap:10px;margin-bottom:4px}
+.remote-search{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--panel);min-height:41px;color:var(--muted)}
+.remote-search:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px var(--selected)}
+.remote-search input{min-width:0;flex:1;width:100%;border:0;outline:0;box-shadow:none!important;background:transparent;padding:9px 0;font-size:12px}
+.remote-search button{border:0;background:transparent;padding:4px;display:grid;place-items:center;color:var(--muted)}
+.remote-filters{display:flex;gap:4px;flex-wrap:wrap}
+.remote-filters button{display:flex;align-items:center;gap:5px;padding:6px 8px;min-height:32px;border:1px solid transparent;background:transparent;color:var(--muted);font-size:11px;border-radius:8px}
+.remote-filters button.active{background:var(--selected);color:var(--accent);border-color:color-mix(in srgb,var(--accent) 20%,var(--line))}
+.remote-filters button span{font-variant-numeric:tabular-nums;opacity:.75;font-size:10px}
+.remote-page-scope{font-size:10px;line-height:1.6;color:var(--muted);margin:0}
+.remote-list-empty{padding:20px 12px;text-align:center;font-size:12px;line-height:1.7;color:var(--muted)}
+.remote-list-empty button{margin-top:10px;font-size:12px}
+.remote-runs .run-item{display:flex;align-items:flex-start;gap:9px;border:1px solid transparent;border-radius:10px;padding:13px 11px;min-width:0;width:100%;text-align:left;background:var(--panel)}
+.remote-runs .run-item:hover{background:var(--hover)}
+.remote-runs .run-item.active{border-color:color-mix(in srgb,var(--accent) 30%,var(--line));background:var(--selected);box-shadow:inset 3px 0 var(--accent)}
+.remote-runs .run-item .nav-text{min-width:0;flex:1}
+.remote-runs .run-item b{font-size:12px;line-height:1.6;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.remote-runs .run-item small{display:block;font-size:10px;margin-top:5px;white-space:normal;line-height:1.5;color:var(--muted)}
+.remote-runs .run-item>svg{flex:none;margin-top:3px;color:var(--muted)}
+.remote-runs .status-dot{margin-top:6px;flex:none}
+.remote-detail-shell{height:100%;min-height:0;min-width:0;overflow:hidden;display:flex;flex-direction:column;gap:0;border:1px solid var(--line);border-radius:16px;padding:0;background:var(--panel)}
+.remote-run-header{flex:0 0 auto;padding:16px 20px 0;border-bottom:1px solid var(--line)}
+.remote-task-location{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-bottom:10px;min-width:0}
+.remote-task-location>span,.remote-task-location>code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:40ch;font-size:11px;min-width:0}
+.remote-task-location>svg{flex:none}
+.remote-back-to-list{display:none}
+.remote-current-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.remote-current-heading h2{font-size:17px;letter-spacing:-.3px;margin:0}
+.remote-current-heading .pill{font-size:11px;flex:none}
+.remote-run-information{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--muted);font-size:10px;margin-bottom:9px}
+.remote-stream{display:flex;gap:5px;align-items:center}
+.remote-stream[data-connection=closed] i{background:var(--muted)}
+.remote-stream[data-connection=connecting] i,.remote-stream[data-connection=reconnecting] i{background:var(--warning)}
+.remote-identity{position:relative}
+.remote-identity summary{cursor:pointer;min-height:24px;display:flex;align-items:center}
+.remote-identity>div{position:absolute;right:0;top:100%;z-index:10;display:grid;gap:7px;width:max-content;max-width:calc(100vw - 40px);padding:12px;border:1px solid var(--line);background:var(--panel);border-radius:9px;box-shadow:0 8px 24px #0002}
+.remote-identity code{overflow-wrap:anywhere;font-size:10px}
+.remote-run-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px;font-size:11px}
+.remote-run-actions:empty{display:none}
+.remote-run-actions button{display:flex;align-items:center;gap:6px;min-height:34px;font-size:11px;border-radius:8px}
+.remote-approval-shortcut{background:var(--selected);color:var(--accent);border-color:transparent}
+.remote-approval-shortcut b{padding:0 5px;border-radius:4px;background:var(--panel)}
+.remote-detail-tabs{display:flex;gap:6px;margin:0 -3px;padding:0 0 9px}
+.remote-detail-tabs button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:7px 12px;font-size:12px;border:0;background:transparent;border-radius:8px;color:var(--muted)}
+.remote-detail-tabs button.active{background:var(--selected);color:var(--accent)}
+.remote-detail-tabs small{background:var(--panel);padding:1px 5px;border-radius:4px}
+.remote-detail-scroll{flex:1;min-height:64px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:20px;outline-offset:-3px;scroll-padding:16px}
+.remote-conversation{min-height:100%}
+.remote-approvals{padding:0 0 18px!important;border:0;outline-offset:3px}
+.remote-approvals h3{font-size:12px}
+.remote-approvals .approval{padding:14px;border:1px solid color-mix(in srgb,var(--warning) 45%,var(--line));border-radius:11px;background:color-mix(in srgb,var(--warning) 4%,var(--panel))}
+.remote-approvals pre{font-size:12px;line-height:1.7;max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 10px}
+.remote-approvals .actions{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.remote-approvals .actions button{min-height:40px;font-size:12px}
+.remote-conversation :deep(.chat-transcript){border:0;padding:0;margin:0}
+.remote-conversation :deep(.chat-transcript-header){display:none}
+.remote-conversation :deep(.chat-message){min-width:0}
+.remote-conversation :deep(.chat-message-body){min-width:0}
+.remote-conversation :deep(.chat-user-text){overflow-wrap:anywhere}
+.remote-conversation :deep(.chat-markdown){font-size:14px;line-height:1.8;overflow-wrap:anywhere}
+.remote-conversation :deep(.chat-table){max-width:100%;overflow:auto}
+.remote-conversation :deep(.chat-tool){margin:10px 0}
+.remote-welcome{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:15px;min-height:100%;padding:30px 20px;text-align:center}
+.remote-welcome-icon{display:grid;place-items:center;width:64px;height:64px;border-radius:18px;background:var(--selected);color:var(--accent)}
+.remote-welcome h2{font-size:21px;letter-spacing:-.4px;color:var(--ink);margin:0}
+.remote-welcome p{font-size:13px;line-height:1.8;max-width:38ch;margin:0;color:var(--muted)}
+.remote-welcome button{display:flex;align-items:center;gap:7px;min-height:42px}
+.remote-panel-heading{margin-bottom:18px}
+.remote-panel-heading h3{font-size:16px;margin:0 0 6px}
+.remote-panel-heading p{margin:0;font-size:12px;color:var(--muted);line-height:1.7}
+.remote-artifacts,.remote-events{border:0;padding:0!important;min-width:0}
+.remote-artifacts .artifact{display:flex;align-items:center;gap:10px;width:100%;padding:13px;border:1px solid var(--line);border-radius:10px;background:var(--input);margin-bottom:10px;text-align:left;font-size:12px}
+.remote-artifacts .artifact>svg{flex:none;color:var(--accent)}
+.remote-artifacts .artifact .nav-text{min-width:0;flex:1}
+.remote-artifacts .artifact b{display:block;overflow-wrap:anywhere;white-space:normal}
+.remote-artifacts .artifact small{display:block;overflow-wrap:anywhere;margin-top:5px;color:var(--muted);font-size:10px}
+.remote-artifacts .artifact>span:last-child{color:var(--accent);flex:none;font-size:11px}
+.artifact-preview{min-width:0;border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--input);margin-top:14px}
+.artifact-preview .section-title{gap:12px;align-items:flex-start}
+.artifact-preview b{overflow-wrap:anywhere;min-width:0;font-size:13px}
+.artifact-preview button{display:grid;place-items:center;flex:none;padding:5px}
+.artifact-preview .hash{display:block;font-size:10px;overflow-wrap:anywhere;margin:12px 0;color:var(--muted)}
+.artifact-preview pre{max-height:60vh;overflow:auto;font-size:12px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.remote-events .history-tools{display:flex;flex-wrap:wrap;align-items:center;gap:7px;justify-content:flex-start;margin:0 0 16px;font-size:11px}
+.remote-events .history-tools button{font-size:11px;min-height:34px}
+.remote-events .event{padding:13px;margin-bottom:10px;border:1px solid var(--line);border-radius:10px;background:var(--input)}
+.remote-events .event>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:10px;color:var(--muted)}
+.remote-events .event>div span{font-weight:650;color:var(--accent)}
+.remote-events .event time{margin-left:auto;font-size:10px}
+.remote-events .event pre{max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.75;margin:10px 0 0}
+.remote-events>p{font-size:11px;line-height:1.7}
+.remote-jump-latest{align-self:center;flex:0 0 auto;display:flex;align-items:center;gap:6px;background:var(--selected);color:var(--accent);border:1px solid var(--line);border-radius:20px;margin:4px 12px 8px;padding:6px 12px;font-size:11px}
+.remote-composer{flex:0 1 auto;min-height:0;max-height:calc(100% - 72px);overflow:auto;overscroll-behavior:contain;border-top:1px solid var(--line);padding:16px 20px 0;background:var(--panel);scrollbar-width:thin}
+.remote-composer-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px}
+.remote-composer-heading h3{font-size:13px;margin:0 0 4px}
+.remote-composer-heading p{margin:0;color:var(--muted);font-size:11px;line-height:1.6}
+.remote-composer-heading button{display:grid;place-items:center;flex:none;padding:4px;border:0;background:transparent;color:var(--muted)}
+.remote-bound-session{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:10px;color:var(--muted);margin-bottom:10px}
+.remote-bound-session b{font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.remote-bound-session small{font-size:10px}
+.remote-draft-label{display:block;font-size:11px;font-weight:650;margin-bottom:6px}
+.remote-composer textarea{display:block;width:100%;min-height:80px;max-height:184px;resize:vertical;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--input);color:var(--ink);font-size:14px;line-height:1.7;scrollbar-width:thin}
+.remote-composer textarea:focus{outline:2px solid color-mix(in srgb,var(--accent) 30%,transparent);outline-offset:1px;border-color:var(--accent)}
+.remote-composer-footer{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;margin-top:8px;border-top:1px solid var(--line);background:var(--panel)}
+.remote-composer-footer>span{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:0}
+.remote-composer-footer button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:42px;border-radius:9px;font-size:12px;flex:none}
+.remote-followup-context{padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--input);margin-bottom:12px}
+.remote-followup-context h4{font-size:12px;margin:0 0 8px}
+.remote-followup-context pre{max-height:200px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;line-height:1.7;margin:0 0 10px}
+.remote-context-fingerprint{font-size:10px;color:var(--muted);line-height:1.6;margin:0}
+.remote-followup-context .hash{display:block;overflow-wrap:anywhere;margin-top:8px}
+.remote-context-review{display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.7;margin-bottom:12px}
+.remote-context-review input{margin-top:4px;flex:none;width:16px;height:16px}
+.remote-mobile-nav{display:none}
+@media(max-width:1000px){
+  .remote-workspace{grid-template-columns:270px minmax(0,1fr);padding:14px;gap:14px}
+  .remote-compose-shortcut{display:none}
+  .remote-run-header{padding:14px 16px 0}
+  .remote-detail-scroll{padding:16px}
+  .remote-composer{padding:14px 16px 0}
+}
+@media(max-width:680px){
+  .remote-topbar{padding:10px 14px;gap:8px 12px;flex-wrap:wrap}
+  .remote-topbar .brand-icon{width:29px;height:29px}
+  .remote-topbar .brand h1{font-size:14px}
+  .remote-topbar .brand p{font-size:10px}
+  .remote-topbar .top-tools{width:100%;display:flex;gap:9px;align-items:center}
+  .remote-topbar :deep(.preference-controls){flex:1;display:flex;gap:8px;min-width:0;width:auto}
+  .remote-topbar :deep(.preference-controls label){flex:1;min-width:0;display:flex;flex-direction:row;align-items:center;gap:5px;font-size:10px}
+  .remote-topbar :deep(.preference-controls select){min-width:0;min-height:33px;padding:5px 6px;font-size:11px;flex:1;width:100%}
+  .remote-signout{font-size:10px;min-height:33px;padding:5px 8px;flex:none}
+  .remote-device{padding:8px 14px;gap:10px}
+  .remote-device-mark{width:28px;height:28px;border-radius:8px}
+  .remote-device h2{font-size:12px}
+  .remote-device-identity{gap:7px}
+  .remote-device .remote-device-identity{flex-basis:auto}
+  .remote-online{font-size:9px}
+  .remote-access-summary{font-size:10px}
+  .remote-access-popover{right:-52px;width:280px}
+  .remote-refresh{min-height:34px;gap:4px;padding:5px 7px;font-size:10px}
+  .remote-pair{padding:24px;margin:auto;max-height:calc(100% - 24px)}
+  .remote-pair-heading h2{font-size:23px}
+  .remote-workspace{display:block;padding:0;min-height:0;gap:0}
+  .remote-navigation{height:100%;display:flex;overflow:auto;padding:15px 14px 18px;gap:13px}
+  .remote-navigation-heading h2{font-size:19px}
+  .remote-new-task{font-size:12px;min-height:40px}
+  .remote-selection-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .remote-navigation .access-card{padding:11px;min-width:0}
+  .remote-navigation .nav-item{font-size:11px;padding:10px 7px;gap:5px}
+  .remote-navigation .nav-item small{font-size:9px;white-space:normal;line-height:1.4}
+  .remote-choice-list{max-height:156px}
+  .remote-navigation .pager button{font-size:10px;min-height:34px;padding:5px 6px}
+  .remote-runs{max-height:none;grid-column:auto}
+  .remote-search{min-height:44px}
+  .remote-search input{font-size:16px}
+  .remote-filters{gap:5px}
+  .remote-filters button{flex:1;justify-content:center;padding:7px 5px;min-height:36px;font-size:11px}
+  .remote-page-scope{font-size:10px}
+  .remote-runs .run-item{padding:14px 12px}
+  .remote-runs .run-item b{font-size:13px}
+  .remote-detail-shell{border:0;border-radius:0;height:100%;min-height:0}
+  .remote-run-header{padding:10px 14px 0}
+  .remote-task-location{margin-bottom:8px;font-size:10px;gap:5px}
+  .remote-task-location>span,.remote-task-location>code{font-size:10px;max-width:17ch}
+  .remote-back-to-list{display:inline-flex;align-items:center;gap:4px;width:auto;min-height:32px;padding:4px 6px 4px 0;border:0;background:transparent;color:var(--accent);font-size:11px}
+  .remote-current-heading h2{font-size:16px}
+  .remote-current-heading{margin-bottom:6px}
+  .remote-run-information{font-size:9px;margin-bottom:7px}
+  .remote-run-actions{gap:6px;margin-bottom:8px}
+  .remote-run-actions button{font-size:11px;min-height:36px}
+  .remote-detail-tabs{display:none}
+  .remote-detail-scroll{padding:15px 14px;min-height:64px}
+  .remote-conversation :deep(.chat-message-body){padding-left:0}
+  .remote-conversation :deep(.chat-markdown){font-size:14px}
+  .remote-conversation :deep(.chat-user){max-width:96%}
+  .remote-approvals .approval{padding:12px}
+  .remote-approvals .actions button{flex:1;min-height:42px}
+  .remote-panel-heading h3{font-size:15px}
+  .remote-panel-heading p{font-size:11px}
+  .remote-welcome{padding:20px 12px}
+  .remote-welcome h2{font-size:20px}
+  .remote-events .event time{margin-left:0;flex-basis:100%}
+  .remote-events .history-tools{gap:6px}
+  .remote-events .history-tools .muted{flex-basis:100%}
+  .remote-events .history-tools button{font-size:11px;min-height:38px}
+  .remote-composer{padding:12px 14px 0}
+  .remote-composer-heading p{font-size:10px}
+  .remote-composer textarea{font-size:16px;min-height:76px;line-height:1.55}
+  .remote-composer-footer{gap:8px;padding:10px 0}
+  .remote-composer-footer button{font-size:12px;min-height:43px}
+  .remote-followup-context pre{max-height:150px}
+  .remote-context-review{font-size:11px}
+  .remote-pending-submission{padding:10px 14px;gap:10px;max-height:180px;flex-wrap:wrap;font-size:11px}
+  .remote-pending-submission p{font-size:10px}
+  .remote-pending-submission button{min-height:38px;font-size:11px}
+  .remote-submission-message{padding:8px 14px;font-size:11px}
+  .remote-error,.remote-notice{padding:9px 14px;font-size:11px;max-height:110px}
+  .remote-mobile-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));flex:0 0 auto;border-top:1px solid var(--line);background:var(--panel);padding:4px max(8px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));gap:4px}
+  .remote-mobile-nav button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;min-height:50px;padding:6px 2px;border:0;border-radius:9px;background:transparent;color:var(--muted);font-size:10px}
+  .remote-mobile-nav button>span{position:relative;display:flex;align-items:center;justify-content:center}
+  .remote-mobile-nav button i{position:absolute;top:-6px;left:14px;min-width:16px;height:16px;padding:0 4px;border-radius:9px;background:var(--accent);color:var(--panel);font-size:9px;font-style:normal;line-height:16px}
+  .remote-mobile-nav button.active{color:var(--accent);background:var(--selected)}
+  .remote-app[data-pane=tasks] .remote-detail-shell{display:none}
+  .remote-app:not([data-pane=tasks]) .remote-navigation{display:none}
+  .remote-app.remote-compact .remote-topbar{flex-wrap:nowrap;padding:6px 12px;gap:10px}
+  .remote-app.remote-compact .remote-topbar .brand p{display:none}
+  .remote-app.remote-compact .remote-topbar .brand-icon{width:25px;height:25px}
+  .remote-app.remote-compact .remote-topbar .top-tools{width:auto;margin-left:auto;gap:10px}
+  .remote-app.remote-compact .remote-preference-menu :deep(.preference-controls){display:grid;gap:8px}
+  .remote-app.remote-compact .remote-device{padding:5px 12px;gap:8px}
+  .remote-app.remote-compact .remote-device-mark{display:none}
+  .remote-app.remote-compact .remote-device h2{font-size:11px}
+  .remote-app.remote-compact .remote-access-summary summary,.remote-app.remote-compact .remote-refresh{min-height:30px}
+  .remote-app.remote-compact .remote-mobile-nav{padding-top:2px;padding-bottom:max(2px,env(safe-area-inset-bottom))}
+  .remote-app.remote-compact .remote-mobile-nav button{min-height:42px;gap:2px;padding:4px 2px;font-size:9px}
+  .remote-app.remote-compact .remote-mobile-nav :deep(svg){width:17px;height:17px}
+  .remote-app.remote-compact .is-composing .remote-run-header,.remote-app.remote-compact .is-composing .remote-detail-scroll{display:none}
+  .remote-app.remote-compact .remote-composer{flex:1;max-height:none;border-top:0;padding-top:10px}
+  .remote-app.remote-compact .remote-jump-latest{display:none}
+}
+@media(prefers-reduced-motion:reduce){.remote-app :deep(*){scroll-behavior:auto!important}}

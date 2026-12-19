@@ -1,13 +1,17 @@
-# Remote Web and mobile supervision
+# Remote Web and mobile task clients
 
-M9 adds a separate HTTPS console for trusted, individually paired human devices. It supervises
-existing tasks in explicitly granted projects, including tasks executed by an M8 Worker. The
-local console remains the place to configure execution, create work, grant workspaces, manage
-Workers and reconcile uncertain operations.
+The separate HTTPS console serves trusted, individually paired human devices. Its default M9
+profile supervises existing tasks in explicitly granted projects, including M8 Worker tasks.
+The 2026-12-19 client extension adds optional task creation in existing sessions and reviewed
+conversation follow-up, enabled explicitly on an OPERATOR invitation. The local console remains
+the place to configure execution, grant workspaces, manage Workers and reconcile uncertainty.
 
-The mobile interface is responsive Web. It is not an Android/iOS native application, a hosted
-relay, a VPN, a push-notification service or an offline task cache. The implementation is a
-development candidate. See [M9 verification](verification/m9.md) for observed acceptance coverage.
+The shared responsive Web task interface also runs inside the independent Kotlin Android and
+SwiftUI iOS applications, which provide native connection management and lifecycle handling.
+See the [mobile guide](mobile-client.md) and [Web/mobile experience](dual-client-experience.md).
+There is no hosted relay, VPN, background push service or offline task cache. Historical
+[M9 verification](verification/m9.md) and [current client verification](verification/dual-client-experience.md)
+retain their separate sources and observed acceptance coverage.
 
 ## Three separate access boundaries
 
@@ -15,7 +19,7 @@ development candidate. See [M9 verification](verification/m9.md) for observed ac
 | --- | --- | --- |
 | Local management and desktop console | `http://127.0.0.1:7820` | Trusted local native clients; same-origin capability for local browser mutations |
 | M8 execution Worker channel | Separate opt-in TLS listener, port `7830` | Enrolled Worker credential, lease and boot identity |
-| M9 human console | Separate opt-in HTTPS listener, port `7840` | Paired device session, project scope and VIEWER/OPERATOR role |
+| Human Web/mobile console | Separate opt-in HTTPS listener, port `7840` | Paired device session, project scope, VIEWER/OPERATOR role and optional explicit task-creation capability |
 
 Changing `server.address` to a non-loopback address is still refused. The human listener calls an
 explicit allowlist of supervision operations; it does not forward arbitrary routes to management.
@@ -96,6 +100,13 @@ explicit: `viewer` or `operator`. Pairing lifetime is 30–3600 seconds (CLI def
 session lifetime is 60–604800 seconds (CLI default 86400). The local Web form shows its selected
 values before issuing the invitation. Neither activity nor reconnection extends session expiry.
 
+To allow a new OPERATOR device to create tasks, select **Allow this device to start and follow up
+tasks** in the local invitation form, or add `--allow-task-creation` to `access invite`. The JSON
+property is `allowTaskCreation`; omitted means `false`. Team invitations expose the same option
+only for an eligible OPERATOR member under the team's remote-operator policy. The capability is
+frozen into the invitation and device. Schema 15 leaves every old invitation and device disabled;
+an existing OPERATOR is not silently upgraded. Revoke and pair a new device to change its grant.
+
 An invitation can be consumed once. Pairing atomically consumes it and creates an independent
 device session. Invitations and device credentials are stored only as domain-separated hashes.
 The browser receives its secret in a `__Host-Execvori-Session` cookie with `Secure`, `HttpOnly`,
@@ -116,17 +127,19 @@ New projects and new managed-worktree project IDs are not added to earlier grant
 Selecting a parent project does not implicitly grant child worktrees. Scope and role are immutable
 for a paired identity; revoke the old device and create a new invitation to change them.
 
-| Operation | VIEWER | OPERATOR |
-| --- | --- | --- |
-| List granted projects and sessions | Yes | Yes |
-| Inspect task state and original prompt | Yes | Yes |
-| Read approvals, ordered events and text artifacts | Yes | Yes |
-| Reconnect and replay retained task events | Yes | Yes |
-| Approve or deny an existing task approval | No | Yes |
-| Request cancellation of an independent task | No | Yes |
-| Cancel an M7 workflow node separately | No | No; use local whole-graph controls |
-| Start/retry/resume tasks, authorize workspaces or reconcile uncertainty | No | No |
-| Manage Workers, grants, devices or further invitations | No | No |
+| Operation | VIEWER | OPERATOR | OPERATOR + task creation |
+| --- | --- | --- | --- |
+| List granted projects and sessions | Yes | Yes | Yes |
+| Inspect task state and user conversation | Yes | Yes | Yes |
+| Read approvals, ordered events and text artifacts | Yes | Yes | Yes |
+| Reconnect and replay retained task events | Yes | Yes | Yes |
+| Approve or deny an existing task approval | No | Yes | Yes |
+| Request cancellation of an independent task | No | Yes | Yes |
+| Create a task in an existing, currently authorized project session | No | No | Yes, ordinary supported sessions |
+| Submit a reviewed follow-up to an eligible successful conversation | No | No | Yes, same immutable runtime binding |
+| Cancel an M7 workflow node separately | No | No | No; use local whole-graph controls |
+| Retry/resume tasks, authorize workspaces or reconcile uncertainty | No | No | No |
+| Manage Workers, grants, devices or further invitations | No | No | No |
 
 An OPERATOR approval is meaningful execution authority. It uses the existing single-operation
 approval identity and its full description. Read the proposed operation before approving it.
@@ -135,8 +148,10 @@ local. Canceling work whose cleanup is uncertain keeps the existing paused/guard
 
 ## Use the remote console
 
-Choose a project, then a session and a task. On narrow mobile viewports the navigation and task
-content stack vertically. Existing language and theme preferences are available in both consoles.
+Choose a project, then a session and a task. The desktop console keeps task navigation beside
+the selected work. On phones, task navigation, conversation, results and activity have dedicated
+views with bottom navigation and system/browser back support. Search and status filters apply
+to the loaded task page, with pagination retained. Language and theme preferences are available.
 
 The task view includes its current state, prompt, approvals, chronological retained events and
 text artifacts. Artifact content is displayed as text rather than executed as HTML. A successful
@@ -151,6 +166,25 @@ capacity for ordinary requests.
 Mutations are not automatically retried. If a response is lost or an action reports an unconfirmed
 outcome, refresh the task and its approval/cancellation state before deciding what to do next.
 The application never turns a lost response into success or starts another run as a recovery step.
+
+### Start and follow up from Web or an app
+
+A task-enabled device can submit a prompt to a preconfigured session. The server rechecks the
+device's role, capability, current project scope and workspace authorization at dispatch. The
+session supplies the immutable runtime binding; engineering and workflow-owned sessions retain
+their dedicated local controls. A successful eligible conversation can be followed up only after
+reviewing its retained context and submitting that exact context hash. This creates a new linked
+attempt; it does not reopen a provider-private thread or steer a running task.
+
+Each explicit submission has a UUID request identity, namespaced by the authenticated device in
+durable storage. A lost response leaves an unconfirmed submission in page memory. **Check receipt**
+performs a read-only lookup and validates the returned task/session/prompt identities. A missing
+receipt is not proof that nothing ran and never causes an automatic POST. A document reload can
+lose the in-memory request identity; inspect the actual task list before explicitly starting work.
+
+Results contain retained task artifacts and text previews. This listener does not expose the local
+workspace file browser or a complete Git diff. Resuming from the background rechecks authentication
+and reads events; it does not reload the page, discard a draft or repeat an action.
 
 ## Revoke, sign out and recover access
 
@@ -186,7 +220,7 @@ is outside the session protocol's isolation boundary.
 ## Audit and transport boundaries
 
 The local audit records invitation creation/revocation, pairing, device revocation, logout,
-denied scoped access and remote approval/cancellation requests. Entries contain fixed action and
+denied scoped access and remote approval/cancellation/task-creation/follow-up requests. Entries contain fixed action and
 outcome names, identifiers and timestamps. They exclude credentials, CSRF values, prompts,
 approval descriptions and artifact contents.
 
@@ -225,6 +259,11 @@ The responsive UI uses these routes on its own HTTPS origin:
 | `/api/v1/sessions/UUID` | GET; one scoped session |
 | `/api/v1/runs?sessionId=UUID` | GET; session ID is required |
 | `/api/v1/runs/UUID` | GET; one scoped task |
+| `/api/v1/runs/UUID/conversation-context` | GET; original user prompt and explicit source/context identity for display |
+| `/api/v1/tasks` | POST `{sessionId,prompt,requestId}`; task-enabled OPERATOR only |
+| `/api/v1/tasks/receipts/UUID?operation=start\|follow-up&targetId=UUID` | GET; scoped, device-bound submission receipt; never executes work |
+| `/api/v1/runs/UUID/follow-up-context` | GET; complete retained context for explicit review |
+| `/api/v1/runs/UUID/follow-up` | POST `{prompt,contextSha256,requestId}`; task-enabled OPERATOR only |
 | `/api/v1/runs/UUID/events` | GET; retained events with `after` and `limit` |
 | `/api/v1/runs/UUID/events/stream` | GET; bounded SSE with `after` / `Last-Event-ID` |
 | `/api/v1/runs/UUID/approvals` | GET; exact approval descriptions and states |

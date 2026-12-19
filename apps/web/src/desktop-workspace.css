@@ -397,3 +397,15 @@ button.icon-button:hover,button.icon-button[aria-pressed=true] { color:var(--ink
   .desktop-workspace .nav-item,.desktop-workspace .run-item { min-height:48px; padding:10px }
   .desktop-workspace .sidebar-bottom { padding:12px 16px }.desktop-workspace .service-indicator { font-size:12px }
 }
+.desktop-workspace .side-find-trigger { display:none }
+.desktop-workspace .task-search { margin:4px 0 8px }
+.desktop-workspace .task-filters { display:flex;gap:4px;flex-wrap:wrap }
+.desktop-workspace .task-filters button { border:1px solid transparent;border-radius:7px;padding:5px 7px;min-height:30px;background:transparent;color:var(--muted);font-size:11px }
+.desktop-workspace .task-filters button[aria-pressed=true] { border-color:color-mix(in srgb,var(--accent) 24%,transparent);background:color-mix(in srgb,var(--accent) 10%,var(--panel));color:var(--accent) }
+.desktop-workspace .task-filter-scope { font-size:10px;line-height:1.5;color:var(--muted);margin:8px 0 10px }
+.desktop-workspace .task-filter-clear { font-size:11px;padding:5px 0;margin-bottom:8px }
+@media(max-width:760px) {
+  .desktop-workspace .workspace-find-trigger { display:none }
+  .desktop-workspace .side-find-trigger { display:flex;align-items:center;gap:9px;width:calc(100% - 24px);min-height:42px;margin:12px;padding:8px 12px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:9px;color:var(--muted) }
+  .desktop-workspace .task-filters button { min-height:36px }
+}

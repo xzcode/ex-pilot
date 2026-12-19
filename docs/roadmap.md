@@ -1,6 +1,22 @@
 # Development roadmap
 
-## Current interface refresh
+## Current Web and standalone mobile client track
+
+The user selected independent Android and iOS apps alongside Web on 2026-12-19. This implementation
+adds local workspace search and task filters, a scoped Web/phone task workbench with conversation,
+results and activity views, and explicit task creation/follow-up from newly authorized devices.
+Kotlin Android and SwiftUI iOS apps provide native connection and lifecycle handling around the
+shared HTTPS task client. The execution host and its project/runtime authorization remain in charge.
+
+The new `allowTaskCreation` capability defaults to false; existing VIEWER/OPERATOR devices do not
+gain submission authority. Schema 15 preserves existing grants and audit history. Current product
+versions remain `0.17.0-SNAPSHOT` / `0.17.0`; earlier schema numbers below describe historical gates.
+See [Web/mobile scope](dual-client-experience.md), [native platform delivery](mobile-client.md) and
+[exact verification status](verification/dual-client-experience.md) for implementation and acceptance.
+APK development delivery, iOS simulator/device compilation, Apple-signed distribution, physical
+device testing, live-provider execution and a reachable hosted service retain separate outcomes.
+
+## Prior interface refresh
 
 The 2026-12-19 UI follow-up unifies the existing workspace and remote supervision screens, improves
 Agent selection, composer/navigation/approval visibility, settings filtering and keyboard/modal focus.

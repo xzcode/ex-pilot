@@ -17,6 +17,7 @@ import java.util.UUID;
 /** Strict human-access input; timestamps also work before the first Spring request in a packaged JAR. */
 final class RemoteAccessJson {
     static final int BODY_LIMIT = 16_384;
+    static final int TASK_BODY_LIMIT = 65_536;
     static final ObjectMapper MAPPER = new ObjectMapper(JsonFactory.builder()
             .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(12)
                     .maxStringLength(BODY_LIMIT).maxNumberLength(24).build())
@@ -28,7 +29,13 @@ final class RemoteAccessJson {
     private RemoteAccessJson() { }
 
     static JsonNode read(byte[] bytes) {
-        if (bytes == null || bytes.length == 0 || bytes.length > BODY_LIMIT) {
+        return read(bytes, BODY_LIMIT);
+    }
+
+    static JsonNode read(byte[] bytes, int maximumBytes) {
+        if (maximumBytes != BODY_LIMIT && maximumBytes != TASK_BODY_LIMIT)
+            throw new IllegalArgumentException("Unsupported body bound");
+        if (bytes == null || bytes.length == 0 || bytes.length > maximumBytes) {
             throw new IllegalArgumentException("A bounded JSON request body is required");
         }
         try { return MAPPER.readTree(bytes); }

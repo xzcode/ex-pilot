@@ -10,7 +10,7 @@ The controller remains a local modular monolith with one owning server process f
 | --- | --- |
 | Local management, loopback HTTP | Trusted local operator; project/workspace setup, submission, recovery, Worker and device administration |
 | M8 Worker, opt-in TLS | Independent Worker credential; its own enrollment, leases and ordered execution evidence |
-| M9 human supervision, opt-in HTTPS | Independent device cookie; explicitly granted projects, read-only VIEWER or approval/cancellation OPERATOR |
+| Human Web/mobile access, opt-in HTTPS | Independent device cookie; explicitly granted projects, VIEWER/OPERATOR role and optional frozen task-creation capability |
 
 The remote listeners do not proxy the local management API. Neither a Worker credential nor the local browser's process capability authenticates a human device.
 
@@ -291,8 +291,8 @@ honesty. See [the Worker guide](remote-workers.md) and [ADR 0007](adr/0007-authe
 `RemoteAccessService` authenticates a named device and checks its fixed role and explicit project
 IDs before reading existing execution records or invoking `ExecutionService.decide`/`cancel`.
 VIEWER can read granted projects and their sessions, runs, events, approvals and retained artifacts.
-OPERATOR can additionally decide an existing approval or request cancellation of an independent
-run. Neither role can submit/start/retry/resume work, change workspace grants, reconcile guards,
+The default OPERATOR can additionally decide an existing approval or request cancellation of an independent
+run. Neither base role can submit/start/retry/resume work, change workspace grants, reconcile guards,
 administer Workers or manage invitations/devices. Approval scope is resolved through its owning
 run and session; direct IDs receive the same project check as listings. An M7 workflow-node cancel
 returns `409` so that local whole-graph freeze/cancellation remains authoritative. Scoped node
@@ -345,6 +345,31 @@ See the [remote-access guide](remote-access.md) for setup and operating procedur
 [ADR 0008](adr/0008-authenticated-remote-supervision.md) for the decision, and
 [M9 verification](verification/m9.md) for observed acceptance and remaining limits. Responsive
 browser support adds no native mobile runtime, relay, background push or WAN availability claim.
+
+### Explicit task client extension (2026-12-19)
+
+Schema 15 adds `allowTaskCreation`, default false, to invitation and device records while preserving
+audit history and its sequence high-water mark. A local operator can opt a new OPERATOR invitation
+into starting ordinary tasks in existing scoped sessions and following up eligible successful
+conversations. Team role/policy/scope and current workspace authorization still apply. The access
+gate orders device authority; the normal dispatch gate rechecks workspace authorization, including
+stub tasks. The extension does not expose configuration, engineering/workflow execution, retry,
+resume, reconciliation or arbitrary file administration on the human listener.
+
+Submissions combine the authenticated device UUID with the client request UUID in the existing
+durable idempotency records. Read-only receipts return the exact task/session/prompt/context
+identity; an absent receipt never establishes nonexecution. Follow-ups review the full retained
+context and pin its SHA-256, then create a linked attempt with the original runtime binding.
+A separate read-only conversation metadata endpoint exposes the retained user prompt and lineage
+without changing the full audit input stored in `ManagedRun.prompt`.
+
+Independent Kotlin Android and SwiftUI iOS apps provide connection management and native lifecycle
+controls around the same HTTPS Web task views. They neither run the Agent engine on the phone nor
+bridge Web JavaScript into host execution. Native navigation enforces the configured HTTPS origin;
+switching a connection clears the old session and rejects stale browser callbacks. The Web client
+keeps drafts and pending submissions in memory and refreshes authentication/events on foreground
+return without resubmitting. APK, iOS simulator and unsigned device archives have separate build
+evidence. See [the client guide](dual-client-experience.md) and [mobile guide](mobile-client.md).
 
 
 ## Engineering automation (M10)

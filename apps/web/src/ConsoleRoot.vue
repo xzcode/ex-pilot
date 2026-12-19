@@ -1,19 +1,24 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
-import App from './App.vue'
-import RemoteConsole from './RemoteConsole.vue'
+import { onMounted, onUnmounted, ref, shallowRef, type Component } from 'vue'
 import { consoleSession, type ConsoleSession } from './remoteAccess'
 import { usePreferences } from './preferences'
 import brandIcon from '../../../assets/ex-brand/icon.png'
 import WorkspaceIcon from './WorkspaceIcon.vue'
 const { t } = usePreferences()
 const state = ref<ConsoleSession>(), failed = ref(false), loading = ref(false)
+const consoleComponent = shallowRef<Component>()
 let disposed = false
 const abort = new AbortController()
 async function load() {
   if (loading.value) return
   loading.value = true; failed.value = false
-  try { const value = await consoleSession(abort.signal); if (!disposed) state.value = value }
+  try {
+    const value = await consoleSession(abort.signal)
+    if (disposed) return
+    // Load only the selected surface. Phones do not download the local administration workbench.
+    const component = value.mode === 'local' ? (await import('./App.vue')).default : (await import('./RemoteConsole.vue')).default
+    if (!disposed) { consoleComponent.value = component; state.value = value }
+  }
   catch { if (!disposed) failed.value = true }
   finally { if (!disposed) loading.value = false }
 }
@@ -21,8 +26,8 @@ onMounted(() => void load())
 onUnmounted(() => { disposed = true; abort.abort() })
 </script>
 <template>
-  <App v-if="state?.mode==='local'" />
-  <RemoteConsole v-else-if="state?.mode==='remote'" :initial="state" @consumed="state={mode:'remote',authenticated:false}" />
+  <component :is="consoleComponent" v-if="state?.mode==='local'" />
+  <component :is="consoleComponent" v-else-if="state?.mode==='remote'" :initial="state" @consumed="state={mode:'remote',authenticated:false}" />
   <main v-else class="access-boot" :aria-busy="loading">
     <div class="boot-card" :class="{'boot-failed':failed}">
       <img :src="brandIcon" width="64" height="64" alt=""><h1>EX Pilot</h1>

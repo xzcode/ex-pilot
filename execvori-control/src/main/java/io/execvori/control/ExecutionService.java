@@ -829,6 +829,16 @@ public final class ExecutionService implements AutoCloseable {
 
     public ManagedRun startRun(UUID sessionId, String prompt, String scenario, String idempotencyKey,
                                List<AttachmentStore.Reference> images) {
+        return startRun(sessionId, prompt, scenario, idempotencyKey, images, false);
+    }
+
+    /** Human remote submission also requires a current workspace grant for non-file runtimes such as stub. */
+    public ManagedRun startRunInAuthorizedWorkspace(UUID sessionId, String prompt, String idempotencyKey) {
+        return startRun(sessionId, prompt, "normal", idempotencyKey, List.of(), true);
+    }
+
+    private ManagedRun startRun(UUID sessionId, String prompt, String scenario, String idempotencyKey,
+                                List<AttachmentStore.Reference> images, boolean requireWorkspaceGrant) {
         ensureOpen();
         String selected = scenario == null ? "normal" : scenario;
         validateInput(prompt, selected);
@@ -849,6 +859,7 @@ public final class ExecutionService implements AutoCloseable {
             ensureOpen();
             existing = store.findIdempotentRun(request);
             if (existing.isPresent()) return existing.get();
+            if (requireWorkspaceGrant) inspectWorkspace(session.projectId(), path -> true);
             if (runtime instanceof ProfileRuntime profile && !profile.enabled())
                 throw new RuntimeUnavailableException("The selected configuration is disabled");
             if (store.workflowOwnsSession(sessionId) || store.hasActiveWorkflow(session.projectId())) {

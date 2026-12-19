@@ -53,13 +53,14 @@ public final class RemoteAccessController {
     @PostMapping(value = "/invitations", consumes = MediaType.APPLICATION_JSON_VALUE)
     Mono<Invitation> invitation(@RequestBody byte[] bytes) {
         JsonNode body = input(bytes);
-        RemoteAccessJson.object(body, Set.of("name", "role", "projectIds", "ttlSeconds", "sessionSeconds"));
+        RemoteAccessJson.object(body, Set.of("name", "role", "projectIds", "ttlSeconds", "sessionSeconds", "allowTaskCreation"));
         String name = RemoteAccessJson.text(body, "name", 120);
         Role role = Role.valueOf(RemoteAccessJson.text(body, "role", 20));
         var projects = RemoteAccessJson.projects(body);
         int ttl = Math.toIntExact(RemoteAccessJson.number(body, "ttlSeconds", 30, 3600));
         int session = Math.toIntExact(RemoteAccessJson.number(body, "sessionSeconds", 60, 604800));
-        return blocking(() -> access.createInvitation(name, role, projects, ttl, session));
+        boolean allowTaskCreation = body.has("allowTaskCreation") && RemoteAccessJson.flag(body, "allowTaskCreation");
+        return blocking(() -> access.createInvitation(name, role, projects, ttl, session, allowTaskCreation));
     }
 
     @PostMapping(value = "/invitations/{id}/revoke", consumes = MediaType.APPLICATION_JSON_VALUE)

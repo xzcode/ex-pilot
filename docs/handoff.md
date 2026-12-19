@@ -1,6 +1,23 @@
 # EX Pilot delivery handoff
 
-## Current interface refresh
+## Current Web and standalone mobile client track
+
+The 2026-12-19 follow-up implements the user's choice of independent Android and iOS apps plus
+Web. It starts from `f63c84d13f7a08bc5996d8f4c24a347e15a57065`, after the accepted interface work
+below. Local Web gains workspace search and loaded-page task filters. The scoped HTTPS console
+gains phone navigation, conversation/results/activity views, explicit task creation and reviewed
+follow-up with read-only recovery receipts. Android Kotlin and iOS SwiftUI projects provide native
+connection management around those shared task views; execution stays on the configured host.
+
+Task creation is a new explicit, immutable `allowTaskCreation` invitation capability, default false
+and available only to OPERATOR. Existing devices remain unchanged. The current schema is **15**;
+historical schema/version descriptions below apply to their own source. Product versions remain
+`0.17.0-SNAPSHOT` / `0.17.0`. This track does not mark the full M17 roadmap complete or publish a
+stable release. See [the experience guide](dual-client-experience.md), [mobile guide](mobile-client.md)
+and [exact verification status](verification/dual-client-experience.md). Current acceptance must use
+this track's source and evidence, not combine older UI/Agent results with the new implementation.
+
+## Prior interface refresh
 
 The 2026-12-19 UI follow-up unifies the existing workspace and remote supervision screens, improves
 Agent selection, composer/navigation/approval visibility, settings filtering and keyboard/modal focus.

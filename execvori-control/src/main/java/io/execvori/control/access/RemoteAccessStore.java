@@ -2,6 +2,7 @@ package io.execvori.control.access;
 
 import static io.execvori.control.access.RemoteAccessProtocol.*;
 
+import io.execvori.domain.ManagedRun;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -22,4 +23,6 @@ public interface RemoteAccessStore {
     AuditEntry beginAccessAudit(UUID id, UUID deviceId, AuditAction action, UUID resourceId, Instant now);
     void finishAccessAudit(UUID id, AuditOutcome outcome, Instant now);
     List<AuditEntry> listAccessAudit(int limit, long offset);
+    /** Read-only receipt lookup. The caller supplies a current device-scoped key and verifies project scope. */
+    Optional<ManagedRun> findAccessTaskSubmission(String operation, UUID targetId, String requestKey);
 }

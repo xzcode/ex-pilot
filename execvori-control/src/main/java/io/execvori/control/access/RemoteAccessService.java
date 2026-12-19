@@ -3,6 +3,7 @@ package io.execvori.control.access;
 import static io.execvori.control.access.RemoteAccessProtocol.*;
 
 import io.execvori.control.ExecutionService;
+import io.execvori.control.WorkspaceAuthorizationException;
 import io.execvori.control.store.EventPage;
 import io.execvori.control.store.ExecutionStore;
 import io.execvori.control.store.StoreNotFoundException;
@@ -33,6 +34,7 @@ public final class RemoteAccessService {
     private static final String INVITATION_DOMAIN = "execvori-human-invitation-v1\0";
     private static final String SESSION_DOMAIN = "execvori-human-session-v1\0";
     private static final String CSRF_DOMAIN = "execvori-human-csrf-v1\0";
+    private static final int MAX_CONVERSATION_ANCESTORS = 128;
     private final ExecutionStore executionStore;
     private final RemoteAccessStore store;
     private final ExecutionService executions;
@@ -58,6 +60,11 @@ public final class RemoteAccessService {
 
     public Invitation createInvitation(String name, Role role, List<UUID> projectIds,
                                        int ttlSeconds, int sessionSeconds) {
+        return createInvitation(name, role, projectIds, ttlSeconds, sessionSeconds, false);
+    }
+
+    public Invitation createInvitation(String name, Role role, List<UUID> projectIds,
+                                       int ttlSeconds, int sessionSeconds, boolean allowTaskCreation) {
         name = name(name);
         if (role == null) throw new IllegalArgumentException("role must be VIEWER or OPERATOR");
         if (projectIds == null || projectIds.isEmpty() || projectIds.size() > 100
@@ -73,10 +80,10 @@ public final class RemoteAccessService {
             Instant now = clock.instant();
             String token = secret();
             InvitationView invitation = new InvitationView(UUID.randomUUID(), name, role, projects,
-                    now, now.plusSeconds(ttlSeconds), sessionSeconds, null, null, null);
+                    now, now.plusSeconds(ttlSeconds), sessionSeconds, null, null, null, allowTaskCreation);
             store.createAccessInvitation(invitation, digest(INVITATION_DOMAIN, token));
             return new Invitation(invitation.id(), token, name, role, projects,
-                    invitation.createdAt(), invitation.expiresAt(), sessionSeconds);
+                    invitation.createdAt(), invitation.expiresAt(), sessionSeconds, allowTaskCreation);
         }
     }
 
@@ -87,6 +94,11 @@ public final class RemoteAccessService {
 
     /** Local team administration still creates the original single-use M9 credential, with a frozen member ceiling. */
     public Invitation createTeamInvitation(UUID memberId, String name, int ttlSeconds, int sessionSeconds) {
+        return createTeamInvitation(memberId, name, ttlSeconds, sessionSeconds, false);
+    }
+
+    public Invitation createTeamInvitation(UUID memberId, String name, int ttlSeconds, int sessionSeconds,
+                                           boolean allowTaskCreation) {
         name = name(name);
         if (ttlSeconds < 30 || ttlSeconds > 3600 || sessionSeconds < 60 || sessionSeconds > 604800)
             throw new IllegalArgumentException("Invitation lifetime must be 30..3600 seconds and session lifetime 60..604800 seconds");
@@ -96,10 +108,10 @@ public final class RemoteAccessService {
                     .orElseThrow(() -> new StoreNotFoundException("Team member not found"));
             Instant now = clock.instant(); String token = secret();
             InvitationView invitation = new InvitationView(UUID.randomUUID(), name, member.role(), member.projectIds(),
-                    now, now.plusSeconds(ttlSeconds), sessionSeconds, null, null, null);
+                    now, now.plusSeconds(ttlSeconds), sessionSeconds, null, null, null, allowTaskCreation);
             teams.createTeamAccessInvitation(memberId, invitation, digest(INVITATION_DOMAIN, token), now);
             return new Invitation(invitation.id(), token, name, invitation.role(), invitation.projectIds(),
-                    invitation.createdAt(), invitation.expiresAt(), invitation.sessionSeconds());
+                    invitation.createdAt(), invitation.expiresAt(), invitation.sessionSeconds(), allowTaskCreation);
         }
     }
 
@@ -188,6 +200,123 @@ public final class RemoteAccessService {
 
     public ManagedRun run(String credential, UUID id) {
         synchronized (gate) { return scopedRun(authenticated(credential), id); }
+    }
+
+    /** Existing project readers may inspect conversation lineage without gaining submission authority. */
+    public ConversationContext conversationContext(String credential, UUID runId) {
+        synchronized (gate) {
+            Device device = authenticated(credential);
+            ManagedRun attempt = scopedRun(device, runId), predecessor = attempt;
+            var visited = new HashSet<UUID>();
+            for (int depth = 0; depth < MAX_CONVERSATION_ANCESTORS; depth++) {
+                if (!visited.add(predecessor.run().id())) throw conversationUnavailable();
+                var lineage = executionStore.findFollowUp(predecessor.run().id()).orElse(null);
+                if (lineage != null) {
+                    if (!lineage.childRunId().equals(predecessor.run().id())
+                            || !lineage.sourceRunId().equals(predecessor.previousRunId())) throw conversationUnavailable();
+                    // A retry/resume can inherit display text, but must not impersonate a direct follow-up.
+                    boolean direct = predecessor.run().id().equals(runId);
+                    return new ConversationContext(runId, lineage.userPrompt(), direct ? lineage.sourceRunId() : null,
+                            direct ? lineage.contextSha256() : null);
+                }
+                if (predecessor.previousRunId() == null)
+                    return new ConversationContext(runId, attempt.prompt(), null, null);
+                predecessor = executionStore.findRun(predecessor.previousRunId()).orElseThrow(RemoteAccessService::conversationUnavailable);
+                if (!predecessor.run().sessionId().equals(attempt.run().sessionId())
+                        || !predecessor.prompt().equals(attempt.prompt())) throw conversationUnavailable();
+                // Matching the session above also binds every inspected predecessor to the original project scope.
+            }
+            throw conversationUnavailable();
+        }
+    }
+
+    private static RemoteAccessException conversationUnavailable() {
+        return new RemoteAccessException(409, "REMOTE_CONVERSATION_CONTEXT_UNAVAILABLE",
+                "The conversation lineage could not be verified; inspect the task history through the local controls");
+    }
+
+    /** An explicit per-device invitation capability, never an implicit OPERATOR role upgrade. */
+    public TaskReceipt startTask(String credential, UUID sessionId, String prompt, UUID requestId) {
+        synchronized (gate) {
+            Device device = authenticated(credential);
+            requireTaskCreator(device, sessionId);
+            Session owner = scopedSession(device, sessionId);
+            requireTaskTarget(owner);
+            String key = taskKey(device, requestId);
+            return audited(device, AuditAction.RUN_START, sessionId, () -> {
+                ManagedRun attempt = executions.startRunInAuthorizedWorkspace(sessionId, prompt, key);
+                return receipt(requestId, "start", sessionId, attempt);
+            });
+        }
+    }
+
+    public ExecutionService.FollowUpContext followUpContext(String credential, UUID sourceRunId) {
+        synchronized (gate) {
+            Device device = authenticated(credential);
+            requireTaskCreator(device, sourceRunId);
+            ManagedRun source = scopedRun(device, sourceRunId);
+            requireTaskTarget(scopedSession(device, source.run().sessionId()));
+            return executions.followUpContext(sourceRunId);
+        }
+    }
+
+    /** Follow-up keeps the source runtime binding; the device cannot select another model/profile. */
+    public TaskReceipt followUpTask(String credential, UUID sourceRunId, String prompt,
+                                   String contextSha256, UUID requestId) {
+        synchronized (gate) {
+            Device device = authenticated(credential);
+            requireTaskCreator(device, sourceRunId);
+            ManagedRun source = scopedRun(device, sourceRunId);
+            Session owner = scopedSession(device, source.run().sessionId());
+            requireTaskTarget(owner);
+            String key = taskKey(device, requestId);
+            return audited(device, AuditAction.RUN_FOLLOW_UP, sourceRunId, () -> {
+                var result = executions.followUp(sourceRunId, owner.runtimeId(), prompt, contextSha256, key);
+                return receipt(requestId, "follow-up", sourceRunId, result.attempt());
+            });
+        }
+    }
+
+    /** No runtime call, admission or write replay occurs here, including when a receipt is absent. */
+    public TaskReceipt taskReceipt(String credential, String operation, UUID targetId, UUID requestId) {
+        if (operation == null || !java.util.Set.of("start", "follow-up").contains(operation))
+            throw new IllegalArgumentException("Choose start or follow-up receipt lookup");
+        synchronized (gate) {
+            Device device = authenticated(credential);
+            requireTaskCreator(device, targetId);
+            if (operation.equals("start")) scopedSession(device, targetId);
+            else scopedRun(device, targetId);
+            var retained = store.findAccessTaskSubmission(operation, targetId, taskKey(device, requestId));
+            if (retained.isEmpty()) return new TaskReceipt(requestId, operation, targetId, false, null, null, null, null);
+            // A stored receipt is not a cached permission to inspect an unrelated resource.
+            ManagedRun attempt = scopedRun(device, retained.get().run().id());
+            return receipt(requestId, operation, targetId, attempt);
+        }
+    }
+
+    private TaskReceipt receipt(UUID requestId, String operation, UUID targetId, ManagedRun attempt) {
+        var lineage = operation.equals("follow-up") ? executionStore.findFollowUp(attempt.run().id()).orElseThrow() : null;
+        return new TaskReceipt(requestId, operation, targetId, true, attempt,
+                executions.session(attempt.run().sessionId()), lineage == null ? attempt.prompt() : lineage.userPrompt(),
+                lineage == null ? null : lineage.contextSha256());
+    }
+
+    private void requireTaskTarget(Session owner) {
+        if ("engineering".equals(owner.runtimeId()))
+            throw new RemoteAccessException(409, "REMOTE_ENGINEERING_MUTATION_UNSUPPORTED",
+                    "Review and submit engineering operations through the local engineering controls");
+        if (executionStore.workflowOwnsSession(owner.id()) || executionStore.hasActiveWorkflow(owner.projectId()))
+            throw new RemoteAccessException(409, "REMOTE_WORKFLOW_SUBMISSION_UNSUPPORTED",
+                    "Use the local workflow controls for a workflow-owned session or active workflow");
+        try { executions.inspectWorkspace(owner.projectId(), path -> true); }
+        catch (WorkspaceAuthorizationException unavailable) {
+            throw new RemoteAccessException(403, "REMOTE_WORKSPACE_AUTHORIZATION_REQUIRED",
+                    "The local operator must authorize the current project workspace before remote submission");
+        }
+    }
+
+    private static String taskKey(Device device, UUID requestId) {
+        return "remote:" + device.id() + ":" + Objects.requireNonNull(requestId, "requestId");
     }
 
     public EventPage events(String credential, UUID runId, long after, int limit) {
@@ -283,6 +412,15 @@ public final class RemoteAccessService {
         if (device.role() != Role.OPERATOR) {
             denied(device, resourceId);
             throw new RemoteAccessException(403, "REMOTE_ROLE_FORBIDDEN", "This device has read-only project access");
+        }
+    }
+
+    private void requireTaskCreator(Device device, UUID resourceId) {
+        requireOperator(device, resourceId);
+        if (!device.allowTaskCreation()) {
+            denied(device, resourceId);
+            throw new RemoteAccessException(403, "REMOTE_TASK_CREATION_FORBIDDEN",
+                    "This device invitation does not allow new tasks or conversation follow-up");
         }
     }
 

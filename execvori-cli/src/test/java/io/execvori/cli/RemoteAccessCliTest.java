@@ -23,6 +23,7 @@ class RemoteAccessCliTest {
             for (String[] invalid : List.of(
                     new String[] {"--name", "Phone", "--projects", project},
                     new String[] {"--name", "Phone", "--role", "admin", "--projects", project},
+                    new String[] {"--name", "Phone", "--role", "viewer", "--projects", project, "--allow-task-creation"},
                     new String[] {"--name", "Phone", "--role", "viewer", "--projects", "*"},
                     new String[] {"--name", "Phone", "--role", "viewer", "--projects", project + ","},
                     new String[] {"--name", "Phone", "--role", "viewer", "--projects", project + "," + project},
@@ -44,6 +45,10 @@ class RemoteAccessCliTest {
             assertTrue(created.body().contains("\"role\":\"OPERATOR\""));
             assertTrue(created.body().contains("\"sessionSeconds\":86400"));
             assertTrue(created.body().contains("手机"));
+            assertFalse(created.body().contains("allowTaskCreation"), "Existing invitations must not acquire the new capability");
+            assertEquals(0, execute(base, "access", "invite", "--name", "Task phone", "--role", "operator",
+                    "--projects", project, "--allow-task-creation"));
+            assertTrue(requests.getLast().body().contains("\"allowTaskCreation\":true"));
         } finally { server.stop(0); }
     }
 

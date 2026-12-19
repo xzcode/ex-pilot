@@ -1,10 +1,10 @@
 export type AccessRole = 'VIEWER' | 'OPERATOR'
 export interface AccessDevice {
-  id: string; name: string; role: AccessRole; projectIds: string[]; createdAt: string;
+  id: string; name: string; role: AccessRole; allowTaskCreation: boolean; projectIds: string[]; createdAt: string;
   expiresAt: string; revokedAt: string | null; lastSeenAt: string | null
 }
 export interface AccessInvitation {
-  id: string; name: string; role: AccessRole; projectIds: string[]; createdAt: string;
+  id: string; name: string; role: AccessRole; allowTaskCreation: boolean; projectIds: string[]; createdAt: string;
   expiresAt: string; sessionSeconds: number; consumedAt: string | null; revokedAt: string | null
 }
 export interface AccessCode extends Omit<AccessInvitation,'consumedAt'|'revokedAt'> { token: string }
@@ -22,7 +22,7 @@ export type RemoteSession = { mode: 'remote'; authenticated: false } | {
 }
 export type ConsoleSession = { mode: 'local' } | RemoteSession
 export class RemoteApiError extends Error {
-  constructor(message: string, readonly status: number) { super(message) }
+  constructor(message: string, readonly status: number, readonly code?:string) { super(message) }
 }
 const BASE = '/api/v1'
 export async function consoleSession(signal?: AbortSignal): Promise<ConsoleSession> {
@@ -48,6 +48,7 @@ function checkedSession(value: unknown): RemoteSession {
   if (result?.mode !== 'remote' || typeof result.authenticated !== 'boolean') throw new Error('Invalid console session')
   if (!result.authenticated) return {mode:'remote', authenticated:false}
   if (!result.device || !['VIEWER','OPERATOR'].includes(result.device.role)
+      || typeof result.device.allowTaskCreation !== 'boolean' || (result.device.role !== 'OPERATOR' && result.device.allowTaskCreation)
       || typeof result.device.id !== 'string' || typeof result.device.name !== 'string'
       || !Array.isArray(result.device.projectIds) || typeof result.csrfToken !== 'string' || result.csrfToken.length < 32
       || !Number.isFinite(Date.parse(result.expiresAt ?? ''))) throw new Error('Invalid authenticated session')
@@ -55,7 +56,8 @@ function checkedSession(value: unknown): RemoteSession {
 }
 async function responseError(response: Response) {
   const body = await response.json().catch(() => null)
-  return new RemoteApiError(typeof body?.message === 'string' ? body.message : 'HTTP ' + response.status, response.status)
+  return new RemoteApiError(typeof body?.message === 'string' ? body.message : 'HTTP ' + response.status,
+    response.status,typeof body?.code === 'string' ? body.code : undefined)
 }
 /** One mounted remote console owns these memory-only values. No authorization is persisted by JavaScript. */
 export function remoteClient(ended: () => void) {

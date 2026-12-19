@@ -9,6 +9,8 @@ import com.sun.net.httpserver.HttpsServer;
 import io.execvori.control.access.RemoteAccessException;
 import io.execvori.control.access.RemoteAccessProtocol.Device;
 import io.execvori.control.access.RemoteAccessService;
+import io.execvori.control.RuntimeUnavailableException;
+import io.execvori.control.WorkspaceAuthorizationException;
 import io.execvori.control.store.StoreConflictException;
 import io.execvori.control.store.StoreException;
 import io.execvori.control.store.StoreNotFoundException;
@@ -44,7 +46,8 @@ public final class RemoteAccessGateway implements AutoCloseable {
     private static final String PREFIX = "/api/v1";
     private static final String UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
     private static final Pattern SESSION = Pattern.compile("/sessions/(" + UUID_PATTERN + ")");
-    private static final Pattern RUN = Pattern.compile("/runs/(" + UUID_PATTERN + ")(?:/(cancel|events|events/stream|approvals|artifacts))?");
+    private static final Pattern RUN = Pattern.compile("/runs/(" + UUID_PATTERN + ")(?:/(cancel|events|events/stream|approvals|artifacts|conversation-context|follow-up-context|follow-up))?");
+    private static final Pattern TASK_RECEIPT = Pattern.compile("/tasks/receipts/(" + UUID_PATTERN + ")");
     private static final Pattern ARTIFACT = Pattern.compile("/runs/(" + UUID_PATTERN + ")/artifacts/(" + UUID_PATTERN + ")/content");
     private static final Pattern DECISION = Pattern.compile("/approvals/(" + UUID_PATTERN + ")/decision");
     private static final Pattern STATIC = Pattern.compile("/assets/[A-Za-z0-9][A-Za-z0-9_.-]{0,180}\\.(?:js|css|png|svg|woff2?|ico)");
@@ -180,7 +183,22 @@ public final class RemoteAccessGateway implements AutoCloseable {
                 var q = query(exchange.getRequestURI(), Set.of("sessionId", "limit", "offset"));
                 reply.json(access.runs(credential, id(q, "sessionId"), limit(q), offset(q))); return;
             }
-            Matcher match = SESSION.matcher(route);
+            if (method.equals("POST") && route.equals("/tasks")) {
+                query(exchange.getRequestURI(), Set.of());
+                JsonNode body = body(exchange, RemoteAccessJson.TASK_BODY_LIMIT);
+                RemoteAccessJson.object(body, Set.of("sessionId", "prompt", "requestId"));
+                reply.json(access.startTask(credential,
+                        RemoteAccessJson.uuid(RemoteAccessJson.text(body, "sessionId", 36)),
+                        RemoteAccessJson.text(body, "prompt", 16_384),
+                        RemoteAccessJson.uuid(RemoteAccessJson.text(body, "requestId", 36)))); return;
+            }
+            Matcher match = TASK_RECEIPT.matcher(route);
+            if (method.equals("GET") && match.matches()) {
+                var q = query(exchange.getRequestURI(), Set.of("operation", "targetId"));
+                reply.json(access.taskReceipt(credential, q.get("operation"), id(q, "targetId"),
+                        RemoteAccessJson.uuid(match.group(1)))); return;
+            }
+            match = SESSION.matcher(route);
             if (method.equals("GET") && match.matches()) {
                 query(exchange.getRequestURI(), Set.of());
                 reply.json(access.session(credential, RemoteAccessJson.uuid(match.group(1)))); return;
@@ -217,10 +235,19 @@ public final class RemoteAccessGateway implements AutoCloseable {
                     query(exchange.getRequestURI(), Set.of());
                     if (suffix.equals("approvals")) { reply.json(access.approvals(credential, runId)); return; }
                     if (suffix.equals("artifacts")) { reply.json(access.artifacts(credential, runId)); return; }
+                    if (suffix.equals("conversation-context")) { reply.json(access.conversationContext(credential, runId)); return; }
+                    if (suffix.equals("follow-up-context")) { reply.json(access.followUpContext(credential, runId)); return; }
                 } else if ("cancel".equals(suffix)) {
                     query(exchange.getRequestURI(), Set.of());
                     RemoteAccessJson.object(body(exchange), Set.of());
                     reply.json(access.cancel(credential, runId)); return;
+                } else if ("follow-up".equals(suffix)) {
+                    query(exchange.getRequestURI(), Set.of());
+                    JsonNode body = body(exchange, RemoteAccessJson.TASK_BODY_LIMIT);
+                    RemoteAccessJson.object(body, Set.of("prompt", "contextSha256", "requestId"));
+                    reply.json(access.followUpTask(credential, runId, RemoteAccessJson.text(body, "prompt", 16_384),
+                            RemoteAccessJson.text(body, "contextSha256", 64),
+                            RemoteAccessJson.uuid(RemoteAccessJson.text(body, "requestId", 36)))); return;
                 }
             }
             throw new Rejected(404, "NOT_FOUND", "The requested resource does not exist");
@@ -232,6 +259,10 @@ public final class RemoteAccessGateway implements AutoCloseable {
             reply.reject(404, "NOT_FOUND", "The requested resource does not exist");
         } catch (StoreConflictException conflict) {
             reply.reject(409, "CONFLICT", "The action conflicts with the resource's current state");
+        } catch (WorkspaceAuthorizationException invalid) {
+            reply.reject(403, "REMOTE_WORKSPACE_AUTHORIZATION_REQUIRED", "The local operator must authorize the current project workspace");
+        } catch (RuntimeUnavailableException unavailable) {
+            reply.reject(409, "RUNTIME_UNAVAILABLE", "The session's configured runtime is currently unavailable");
         } catch (IllegalArgumentException invalid) {
             reply.reject(400, "INVALID_REQUEST", "A valid bounded request is required");
         } catch (StoreException unavailable) {
@@ -377,6 +408,10 @@ public final class RemoteAccessGateway implements AutoCloseable {
     }
 
     private static JsonNode body(HttpExchange exchange) throws IOException {
+        return body(exchange, RemoteAccessJson.BODY_LIMIT);
+    }
+
+    private static JsonNode body(HttpExchange exchange, int maximumBytes) throws IOException {
         Headers headers = exchange.getRequestHeaders();
         String type = single(headers, "Content-Type");
         if (type == null || !type.matches("(?i)application/json(?:\\s*;\\s*charset=utf-8)?")) {
@@ -389,12 +424,12 @@ public final class RemoteAccessGateway implements AutoCloseable {
                 throw new IllegalArgumentException("Invalid body length");
             }
             try {
-                if (Long.parseLong(length) > RemoteAccessJson.BODY_LIMIT) throw new Rejected(413, "REQUEST_TOO_LARGE", "The request body exceeds its limit");
+                if (Long.parseLong(length) > maximumBytes) throw new Rejected(413, "REQUEST_TOO_LARGE", "The request body exceeds its limit");
             } catch (NumberFormatException invalid) { throw new IllegalArgumentException("Invalid body length"); }
         }
-        byte[] bytes = exchange.getRequestBody().readNBytes(RemoteAccessJson.BODY_LIMIT + 1);
-        if (bytes.length > RemoteAccessJson.BODY_LIMIT) throw new Rejected(413, "REQUEST_TOO_LARGE", "The request body exceeds its limit");
-        return RemoteAccessJson.read(bytes);
+        byte[] bytes = exchange.getRequestBody().readNBytes(maximumBytes + 1);
+        if (bytes.length > maximumBytes) throw new Rejected(413, "REQUEST_TOO_LARGE", "The request body exceeds its limit");
+        return RemoteAccessJson.read(bytes, maximumBytes);
     }
 
     private void staticFile(HttpExchange exchange, Reply reply, String path) throws IOException {
@@ -512,7 +547,15 @@ public final class RemoteAccessGateway implements AutoCloseable {
             long length;
             try { length = Long.parseLong(raw); }
             catch (NumberFormatException invalid) { return; }
-            if (length > RemoteAccessJson.BODY_LIMIT) return;
+            int maximum = RemoteAccessJson.BODY_LIMIT;
+            String path = exchange.getRequestURI().getRawPath();
+            if ("POST".equals(exchange.getRequestMethod()) && path != null && path.startsWith(PREFIX)) {
+                String route = path.substring(PREFIX.length());
+                Matcher run = RUN.matcher(route);
+                if (route.equals("/tasks") || (run.matches() && "follow-up".equals(run.group(2))))
+                    maximum = RemoteAccessJson.TASK_BODY_LIMIT;
+            }
+            if (length > maximum) return;
             // Early TLS closure with unread incoming bytes can discard the rejection response.
             // Consume only a small, unambiguously framed remainder, without parsing or dispatching it.
             // The handler's absolute watchdog remains active while this read waits for a slow peer.

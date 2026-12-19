@@ -119,12 +119,13 @@ class TeamController {
 
     @PostMapping(value = "/{id}/members/{memberId}/invitations", consumes = MediaType.APPLICATION_JSON_VALUE)
     Mono<Object> invite(@PathVariable UUID id, @PathVariable UUID memberId, @RequestBody JsonNode body) {
-        object(body, Set.of("name", "ttlSeconds", "sessionSeconds"));
+        object(body, Set.of("name", "ttlSeconds", "sessionSeconds", "allowTaskCreation"));
         String name = text(body, "name", 120);
         int ttl = integer(body, "ttlSeconds"), session = integer(body, "sessionSeconds");
+        boolean allowTaskCreation = body.has("allowTaskCreation") && RemoteAccessJson.flag(body, "allowTaskCreation");
         return blocking(() -> {
             if (!teams.member(memberId).teamId().equals(id)) throw new StoreNotFoundException("Team member not found");
-            return access.createTeamInvitation(memberId, name, ttl, session);
+            return access.createTeamInvitation(memberId, name, ttl, session, allowTaskCreation);
         });
     }
 

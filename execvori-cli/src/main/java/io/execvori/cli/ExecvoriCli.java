@@ -189,7 +189,7 @@ public final class ExecvoriCli {
         out.println("  workers reconcile LEASE_ID --confirm-stopped");
         out.println("  access gateway");
         out.println("  access invitations|devices|audit [--limit N] [--offset N]");
-        out.println("  access invite --name NAME --role viewer|operator --projects ID[,ID...] [--ttl-seconds 600] [--session-seconds 86400]");
+        out.println("  access invite --name NAME --role viewer|operator --projects ID[,ID...] [--allow-task-creation] [--ttl-seconds 600] [--session-seconds 86400]");
         out.println("  access revoke DEVICE_ID");
         out.println("  access revoke-invitation INVITATION_ID");
         out.println("  workflows list --project ID [--limit N] [--offset N]");

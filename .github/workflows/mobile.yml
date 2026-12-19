@@ -1,0 +1,165 @@
+name: Native mobile clients
+
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - '.github/preview-request.json'
+      - 'docs/releases/**'
+      - 'docs/preview-distribution.md'
+      - 'docs/verification/**'
+      - 'docs/handoff.md'
+      - 'docs/roadmap.md'
+      - 'README.md'
+      - 'README.zh-CN.md'
+  pull_request:
+    paths-ignore:
+      - '.github/preview-request.json'
+      - 'docs/releases/**'
+      - 'docs/preview-distribution.md'
+      - 'docs/verification/**'
+      - 'docs/handoff.md'
+      - 'docs/roadmap.md'
+      - 'README.md'
+      - 'README.zh-CN.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  EX_PILOT_BUILD_REVISION: ${{ github.sha }}
+
+jobs:
+  android:
+    name: Android preview APK and emulator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Set up JDK 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up pinned Gradle
+        uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+        with:
+          gradle-version: '8.13'
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+      - name: Prepare SDK and approved brand assets
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
+          python3 scripts/mobile-assets.py
+      - name: Build APK and verify native connection policy
+        run: gradle --no-daemon --stacktrace -p apps/mobile/android clean testDebugUnitTest lintDebug assembleDebug
+      - name: Verify actual APK identity and signature
+        run: >-
+          python3 scripts/mobile-package.py android
+          --revision "$EX_PILOT_BUILD_REVISION"
+          --apk apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          --output target/mobile-android/downloads
+      - name: Allow this runner to use its emulator device
+        run: |
+          test -c /dev/kvm
+          if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+      - name: Install and exercise the actual app
+        uses: reactivecircus/android-emulator-runner@1dcd0090116d15e7c562f8db72807de5e036a4ed # v2.34.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: python3 scripts/mobile-android-smoke.py --apk apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk --output target/mobile-android/smoke --revision "$EX_PILOT_BUILD_REVISION"
+      - name: Keep native evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ex-pilot-mobile-android-evidence
+          path: |
+            apps/mobile/android/app/build/reports/
+            apps/mobile/android/app/build/test-results/
+            target/mobile-android/smoke/
+          retention-days: 14
+      - name: Keep verified Android preview package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ex-pilot-mobile-android-preview
+          path: target/mobile-android/downloads/
+          if-no-files-found: error
+          retention-days: 14
+
+  ios:
+    name: iOS simulator and unsigned device archive
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Record Xcode and prepare approved brand assets
+        run: |
+          xcodebuild -version
+          swift --version
+          python3 scripts/mobile-assets.py --ios
+          mkdir -p target/mobile-ios
+      - name: Verify native connection policy
+        run: swift test --package-path apps/mobile/ios/ConnectionPolicy 2>&1 | tee target/mobile-ios/policy-tests.log
+      - name: Build actual iOS Simulator app
+        run: >-
+          xcodebuild -project apps/mobile/ios/EXPilotMobile.xcodeproj
+          -scheme EXPilotMobile -configuration Debug -sdk iphonesimulator
+          -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath target/mobile-ios/simulator
+          CODE_SIGNING_ALLOWED=NO EX_PILOT_BUILD_REVISION="$EX_PILOT_BUILD_REVISION"
+          build
+      - name: Build actual unsigned iOS device archive
+        run: >-
+          xcodebuild -project apps/mobile/ios/EXPilotMobile.xcodeproj
+          -scheme EXPilotMobile -configuration Release -sdk iphoneos
+          -destination 'generic/platform=iOS'
+          -archivePath target/mobile-ios/EXPilotMobile.xcarchive
+          CODE_SIGNING_ALLOWED=NO EX_PILOT_BUILD_REVISION="$EX_PILOT_BUILD_REVISION"
+          archive
+      - name: Install and launch on an owned iPhone simulator
+        run: >-
+          python3 scripts/mobile-ios-smoke.py
+          --app target/mobile-ios/simulator/Build/Products/Debug-iphonesimulator/EXPilotMobile.app
+          --output target/mobile-ios/smoke
+          --revision "$EX_PILOT_BUILD_REVISION"
+      - name: Verify actual iOS identities and package separately
+        run: >-
+          python3 scripts/mobile-package.py ios
+          --revision "$EX_PILOT_BUILD_REVISION"
+          --simulator-app target/mobile-ios/simulator/Build/Products/Debug-iphonesimulator/EXPilotMobile.app
+          --device-archive target/mobile-ios/EXPilotMobile.xcarchive
+          --output target/mobile-ios/downloads
+      - name: Keep native evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ex-pilot-mobile-ios-evidence
+          path: |
+            target/mobile-ios/policy-tests.log
+            target/mobile-ios/smoke/
+          retention-days: 14
+      - name: Keep verified iOS development packages
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ex-pilot-mobile-ios-development
+          path: target/mobile-ios/downloads/
+          if-no-files-found: error
+          retention-days: 14

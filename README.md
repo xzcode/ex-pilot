@@ -22,6 +22,21 @@ and standardized desktop download names. The [branding verification record](docs
 tracks the follow-up source separately from the original M12 acceptance below. Existing installation
 identifiers and data paths remain compatible; internal installer names may still use Execvori EX.
 
+## Web, Android and iOS task clients
+
+The Web workspace adds Command/Ctrl+K navigation and task search/status filters. The remote client
+provides task, conversation, result and activity views with a dedicated phone layout. A locally
+issued OPERATOR invitation can explicitly enable `allowTaskCreation` for starting work in existing,
+authorized project sessions and following up an eligible conversation after context review. Existing
+VIEWER/OPERATOR devices keep their previous authority unless a new invitation grants that capability.
+
+Independent Android Kotlin and iOS SwiftUI application projects provide native connection management,
+HTTPS trust/navigation boundaries and lifecycle handling around the shared task client. See the
+[Web/mobile experience guide](docs/dual-client-experience.md), [native mobile build guide](docs/mobile-client.md)
+and [verification status](docs/verification/dual-client-experience.md). Android APK, iOS simulator and
+unsigned-device development outputs have separate build evidence; signed iOS distribution and actual
+user-device acceptance are not implied by compilation.
+
 ## Interface and interaction refresh
 
 The shared workspace now uses clearer typography, consistent cards and controls, stronger active

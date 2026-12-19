@@ -145,11 +145,15 @@ final class PersistentCommands {
             }
             case "invite" -> {
                 Map<String, String> options = options(args, 2,
-                        Set.of("--name", "--role", "--projects", "--ttl-seconds", "--session-seconds"));
+                        Set.of("--name", "--role", "--projects", "--ttl-seconds", "--session-seconds", "--allow-task-creation"),
+                        Set.of("--allow-task-creation"));
                 String role = required(options, "--role").toUpperCase(Locale.ROOT);
                 if (!Set.of("VIEWER", "OPERATOR").contains(role)) {
                     throw new IllegalArgumentException("--role must be viewer or operator");
                 }
+                boolean allowTaskCreation = options.containsKey("--allow-task-creation");
+                if (allowTaskCreation && !role.equals("OPERATOR"))
+                    throw new IllegalArgumentException("--allow-task-creation requires --role operator");
                 String[] supplied = required(options, "--projects").split(",", -1);
                 if (supplied.length > 100) throw new IllegalArgumentException("--projects allows at most 100 explicit project IDs");
                 List<String> projects = java.util.Arrays.stream(supplied).map(String::strip).map(PersistentCommands::uuid).toList();
@@ -160,8 +164,11 @@ final class PersistentCommands {
                 long session = nonnegative(options.getOrDefault("--session-seconds", "86400"), "--session-seconds");
                 if (ttl < 30 || ttl > 3600) throw new IllegalArgumentException("--ttl-seconds must be 30..3600");
                 if (session < 60 || session > 604800) throw new IllegalArgumentException("--session-seconds must be 60..604800");
-                yield post("/api/v1/access/invitations", json(Map.of("name", required(options, "--name"),
-                        "role", role, "projectIds", projects, "ttlSeconds", ttl, "sessionSeconds", session)));
+                var invitation = new java.util.LinkedHashMap<String, Object>();
+                invitation.put("name", required(options, "--name")); invitation.put("role", role);
+                invitation.put("projectIds", projects); invitation.put("ttlSeconds", ttl); invitation.put("sessionSeconds", session);
+                if (allowTaskCreation) invitation.put("allowTaskCreation", true);
+                yield post("/api/v1/access/invitations", json(invitation));
             }
             case "revoke", "revoke-invitation" -> {
                 requireLength(args, 3);

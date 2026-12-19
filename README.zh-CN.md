@@ -20,6 +20,18 @@ EX Pilot 是本地优先的 AI Agent 管理与执行平台，长期采用第三�
 [更名验收记录](docs/verification/branding.md)单独跟踪后续源码的结果，不沿用下方原始 M12 的验收结论。
 现有安装标识与数据路径保持兼容；安装器内部名称仍可能显示 Execvori EX。
 
+## Web、Android 与 iOS 任务客户端
+
+Web 工作台增加 Command/Ctrl+K 快捷查找，以及任务搜索和状态筛选。远程客户端提供任务、对话、
+结果与活动视图，并采用独立的手机导航布局。本地创建 OPERATOR 邀请时，可显式开启
+`allowTaskCreation`，允许设备在已授权项目的现有会话中发起任务，以及审阅上下文后继续追问。
+已有 VIEWER／OPERATOR 设备保留原权限，新增能力需要重新明确授予。
+
+独立 Android Kotlin 与 iOS SwiftUI 工程提供原生连接管理、HTTPS 信任与导航边界、应用生命周期
+处理，并复用同一套任务界面。详见 [Web／移动体验说明](docs/dual-client-experience.md)、
+[原生移动端构建指南](docs/mobile-client.md)和[实际验证状态](docs/verification/dual-client-experience.md)。
+Android APK、iOS 模拟器和未签名设备构建分别记录证据；编译通过不代表 iOS 签名分发或用户真机验收完成。
+
 ## 界面与交互更新
 
 本次统一工作台的字号、卡片、控件和选中状态，协调纯黑、灰色、亮白、柔白四种主题。

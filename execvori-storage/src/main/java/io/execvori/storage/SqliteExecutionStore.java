@@ -183,6 +183,14 @@ public final class SqliteExecutionStore implements ExecutionStore, RemoteWorkerS
     @Override public synchronized void finishAccessAudit(UUID id, AuditOutcome outcome, Instant now) { ensureOpen(); access.finishAudit(id, outcome, now); }
     @Override public synchronized List<AuditEntry> listAccessAudit(int limit, long offset) { ensureOpen(); return access.audits(limit, offset); }
 
+    @Override public synchronized Optional<ManagedRun> findAccessTaskSubmission(String operation, UUID targetId, String requestKey) {
+        if (!Set.of("start", "follow-up").contains(operation)) throw new IllegalArgumentException("Unknown remote task action");
+        // Reuse the canonical field validation without treating the placeholder as an input fingerprint.
+        new IdempotencyRequest(operation, targetId, requestKey, "0".repeat(64));
+        return read(() -> one("SELECT run_id FROM run_idempotency WHERE operation=? AND target_id=? AND request_key=?",
+                row -> requireRun(UUID.fromString(row.getString("run_id"))), operation, targetId, requestKey));
+    }
+
     @Override public synchronized Optional<Execution> findIdempotentEngineeringExecution(UUID projectId, String key, String fingerprint) { return read(() -> engineering.idempotentExecution(projectId, key, fingerprint)); }
     @Override public synchronized Optional<Execution> findExecution(UUID id) { return read(() -> engineering.execution(id)); }
     @Override public synchronized Optional<Execution> findExecutionForRun(UUID id) { return read(() -> engineering.executionForRun(id)); }

@@ -28,6 +28,7 @@ const policyRevision = ref(0), allowedRuntimes = ref<string[]>(['stub']), maxAct
 const projectChoice = ref(''), workerChoice = ref(''), projectConfirmed = ref(false)
 const showMemberForm = ref(false), memberName = ref(''), memberRole = ref<TeamRole>('VIEWER'), memberProjects = ref<string[]>([])
 const invitingMember = ref<TeamMember>(), invitationName = ref(''), invitationMinutes = ref(10), invitationSession = ref(3600)
+const invitationAllowTasks = ref(false)
 const code = ref<AccessCode>(), codeRevision = ref(0), copied = ref(false)
 let disposed = false, epoch = 0, authority = 0, detailRequest = 0, listRequest = 0, projectRequest = 0, workerRequest = 0, usageRequest = 0, auditRequest = 0, memberRequest = 0, polling = false
 const lifetime = new AbortController()
@@ -293,13 +294,14 @@ async function revokeMember(member:TeamMember) {
 }
 function invite(member:TeamMember) {
   hideCode(); invitingMember.value = member; invitationName.value = member.name.slice(0,80) + ' · ' + props.t('teamsInviteDefault')
-  invitationMinutes.value = 10; invitationSession.value = Math.min(3600,selected.value?.policy.maxSessionSeconds ?? 3600)
+  invitationMinutes.value = 10; invitationSession.value = Math.min(3600,selected.value?.policy.maxSessionSeconds ?? 3600); invitationAllowTasks.value=false
 }
 async function createInvitation() {
   const team = selected.value, member = invitingMember.value
   if (!team || !member || !invitationValid.value) return
   await perform(() => post<AccessCode>('/teams/' + team.id + '/members/' + member.id + '/invitations',{
-    name:invitationName.value.trim(),ttlSeconds:invitationMinutes.value*60,sessionSeconds:invitationSession.value
+    name:invitationName.value.trim(),ttlSeconds:invitationMinutes.value*60,sessionSeconds:invitationSession.value,
+    allowTaskCreation:member.role==='OPERATOR'&&team.policy.remoteOperatorAllowed&&invitationAllowTasks.value
   }),async value => {
     if (typeof value.token !== 'string' || value.token.length < 32 || !Number.isFinite(Date.parse(value.expiresAt))) throw new Error(props.t('teamsInviteUnconfirmed'))
     code.value = value; codeRevision.value = team.revision; copied.value = false; invitingMember.value = undefined
@@ -428,8 +430,10 @@ onUnmounted(() => { disposed = true; ++epoch; lifetime.abort(); selection.abort(
           <p v-if="!members.length" class="muted empty">{{t('teamsNoMembers')}}</p>
           <div class="pager"><button :disabled="navigationDisabled || memberOffset===0" @click="page('members',Math.max(0,memberOffset-PAGE))">{{t('prev')}}</button><button :disabled="navigationDisabled || members.length<PAGE" @click="page('members',memberOffset+PAGE)">{{t('next')}}</button></div>
           <p v-if="!gateway?.listening" class="muted">{{t('teamsInviteGateway')}}</p><p v-else-if="selected.status==='SUSPENDED'" class="muted">{{t('teamsInviteSuspended')}}</p>
-          <form v-if="invitingMember" class="teams-form teams-invite-form" @submit.prevent="createInvitation"><h3>{{t('teamsInvite')}} · {{invitingMember.name}}</h3><p class="muted">{{t('teamsInviteNote')}}</p><label>{{t('teamsInviteName')}}<input v-model="invitationName" maxlength="120" :disabled="writeDisabled" required></label><div class="teams-fields"><label>{{t('teamsInviteMinutes')}}<input v-model.number="invitationMinutes" type="number" min="1" max="60" step="1" :disabled="writeDisabled" required></label><label>{{t('teamsInviteSession')}}<input v-model.number="invitationSession" type="number" min="60" :max="selected.policy.maxSessionSeconds" step="1" :disabled="writeDisabled" required></label></div><div class="actions"><button class="primary" :disabled="writeDisabled || !invitationValid">{{t('teamsInviteCreate')}}</button><button type="button" :disabled="busy" @click="invitingMember=undefined">{{t('cancel')}}</button></div></form>
-          <section v-if="code" class="teams-invitation" :aria-label="t('teamsInviteCode')"><h3>{{t('teamsInviteCode')}}</h3><p class="muted">{{t('teamsInviteNote')}}</p><code data-team-token>{{code.token}}</code><p>{{t('teamsInviteExpiry')}} · {{date(code.expiresAt)}}</p><div class="actions"><button @click="copyCode">{{t(copied?'teamsInviteCopied':'teamsInviteCopy')}}</button><button @click="hideCode">{{t('teamsInviteHide')}}</button></div></section>
+          <form v-if="invitingMember" class="teams-form teams-invite-form" @submit.prevent="createInvitation"><h3>{{t('teamsInvite')}} · {{invitingMember.name}}</h3><p class="muted">{{t('teamsInviteNote')}}</p><label>{{t('teamsInviteName')}}<input v-model="invitationName" maxlength="120" :disabled="writeDisabled" required></label><div class="teams-fields"><label>{{t('teamsInviteMinutes')}}<input v-model.number="invitationMinutes" type="number" min="1" max="60" step="1" :disabled="writeDisabled" required></label><label>{{t('teamsInviteSession')}}<input v-model.number="invitationSession" type="number" min="60" :max="selected.policy.maxSessionSeconds" step="1" :disabled="writeDisabled" required></label></div>
+            <div v-if="invitingMember.role==='OPERATOR'&&selected.policy.remoteOperatorAllowed"><label class="checkbox-label"><input v-model="invitationAllowTasks" type="checkbox" :disabled="writeDisabled">{{t('clientAllowTasks')}}</label><p class="muted">{{t('clientAllowTasksNote')}}</p></div>
+            <div class="actions"><button class="primary" :disabled="writeDisabled || !invitationValid">{{t('teamsInviteCreate')}}</button><button type="button" :disabled="busy" @click="invitingMember=undefined">{{t('cancel')}}</button></div></form>
+          <section v-if="code" class="teams-invitation" :aria-label="t('teamsInviteCode')"><h3>{{t('teamsInviteCode')}}</h3><p class="muted">{{t('teamsInviteNote')}}</p><span v-if="code.allowTaskCreation" class="pill">{{t('clientCanStartTasks')}}</span><code data-team-token>{{code.token}}</code><p>{{t('teamsInviteExpiry')}} · {{date(code.expiresAt)}}</p><div class="actions"><button @click="copyCode">{{t(copied?'teamsInviteCopied':'teamsInviteCopy')}}</button><button @click="hideCode">{{t('teamsInviteHide')}}</button></div></section>
         </section>
         <section class="teams-section teams-usage" :aria-label="t('teamsUsage')" :aria-busy="usageLoading"><h3>{{t('teamsUsage')}}</h3><p class="muted">{{t('teamsUsageNote')}}</p>
           <form class="teams-form" @submit.prevent="loadUsage(0)"><div class="teams-fields"><label>{{t('teamsUsageFrom')}}<input v-model="usageFrom" type="datetime-local" :disabled="navigationDisabled || usageLoading" required></label><label>{{t('teamsUsageTo')}}<input v-model="usageTo" type="datetime-local" :disabled="navigationDisabled || usageLoading" required></label></div><button :disabled="navigationDisabled || usageLoading || !usageInterval">{{t('teamsUsageLoad')}}</button></form>

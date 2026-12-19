@@ -5,6 +5,8 @@ import type { Project, Session, Runtime, RuntimeDescriptor, ManagedRun, Approval
 import { loadSubmission, saveSubmission, clearSubmission, type RunSubmission } from './runSubmissions'
 import { usePreferences, formatDate as date, type MessageKey } from './preferences'
 import WorkspaceIcon from './WorkspaceIcon.vue'
+import WorkspaceFinder from './WorkspaceFinder.vue'
+import { matchesTaskState, type TaskFilter, type WorkspaceFinderItem } from './workspaceFinder'
 import WorkspaceFilesPanel from './WorkspaceFilesPanel.vue'
 import SessionAttachments from './SessionAttachments.vue'
 import ImageInputCards from './ImageInputCards.vue'
@@ -199,6 +201,13 @@ watch(sidebarWidth,value=>{try {sessionStorage.setItem('execvori.ui.sidebarWidth
 watch(inspectorWidth,value=>{try {sessionStorage.setItem('execvori.ui.inspectorWidth',String(value))} catch { /* optional preference */ }})
 const projectSearch=ref(''), projectSearchInput=ref<HTMLInputElement>()
 const filteredProjects=computed(()=>projects.value.filter(item=>(item.name+' '+item.workspace).toLocaleLowerCase().includes(projectSearch.value.toLocaleLowerCase().trim())))
+const showFinder=ref(false), taskSearch=ref(''), taskFilter=ref<TaskFilter>('all')
+const taskFilters=[{id:'all',label:'taskAll'},{id:'active',label:'taskActive'},{id:'attention',label:'taskAttention'},{id:'finished',label:'taskFinished'}] as const
+const filteredRuns=computed(()=>runs.value.filter(item=>matchesTaskState(item.run.state,taskFilter.value)
+  && [item.prompt,item.run.id,stateLabel(item.run.state)].join(' ').toLocaleLowerCase().includes(taskSearch.value.trim().toLocaleLowerCase())))
+const finderAvailable=computed(()=>!busy.value&&!managementView.value&&projectView.value==='chat')
+watch(()=>session.value?.id,()=>{taskSearch.value='';taskFilter.value='all'})
+watch(()=>[managementView.value,projectView.value],()=>{showFinder.value=false})
 const promptInput=ref<HTMLTextAreaElement>(), conversationScroll=ref<HTMLElement>()
 const sessionTabsElement=ref<HTMLElement>(), approvalSection=ref<HTMLElement>()
 const pendingApprovalCount=computed(()=>approvals.value.filter(item=>item.status==='PENDING').length)
@@ -261,8 +270,9 @@ watch(()=>[session.value?.id,managementView.value,projectView.value],()=>void ne
 function dismissProjectTools(event:MouseEvent){if(projectToolsOpen.value&&event.target instanceof Node&&!projectToolsElement.value?.contains(event.target))projectToolsOpen.value=false}
 function workspaceKey(event:KeyboardEvent){
   if(event.key==='Escape'&&projectToolsOpen.value&&!document.querySelector('dialog[open]')){projectToolsOpen.value=false;projectToolsButton.value?.focus()}
-  if(event.isComposing||event.repeat||!(event.metaKey||event.ctrlKey)||!event.shiftKey||busy.value||showProject.value||showSession.value||showAbout.value||showAppearance.value||document.querySelector('dialog[open]'))return
-  if(event.key.toLowerCase()==='p'&&project.value){event.preventDefault();toggleProjectTools();if(projectToolsOpen.value)void nextTick(()=>projectToolsElement.value?.querySelector<HTMLButtonElement>('nav button:not(:disabled)')?.focus())}
+  if(event.isComposing||event.repeat||event.altKey||!(event.metaKey||event.ctrlKey)||busy.value||showProject.value||showSession.value||showAbout.value||showAppearance.value||document.querySelector('dialog[open]'))return
+  if(event.key.toLowerCase()==='k'&&!event.shiftKey&&finderAvailable.value){event.preventDefault();openFinder()}
+  if(event.key.toLowerCase()==='p'&&event.shiftKey&&project.value){event.preventDefault();toggleProjectTools();if(projectToolsOpen.value)void nextTick(()=>projectToolsElement.value?.querySelector<HTMLButtonElement>('nav button:not(:disabled)')?.focus())}
 }
 function useSuggestion(key:MessageKey){prompt.value=t(key);void nextTick(()=>promptInput.value?.focus())}
 function composerKey(event:KeyboardEvent){
@@ -296,6 +306,31 @@ watch(()=>[managementView.value,projectView.value] as const,([view,page],[previo
 })
 type SessionTab={project:Project;session:Session;draft:boolean}
 const openTabs=ref<SessionTab[]>([])
+const finderItems=computed<WorkspaceFinderItem[]>(()=>{
+  const result:WorkspaceFinderItem[]=projects.value.map(item=>({key:'project:'+item.id,kind:'project',label:item.name,detail:item.workspace,keywords:item.id}))
+  const seen=new Set<string>()
+  for(const item of openTabs.value){seen.add(item.session.id);result.push({key:'session:'+item.session.id,kind:'session',label:item.project.name+' · '+runtimeName(item.session.runtimeId),detail:item.session.id,keywords:item.project.id})}
+  if(project.value)for(const item of sessions.value)if(!seen.has(item.id))result.push({key:'session:'+item.id,kind:'session',label:project.value.name+' · '+runtimeName(item.runtimeId),detail:item.id,keywords:project.value.id})
+  for(const item of runs.value)result.push({key:'task:'+item.run.id,kind:'task',label:item.prompt,detail:stateLabel(item.run.state)+' · '+short(item.run.id),keywords:item.run.id})
+  return result
+})
+function openFinder(){if(finderAvailable.value){projectToolsOpen.value=false;showFinder.value=true}}
+async function selectFinder(key:string){
+  if(!finderAvailable.value||!finderItems.value.some(item=>item.key===key))return
+  showFinder.value=false
+  const [kind,id]=key.split(':')
+  if(kind==='project'){
+    const value=projects.value.find(item=>item.id===id)
+    if(value){await chooseProject(value);closeMobileSidebar()}
+  }else if(kind==='session'){
+    const tab=openTabs.value.find(item=>item.session.id===id)
+    if(tab)await activateTab(tab)
+    else {const value=sessions.value.find(item=>item.id===id);if(value)await chooseSession(value)}
+  }else{
+    const value=runs.value.find(item=>item.run.id===id)
+    if(value){await chooseRun(value);closeMobileSidebar()}
+  }
+}
 type TabSnapshot={
   prompt:string;taskImages:SessionAttachment[];scenario:string;runs:ManagedRun[];runOffset:number;selected?:ManagedRun;
   events:ExecutionEvent[];transcriptEvents:ExecutionEvent[];transcriptWindowed:boolean;transcriptCharacters:number;cursor:number;
@@ -1070,6 +1105,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
       <div class="brand"><img class="brand-icon" :src="brandIcon" width="30" height="30" alt=""><h1>EX Pilot</h1><span class="product-channel">PREVIEW</span></div>
       <div class="window-context"><span v-if="project">{{project.name}}</span><span v-else>{{t('workspaceLocal')}}</span></div>
       <div class="top-tools">
+        <button class="icon-button workspace-find-trigger" data-testid="open-workspace-finder" :disabled="!finderAvailable" :aria-label="t('finderTitle')" :title="finderAvailable?t('finderTitle')+' · Ctrl/⌘+K':t('finderWorkspaceOnly')" aria-haspopup="dialog" @click="openFinder"><WorkspaceIcon name="search" /></button>
         <div v-if="project" ref="projectToolsElement" class="project-tools-menu">
           <button ref="projectToolsButton" class="project-tools-trigger" data-testid="open-project-tools" :aria-label="t('workspaceTools')" :title="t('workspaceTools')+' · Ctrl/⌘+Shift+P'" :aria-expanded="projectToolsOpen" @click="toggleProjectTools" @keydown.down.prevent="focusProjectTools"><WorkspaceIcon name="workflow" :size="16" /><span>{{t('workspaceTools')}}</span><WorkspaceIcon name="down" :size="12" /></button>
           <template v-if="projectToolsOpen">
@@ -1106,6 +1142,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
       <button v-if="sidebarOpen" class="sidebar-scrim" :aria-label="t('workspaceSidebar')" @click="sidebarOpen=false"></button>
       <aside class="sidebar" v-show="sidebarOpen" :aria-label="t('projects')">
         <div class="sidebar-scroll">
+        <button class="side-find-trigger" :disabled="!finderAvailable" @click="openFinder"><WorkspaceIcon name="search" :size="16"/>{{t('finderTitle')}}</button>
         <section class="side-section">
           <div class="section-title"><h2>{{t('projects')}}</h2><button class="small" :disabled="busy" @click="openProjectCreation()">{{t('newProject')}}</button></div>
           <div v-if="projects.length" class="project-search"><WorkspaceIcon name="search" :size="15" /><input ref="projectSearchInput" v-model="projectSearch" :placeholder="t('workspaceSearch')" :aria-label="t('workspaceSearch')" @keydown.esc.stop="clearProjectSearch"><button v-if="projectSearch" type="button" class="search-clear" :aria-label="t('workspaceClearSearch')" @click="clearProjectSearch"><WorkspaceIcon name="close" :size="13" /></button></div>
@@ -1125,9 +1162,16 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
           <div v-if="sessionOffset>0||sessions.length>=PAGE" class="pager"><button :disabled="busy || sessionOffset===0" @click="pageSessions(Math.max(0,sessionOffset-PAGE))">{{t('prev')}}</button><button :disabled="busy || sessions.length<PAGE" @click="pageSessions(sessionOffset+PAGE)">{{t('next')}}</button></div>
         </section>
               <section class="side-section run-list" v-if="session">
-                <div class="section-title"><h2>{{t('workspaceRunHistory')}}</h2><span class="muted">{{runs.length}}</span></div>
+                <div class="section-title"><h2>{{t('workspaceRunHistory')}}</h2><span class="muted">{{filteredRuns.length}} / {{runs.length}}</span></div>
+                <template v-if="runs.length||taskSearch||taskFilter!=='all'">
+                  <div class="project-search task-search"><WorkspaceIcon name="search" :size="15"/><input v-model="taskSearch" :aria-label="t('taskSearch')" :placeholder="t('taskSearch')" @keydown.esc.stop="taskSearch=''"/></div>
+                  <div class="task-filters" role="group" :aria-label="t('taskFilter')"><button v-for="item in taskFilters" :key="item.id" type="button" :aria-pressed="taskFilter===item.id" @click="taskFilter=item.id">{{t(item.label)}}</button></div>
+                  <p class="task-filter-scope">{{t('taskFilterScope')}}</p>
+                </template>
+                <p v-if="runs.length&&!filteredRuns.length" class="empty muted">{{t('taskNoMatches')}}</p>
+                <button v-if="taskSearch||taskFilter!=='all'" class="task-filter-clear quiet" type="button" @click="taskSearch='';taskFilter='all'">{{t('taskClearFilters')}}</button>
                 <p v-if="!runs.length" class="empty muted">{{t('workspaceNoRuns')}}</p>
-                <button v-for="r in runs" :key="r.run.id" class="run-item" :class="{active:selected?.run.id===r.run.id}" :disabled="busy" @click="chooseRun(r)">
+                <button v-for="r in filteredRuns" :key="r.run.id" class="run-item" :class="{active:selected?.run.id===r.run.id}" :disabled="busy" @click="chooseRun(r)">
                   <span :class="['status-dot',r.run.state.toLowerCase()]"></span><span class="nav-text"><b>{{r.prompt}}</b><small>{{stateLabel(r.run.state)}} · {{short(r.run.id)}}</small><small>{{date(r.run.createdAt)}}</small></span>
                 </button>
                 <div v-if="runOffset>0||runs.length>=PAGE" class="pager"><button :disabled="busy || runOffset===0" @click="pageRuns(Math.max(0,runOffset-PAGE))">{{t('prev')}}</button><button :disabled="busy || runs.length<PAGE" @click="pageRuns(runOffset+PAGE)">{{t('next')}}</button></div>
@@ -1436,6 +1480,7 @@ onUnmounted(() => { disposed = true; closeStream(); if(timer) clearInterval(time
         <div class="actions"><button type="button" :disabled="busy" @click="showSession=false">{{t('cancel')}}</button><button class="primary" :disabled="busy||!sessionChoices.some(r=>r.id===runtime)">{{t('create')}}</button></div>
       </form>
     </CreationDialog>
+    <WorkspaceFinder v-if="showFinder" :items="finderItems" @close="showFinder=false" @select="selectFinder" />
     <AboutDialog v-if="showAbout" @close="showAbout=false" />
     <AppearanceDialog v-if="showAppearance" @close="showAppearance=false" />
     <footer><span>EX Pilot <span class="footer-version">{{system?.version??''}}</span></span><span>{{busy?t('busy'):t('workspaceLocal')}}</span></footer>

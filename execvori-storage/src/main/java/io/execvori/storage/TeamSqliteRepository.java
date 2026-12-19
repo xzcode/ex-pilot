@@ -185,7 +185,8 @@ final class TeamSqliteRepository {
         Instant expiry=original.expiresAt().isBefore(policyExpiry)?original.expiresAt():policyExpiry;
         if(projects.isEmpty() || !expiry.isAfter(now)) return Optional.empty();
         Role role=original.role()==Role.OPERATOR && member.role()==Role.OPERATOR && team.policy().remoteOperatorAllowed()?Role.OPERATOR:Role.VIEWER;
-        return Optional.of(new Device(original.id(),original.name(),role,projects,original.createdAt(),expiry,original.revokedAt(),original.lastSeenAt()));
+        return Optional.of(new Device(original.id(),original.name(),role,projects,original.createdAt(),expiry,original.revokedAt(),original.lastSeenAt(),
+                role==Role.OPERATOR && original.allowTaskCreation()));
     }
 
     void requireRemoteBinding(UUID project,UUID worker,String runtime) throws SQLException {
