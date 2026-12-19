@@ -4,7 +4,6 @@
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">#6953D9</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
         <item name="android:windowBackground">#F4F4FA</item>
         <item name="android:textColorPrimary">#20212D</item>
         <item name="android:textColorSecondary">#61677C</item>

@@ -218,6 +218,12 @@ mobile workflow. This lets the current master Web/core/desktop runs finish while
 verified. A successfully verified native commit is then promoted unchanged to master for the final
 core and desktop gates; branch results never substitute a different source's code.
 
+The first isolated source [`c8d1ddf83e21aa38c6484b1a91be945f7dfaae5b`](https://github.com/xzcode/ex-pilot/commit/c8d1ddf83e21aa38c6484b1a91be945f7dfaae5b)
+passed Android compilation and seven tests, but lint rejected two duplicate navigation-icon XML
+attributes because those attributes require API 27 while the app supports API 26. Removing only
+those two items leaves the API-26-compatible `WindowInsetsControllerCompat` appearance setting
+in place. Minimum/target SDK, lint and all emulator assertions remain unchanged.
+
 The fresh local workspace initially lacked a JDK/compiler. The restored toolchain uses the matching
 signed Debian `openjdk-21-jdk-headless` package, version `21.0.13.1+2-1~deb13u1`, SHA-256
 `25eb699c7897c0cd4c03460723c0e7d0b5a0faeb762628fce069bc452c1567d0`, and the checked-in Maven wrapper.
