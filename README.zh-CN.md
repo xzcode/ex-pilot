@@ -29,8 +29,21 @@ Web 工作台增加 Command/Ctrl+K 快捷查找，以及任务搜索和状态筛
 
 独立 Android Kotlin 与 iOS SwiftUI 工程提供原生连接管理、HTTPS 信任与导航边界、应用生命周期
 处理，并复用同一套任务界面。详见 [Web／移动体验说明](docs/dual-client-experience.md)、
-[原生移动端构建指南](docs/mobile-client.md)和[实际验证状态](docs/verification/dual-client-experience.md)。
-Android APK、iOS 模拟器和未签名设备构建分别记录证据；编译通过不代表 iOS 签名分发或用户真机验收完成。
+[原生移动端构建指南](docs/mobile-client.md)和[实际验收记录](docs/verification/dual-client-experience.md)。
+
+已验收实现源码为
+[`e0e4208d`](https://github.com/xzcode/ex-pilot/commit/e0e4208d5b2e3d517c9a94a834d58296cc319995)，
+该源码对应的核心、桌面和移动端共十项必需 CI 作业全部通过。Linux 通过 488 项 Java 测试和
+全部 46 项浏览器用例，11 张 Web 截图已检查；Android、iOS 各通过七项策略测试，以及实际
+模拟器安装、启动与界面检查。
+
+开发版下载：[包含 Web 客户端的 Java 21 服务端](https://github.com/xzcode/ex-pilot/actions/runs/50481161629/artifacts/17306878815)、
+[Android 预览 APK](https://github.com/xzcode/ex-pilot/actions/runs/50481161671/artifacts/17307501228)、
+[iOS 开发包](https://github.com/xzcode/ex-pilot/actions/runs/50481161671/artifacts/17307422314)、
+[四平台桌面包](https://github.com/xzcode/ex-pilot/actions/runs/50481161617)。
+移动端版本为 **0.1.0-preview.1**。Android 使用调试签名；iOS 包含模拟器应用与未签名真机归档，
+真机安装需要完成签名。这些是有保留期限的 CI 产物，尚未作为稳定版或应用商店版本发布；
+真机任务验收与公网 HTTPS 部署分别记录。
 
 ## 界面与交互更新
 
@@ -39,8 +52,9 @@ Android APK、iOS 模拟器和未签名设备构建分别记录证据；编译�
 自动增高。待审批提示可以定位到确切请求，查看提示本身不会批准操作。
 
 Agent 设置支持本地筛选、键盘切换分类和直接聚焦编辑字段；弹窗限制焦点在当前窗口内，
-关闭后回到触发位置。聊天支持消息、代码、工具输出复制及主动切换代码换行。远程监督页
-增加配对码显隐与手机端任务列表／详情跳转；启动、文件、工作流、工程、记忆、Worker、
+关闭时恢复触发位置，并保留用户已经转移到其他控件的新焦点。聊天支持消息、代码、工具输出
+复制及主动切换代码换行。远程监督页增加配对码显隐与手机端任务列表／详情跳转；
+启动、文件、工作流、工程、记忆、Worker、
 远程访问和团队页面同步采用统一样式。
 
 EX Agent 的实际模型连接仍由宿主配置，选择器显示服务绑定，不把它表示为可在浏览器更改的
@@ -82,7 +96,7 @@ Linux 全部 28 项浏览器用例通过，其中 25 项为实际页面流程、
 九个附件均已上传，四个平台软件包的 SHA-256 与已验收原生工件一致。当前仍为
 `draft: true`、`prerelease: true`、`published_at: null`，公开发布尚待完成。
 当前开发应用／软件包版本为 **0.17.0-SNAPSHOT／0.17.0**，里程碑为 **M17**，数据库保留
-**schema 14**，原生协议仍为 **0.7.0／检查点 v3**。独立准备的 M16 preview.3 保留其原始
+**schema 15**，原生协议仍为 **0.7.0／检查点 v3**。独立准备的 M16 preview.3 保留其原始
 0.16 源码与附件；[0.17 预览说明](docs/releases/0.17.0-preview.md)记录本次首批范围与待验收项。
 
 ## 已验收 M16：多 Agent 协作增强

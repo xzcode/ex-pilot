@@ -16,6 +16,21 @@ See [Web/mobile scope](dual-client-experience.md), [native platform delivery](mo
 APK development delivery, iOS simulator/device compilation, Apple-signed distribution, physical
 device testing, live-provider execution and a reachable hosted service retain separate outcomes.
 
+**This Web/mobile implementation's scoped development gates are complete** at source
+[`e0e4208d5b2e3d517c9a94a834d58296cc319995`](https://github.com/xzcode/ex-pilot/commit/e0e4208d5b2e3d517c9a94a834d58296cc319995):
+all four core jobs, all four desktop-package jobs and both mobile jobs passed on their first
+attempt. Linux passed 488 Java tests, 46 browser cases and 119 packaged smoke groups; the two Macs
+and Windows passed their documented platform-specific checks with skips reported separately.
+All 11 Web screenshots and the native connection-screen evidence were reviewed. Android and iOS
+each passed seven policy tests and actual emulator/simulator installation and launch checks.
+
+Mobile **0.1.0-preview.1** artifacts now include the installable debug-signed Android APK, iOS
+Simulator app and unsigned device archive. [The final verification record](verification/dual-client-experience.md)
+contains downloads and exact source/result identities. This completes the implemented preview
+scope; physical-phone authenticated tasks, a reachable deployment and signed distribution remain
+separate delivery gates. The historical M17 product scope below is not marked complete by these
+results.
+
 ## Prior interface refresh
 
 The 2026-12-19 UI follow-up unifies the existing workspace and remote supervision screens, improves

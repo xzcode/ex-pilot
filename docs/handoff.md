@@ -17,6 +17,29 @@ stable release. See [the experience guide](dual-client-experience.md), [mobile g
 and [exact verification status](verification/dual-client-experience.md). Current acceptance must use
 this track's source and evidence, not combine older UI/Agent results with the new implementation.
 
+The final accepted implementation and embedded package source is
+[`e0e4208d5b2e3d517c9a94a834d58296cc319995`](https://github.com/xzcode/ex-pilot/commit/e0e4208d5b2e3d517c9a94a834d58296cc319995).
+Its independent [core/Web](https://github.com/xzcode/ex-pilot/actions/runs/50481161629),
+[desktop](https://github.com/xzcode/ex-pilot/actions/runs/50481161617) and
+[mobile](https://github.com/xzcode/ex-pilot/actions/runs/50481161671) workflows all completed
+successfully on push/master, attempt 1, across ten required jobs. Linux passed all 488 Java tests,
+46 browser cases and 119 packaged smoke groups. Each Mac passed 429 Java tests with 59 explicit
+skips; Windows passed 425 with 63 skips; each of those platforms passed 85 packaged groups.
+All four installed desktop-package gates passed. Eleven final-source Web screenshots were reviewed.
+
+Android and iOS each passed seven policy tests, package checks and actual emulator/simulator launch
+and UI checks. Mobile version **0.1.0-preview.1** delivers a debug-signed Android APK, an iOS
+Simulator app and an unsigned arm64 device archive. The mobile packages and Linux Web evidence
+were downloaded and hashed locally; large desktop archives use verified GitHub metadata with
+actual installation outcomes from CI logs. The verification record provides exact download links,
+source identities, sizes, hashes and retained failed-candidate history. The later acceptance-docs
+commit changes documentation only; the executable package source remains the SHA above.
+
+Remaining distribution and environment gates are physical-phone authenticated task acceptance,
+reachable HTTPS hosting, Apple signing/TestFlight/store delivery and user-Mac appearance. macOS
+Gatekeeper still rejects the unsigned preview. The native connection apps share the Web task view
+inside system WebViews; the native launch checks do not establish a live model or WAN task flow.
+
 ## Prior interface refresh
 
 The 2026-12-19 UI follow-up unifies the existing workspace and remote supervision screens, improves

@@ -33,9 +33,22 @@ VIEWER/OPERATOR devices keep their previous authority unless a new invitation gr
 Independent Android Kotlin and iOS SwiftUI application projects provide native connection management,
 HTTPS trust/navigation boundaries and lifecycle handling around the shared task client. See the
 [Web/mobile experience guide](docs/dual-client-experience.md), [native mobile build guide](docs/mobile-client.md)
-and [verification status](docs/verification/dual-client-experience.md). Android APK, iOS simulator and
-unsigned-device development outputs have separate build evidence; signed iOS distribution and actual
-user-device acceptance are not implied by compilation.
+and [verification record](docs/verification/dual-client-experience.md).
+
+Accepted implementation source is
+[`e0e4208d`](https://github.com/xzcode/ex-pilot/commit/e0e4208d5b2e3d517c9a94a834d58296cc319995).
+All ten required core, desktop and mobile CI jobs passed on that source. The Linux gate passed
+488 Java tests and all 46 browser cases; 11 Web screenshots were reviewed. Android and iOS each
+passed seven policy tests plus actual emulator/simulator installation and launch checks.
+
+Development downloads: [Java 21 server with Web client](https://github.com/xzcode/ex-pilot/actions/runs/50481161629/artifacts/17306878815),
+[Android preview APK](https://github.com/xzcode/ex-pilot/actions/runs/50481161671/artifacts/17307501228),
+[iOS development packages](https://github.com/xzcode/ex-pilot/actions/runs/50481161671/artifacts/17307422314),
+and [four-platform desktop packages](https://github.com/xzcode/ex-pilot/actions/runs/50481161617).
+Mobile version is **0.1.0-preview.1**. Android is debug-signed; iOS includes a Simulator app and an
+unsigned device archive requiring signing for physical-phone installation. These are retained CI
+artifacts, not a stable/store release. Physical-device task acceptance and public HTTPS deployment
+remain separate outcomes.
 
 ## Interface and interaction refresh
 
@@ -46,9 +59,10 @@ submission; its text area grows with the draft. A visible approval notice leads 
 request without deciding it.
 
 Agent settings add local search, keyboard tab navigation and a focused editor. Dialogs keep keyboard
-focus inside the active sheet and return it on close. Chat supports message, code and tool-output
-copying plus explicit code wrapping. The remote supervision page has a reviewed pairing-code
-reveal control and mobile shortcuts between task lists and details. Startup, workspace files,
+focus inside the active sheet and restore it on close while preserving any newer user focus choice.
+Chat supports message, code and tool-output copying plus explicit code wrapping. The remote
+supervision page has a reviewed pairing-code reveal control and mobile shortcuts between task lists
+and details. Startup, workspace files,
 workflow, engineering, memory, Worker, access and team pages share the same visual language.
 
 EX Agent's model connection remains host-configured; its picker identifies the service binding
@@ -96,7 +110,7 @@ on attempt 1. All nine assets are uploaded; the four package SHA-256 values matc
 native artifacts. It remains `draft: true`, `prerelease: true`, `published_at: null`; public
 publication is still pending.
 The current development application/package versions are **0.17.0-SNAPSHOT / 0.17.0**, with
-milestone **M17**, schema **14** and native protocol **0.7.0 / checkpoint v3**. The separately
+milestone **M17**, schema **15** and native protocol **0.7.0 / checkpoint v3**. The separately
 prepared M16 preview.3 retains its original 0.16 source and assets. The
 [0.17 preview notes](docs/releases/0.17.0-preview.md) describe this first slice and its open gates.
 
