@@ -286,8 +286,10 @@ class RemoteTaskSubmissionTest {
         Instant now = Instant.now(); UUID id = UUID.randomUUID();
         var session = new Session(UUID.randomUUID(), project.id(), "engineering", now);
         var run = new ManagedRun(Run.queued(UUID.randomUUID(), session.id(), now), "engineering:" + id, "normal", null);
+        // macOS temporary-directory aliases can differ from the canonical path the operator reviewed.
+        String reviewedWorkspace = store.findWorkspaceAuthorization(project.id()).orElseThrow().workspace();
         var plan = new EngineeringProtocol.PlanSnapshot("fixture", EngineeringProtocol.Kind.PIPELINE,
-                project.workspace().toString(), "1".repeat(64), "2".repeat(40), "3".repeat(64), "immutable fixture plan");
+                reviewedWorkspace, "1".repeat(64), "2".repeat(40), "3".repeat(64), "immutable fixture plan");
         var execution = new EngineeringProtocol.Execution(id, project.id(), session.id(), run.run().id(), "fixture", "Engineering fixture",
                 EngineeringProtocol.Kind.PIPELINE, null, null, plan, RunState.QUEUED, EngineeringProtocol.ExecutionState.QUEUED,
                 null, null, null, now);

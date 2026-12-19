@@ -87,6 +87,29 @@ found two concrete build/runner integration issues:
 These are failed candidate outcomes, not accepted mobile packages. Subsequent source runs and
 their actual artifacts remain independently identified.
 
+### Second candidate CI findings
+
+Candidate [`3da345cf5ea82c862b729b64fb19d887c9ec7a62`](https://github.com/xzcode/ex-pilot/commit/3da345cf5ea82c862b729b64fb19d887c9ec7a62)
+retains the first candidate's failure history and the following separate outcomes:
+
+- The [Mac ARM core job](https://github.com/xzcode/ex-pilot/actions/runs/50474659398/job/155743345016)
+  found the new engineering test fixture's raw temporary path differed from the canonical workspace
+  authorization on macOS. The helper now uses the actual saved, reviewed workspace path. Production
+  comparison remains strict. Its six focused submission cases pass after the correction.
+- The [mobile workflow](https://github.com/xzcode/ex-pilot/actions/runs/50474659376) passed Android
+  configuration after the DSL repair, then Maven Central returned HTTP 429 for the Kotlin standard
+  library POM. The dependency/version/repository were not weakened or replaced to bypass that limit.
+- iOS again passed seven policy tests and both actual Xcode builds. It created the correct compatible
+  iPhone 17 Pro for iOS 26.5, but initial simulator readiness exceeded the 240-second infrastructure
+  deadline before the app was installed. This is an unpassed launch gate. The follow-up gives only
+  first boot a bounded 480-second budget and retains selected-device and partial boot diagnostics.
+  Installation, successful app process launch, process survival and both language screenshots remain
+  mandatory; an explicit simulator data-migration failure still fails the gate.
+
+The follow-up also cancels native reload/forget/disconnect confirmations when their screen loses
+its lifecycle context, extending the existing JavaScript-confirmation handling. Earlier in-progress
+core/desktop workflows canceled by a new source push are not counted as accepted final-source runs.
+
 The fresh local workspace initially lacked a JDK/compiler. The restored toolchain uses the matching
 signed Debian `openjdk-21-jdk-headless` package, version `21.0.13.1+2-1~deb13u1`, SHA-256
 `25eb699c7897c0cd4c03460723c0e7d0b5a0faeb762628fce069bc452c1567d0`, and the checked-in Maven wrapper.

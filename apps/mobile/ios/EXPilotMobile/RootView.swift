@@ -36,6 +36,7 @@ private enum ConnectionAlert: Identifiable {
 
 struct ConnectionListScreen: View {
     @ObservedObject var store: ConnectionStore
+    @Environment(\.scenePhase) private var scenePhase
     @State private var name = ""
     @State private var address = ""
     @State private var alert: ConnectionAlert?
@@ -109,6 +110,8 @@ struct ConnectionListScreen: View {
                 }
             }
         }
+        .onChange(of: scenePhase) { phase in if phase != .active { alert = nil } }
+        .onDisappear { alert = nil }
     }
 
     private func connect(_ profile: SavedConnection) {
@@ -131,6 +134,7 @@ private enum BrowserAction: String, Identifiable {
 struct BrowserScreen: View {
     @ObservedObject var store: ConnectionStore
     @ObservedObject var model: WorkspaceBrowser
+    @Environment(\.scenePhase) private var scenePhase
     @State private var action: BrowserAction?
 
     var body: some View {
@@ -183,5 +187,9 @@ struct BrowserScreen: View {
             Alert(title: Text("external_link"), message: Text(NSLocalizedString("external_notice", comment: "") + "\n\n" + link.url.absoluteString),
                   primaryButton: .default(Text("open_browser")) { UIApplication.shared.open(link.url) }, secondaryButton: .cancel(Text("cancel")))
         }
+        .onChange(of: scenePhase) { phase in
+            if phase != .active { action = nil; model.cancelDialog() }
+        }
+        .onDisappear { action = nil; model.cancelDialog() }
     }
 }

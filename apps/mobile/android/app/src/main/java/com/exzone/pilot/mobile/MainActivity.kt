@@ -361,8 +361,11 @@ class MainActivity : Activity() {
     }
 
     private fun confirm(title: Int, message: Int, action: () -> Unit) {
-        AlertDialog.Builder(this).setTitle(title).setMessage(message)
-            .setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.confirm) { _, _ -> action() }.show()
+        val dialog = AlertDialog.Builder(this).setTitle(title).setMessage(message)
+            .setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.confirm) { _, _ -> action() }.create()
+        dialog.setOnDismissListener { dialogs.remove(dialog) }
+        dialogs[dialog] = {}
+        dialog.show()
     }
 
     private fun cancelDialogs() {

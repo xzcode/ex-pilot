@@ -14,15 +14,57 @@ from pathlib import Path
 APP = "com.exzone.pilot.mobile"
 
 
-def command(*arguments: str, timeout: int = 120) -> str:
-    result = subprocess.run(list(arguments), text=True, capture_output=True, timeout=timeout)
+def logged_command(arguments: tuple[str, ...], timeout: int, log: Path) -> str:
+    """Keep the first-boot deadline while publishing each captured progress update."""
+    def decoded(value: bytes | str | None) -> str:
+        return value.decode("utf-8", errors="replace") if isinstance(value, bytes) else value or ""
+
+    published = [0, 0]
+
+    def record(stdout: bytes | str | None, stderr: bytes | str | None) -> None:
+        streams = [decoded(stdout), decoded(stderr)]
+        log.write_text(streams[0] + "\n" + streams[1])
+        for index, value in enumerate(streams):
+            if len(value) > published[index]:
+                print(value[published[index]:], end="", flush=True)
+                published[index] = len(value)
+
+    deadline = time.monotonic() + timeout
+    with subprocess.Popen(list(arguments), text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                process.kill()
+                stdout, stderr = process.communicate(timeout=15)
+                record(stdout, stderr)
+                raise RuntimeError(f"{shlex.join(arguments)} timed out after {timeout}s; partial progress retained in {log}")
+            try:
+                stdout, stderr = process.communicate(timeout=min(15, remaining))
+                record(stdout, stderr)
+                if process.returncode:
+                    raise RuntimeError(f"{shlex.join(arguments)} exited {process.returncode}\n{stdout}\n{stderr}")
+                return stdout
+            except subprocess.TimeoutExpired as error:
+                record(error.stdout, error.stderr)
+
+
+def command(*arguments: str, timeout: int = 120, log: Path | None = None) -> str:
+    if log is not None:
+        return logged_command(arguments, timeout, log)
+    try:
+        result = subprocess.run(list(arguments), text=True, capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        def decoded(value: bytes | str | None) -> str:
+            return value.decode("utf-8", errors="replace") if isinstance(value, bytes) else value or ""
+        details = decoded(error.stdout) + "\n" + decoded(error.stderr)
+        raise RuntimeError(f"{shlex.join(arguments)} timed out after {timeout}s\n{details}") from error
     if result.returncode:
         raise RuntimeError(f"{shlex.join(arguments)} exited {result.returncode}\n{result.stdout}\n{result.stderr}")
     return result.stdout
 
 
-def simctl(*arguments: str, timeout: int = 120) -> str:
-    return command("xcrun", "simctl", *arguments, timeout=timeout)
+def simctl(*arguments: str, timeout: int = 120, log: Path | None = None) -> str:
+    return command("xcrun", "simctl", *arguments, timeout=timeout, log=log)
 
 
 def select_phone(runtimes: list[dict], types: list[dict], devices: dict) -> tuple[dict, dict]:
@@ -58,9 +100,15 @@ def main() -> None:
     (args.output / "simulator-inventory.json").write_text(json.dumps({"runtimes": runtimes, "deviceTypes": types, "devices": devices}, indent=2) + "\n")
     runtime, phone = select_phone(runtimes, types, devices)
     device = simctl("create", "EX-Pilot-mobile-" + str(uuid.uuid4()), phone["identifier"], runtime["identifier"]).strip()
+    (args.output / "selected-simulator.json").write_text(json.dumps({"sourceRevision": args.revision,
+        "runtime": runtime["identifier"], "deviceType": phone["identifier"], "ownedDevice": device}, indent=2) + "\n")
     try:
+        print(f"Booting owned {phone['name']} on {runtime['name']}; first-boot deadline is 480s", flush=True)
         simctl("boot", device)
-        simctl("bootstatus", device, "-b", timeout=240)
+        boot = simctl("bootstatus", device, "-b", timeout=480, log=args.output / "bootstatus.log")
+        if "Data Migration Failed" in boot:
+            raise RuntimeError("Simulator reported Data Migration Failed; see bootstatus.log")
+        print("Simulator boot completed; installing the compiled application", flush=True)
         simctl("ui", device, "appearance", "light")
         simctl("install", device, str(args.app.resolve()))
         launches = []

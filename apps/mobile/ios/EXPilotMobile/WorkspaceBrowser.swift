@@ -65,6 +65,7 @@ final class WorkspaceBrowser: NSObject, ObservableObject, WKNavigationDelegate, 
         let finish = resolveDialog
         resolveDialog = nil
         dialog = nil
+        externalLink = nil
         finish?(false)
     }
 
