@@ -210,6 +210,39 @@ class RemoteTaskSubmissionTest {
         }
     }
 
+    @Test void remoteStubAdmissionRetainsExactGrantAndProtectedPathChecks() throws Exception {
+        Path database = directory.resolve("grant-boundaries.db");
+        Path workspace = Files.createDirectory(directory.resolve("authorized-work")).toRealPath();
+        Path other = Files.createDirectory(directory.resolve("other-work")).toRealPath();
+        UUID sessionId, requestId = UUID.randomUUID(); Enrollment creator;
+        try (var store = new SqliteExecutionStore(database); var executions = new ExecutionService(store, 1)) {
+            var access = new RemoteAccessService(store, executions);
+            var project = executions.createProject("Grant boundaries", workspace.toString());
+            var session = executions.createSession(project.id(), "stub"); sessionId = session.id();
+            creator = pair(access, project.id(), Role.OPERATOR, true);
+            assertThrows(WorkspaceAuthorizationException.class,
+                    () -> executions.startRunInAuthorizedWorkspace(session.id(), "No local grant", "missing-grant"));
+            executions.authorizeWorkspace(project.id(), workspace.toString(), true);
+            store.saveWorkspaceAuthorization(new WorkspaceAuthorization(project.id(), other.toString(), true, Instant.now()));
+            assertStatus(403, () -> access.startTask(creator.credential(), session.id(), "Changed grant", requestId));
+            assertThrows(WorkspaceAuthorizationException.class,
+                    () -> executions.startRunInAuthorizedWorkspace(session.id(), "Changed grant", "changed-grant"));
+            assertTrue(executions.runs(session.id(), 100, 0).isEmpty());
+            assertFalse(access.taskReceipt(creator.credential(), "start", session.id(), requestId).found());
+            executions.authorizeWorkspace(project.id(), workspace.toString(), true);
+        }
+        // A previously approved directory must still be rejected if it becomes protected after restart.
+        try (var store = new SqliteExecutionStore(database);
+             var executions = new ExecutionService(store, 1, List.of(new StubRuntime()), List.of(workspace))) {
+            var access = new RemoteAccessService(store, executions);
+            assertStatus(403, () -> access.startTask(creator.credential(), sessionId, "Now protected", requestId));
+            assertThrows(WorkspaceAuthorizationException.class,
+                    () -> executions.startRunInAuthorizedWorkspace(sessionId, "Now protected", "protected-grant"));
+            assertTrue(executions.runs(sessionId, 100, 0).isEmpty());
+            assertFalse(access.taskReceipt(creator.credential(), "start", sessionId, requestId).found());
+        }
+    }
+
     @Test void workspaceGrantRevokedDuringAdmissionDoesNotCreateEvenAStubTask() throws Exception {
         Path workspace = Files.createDirectory(directory.resolve("revocation-work"));
         CountDownLatch probing = new CountDownLatch(1), release = new CountDownLatch(1);

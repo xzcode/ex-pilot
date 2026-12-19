@@ -161,7 +161,7 @@ test('local product information is fetched on demand, copies only declared metad
   await about.focus(); await page.keyboard.press('Enter')
   let dialog = page.getByRole('dialog',{name:'About EX Pilot',exact:true})
   await expect(dialog.locator('[data-info="version"]')).toContainText('0.17.0')
-  await expect(dialog.locator('[data-info="data"]')).toContainText('v14')
+  await expect(dialog.locator('[data-info="data"]')).toContainText('v15')
   await checkAboutControls(dialog)
   expect(requests).toHaveLength(1)
   await expect(dialog.getByRole('button',{name:'Close About',exact:true})).toBeFocused()

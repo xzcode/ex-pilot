@@ -227,6 +227,17 @@ public final class ExecutionService implements AutoCloseable {
         return view;
     }
 
+    /** Requires the same explicit workspace grant as local execution, including for a remote stub task.
+     *  Admission does not inspect files: Windows JDK 21 supplies no BasicFileAttributes.fileKey.
+     *  File presentation and editing retain their separate fail-closed identity checks below. */
+    public void requireWorkspaceAuthorization(UUID projectId) {
+        synchronized (dispatchGate) {
+            ensureOpen();
+            requireManagedWorktreeReady(projectId);
+            requireWorkspaceGrant(project(projectId));
+        }
+    }
+
     /** Local, read-only presentation operations; never creates a runtime session or starts a task. */
     public <T> T inspectWorkspace(UUID projectId, java.util.function.Function<Path, T> inspect) {
         ensureOpen();
@@ -859,7 +870,7 @@ public final class ExecutionService implements AutoCloseable {
             ensureOpen();
             existing = store.findIdempotentRun(request);
             if (existing.isPresent()) return existing.get();
-            if (requireWorkspaceGrant) inspectWorkspace(session.projectId(), path -> true);
+            if (requireWorkspaceGrant) requireWorkspaceAuthorization(session.projectId());
             if (runtime instanceof ProfileRuntime profile && !profile.enabled())
                 throw new RuntimeUnavailableException("The selected configuration is disabled");
             if (store.workflowOwnsSession(sessionId) || store.hasActiveWorkflow(session.projectId())) {
@@ -1966,6 +1977,17 @@ public final class ExecutionService implements AutoCloseable {
         if (!requiresWorkspace(runtime)) return null;
         if (!"normal".equals(scenario)) throw new IllegalArgumentException("Fixture scenarios are only available for the stub");
         Project project = store.findProject(session.projectId()).orElseThrow();
+        Path canonical = requireWorkspaceGrant(project);
+        store.findWorkspaceGuard(project.id()).ifPresent(guard -> {
+            RunState state = requiredRun(guard.runId()).run().state();
+            if (state == RunState.PAUSED || state.isTerminal()) {
+                throw new WorkspaceAuthorizationException("An interrupted workspace execution must be reconciled before another attempt");
+            }
+        });
+        return canonical;
+    }
+
+    private Path requireWorkspaceGrant(Project project) {
         Path canonical = canonicalWorkspace(project);
         requireUnprotectedWorkspace(canonical);
         WorkspaceAuthorization grant = store.findWorkspaceAuthorization(project.id())
@@ -1973,12 +1995,6 @@ public final class ExecutionService implements AutoCloseable {
         if (!grant.authorized() || !Path.of(grant.workspace()).equals(canonical)) {
             throw new WorkspaceAuthorizationException("Workspace execution requires a matching current authorization");
         }
-        store.findWorkspaceGuard(project.id()).ifPresent(guard -> {
-            RunState state = requiredRun(guard.runId()).run().state();
-            if (state == RunState.PAUSED || state.isTerminal()) {
-                throw new WorkspaceAuthorizationException("An interrupted workspace execution must be reconciled before another attempt");
-            }
-        });
         return canonical;
     }
 

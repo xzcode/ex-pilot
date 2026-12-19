@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import shlex
+import shutil
 import subprocess
 import time
 import uuid
@@ -87,12 +89,67 @@ def select_phone(runtimes: list[dict], types: list[dict], devices: dict) -> tupl
     raise RuntimeError("No available iOS runtime reports a compatible iPhone device type; see simulator-inventory.json")
 
 
+def visible_screenshot(device: str, language: str, pid: str, checker: Path, output: Path) -> dict:
+    """Retain early frames and require two visible frames within one 120-second deadline."""
+    frames = output / ("frames-" + language)
+    frames.mkdir()
+    summary = output / ("visibility-" + language + ".json")
+    deadline = time.monotonic() + 120
+    attempts = []
+    consecutive = 0
+
+    def budget(limit: int = 120) -> float:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RuntimeError("The 120-second native visibility deadline expired")
+        return min(limit, remaining)
+
+    try:
+        while True:
+            executable = command("ps", "-p", pid, "-o", "command=", timeout=budget(15))
+            if "EXPilotMobile.app/EXPilotMobile" not in executable:
+                raise RuntimeError("The application stopped while waiting for visible UI")
+            frame = frames / f"frame-{len(attempts) + 1:03d}.png"
+            simctl("io", device, "screenshot", str(frame.resolve()), timeout=budget())
+            content = frame.read_bytes()
+            if not content.startswith(b"\x89PNG\r\n\x1a\n"):
+                raise RuntimeError("Simulator screenshot is not a PNG")
+            report = json.loads(command(str(checker.resolve()), str(frame.resolve()), language, timeout=budget(30)))
+            frame.with_suffix(".json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
+            checks = report.get("checks", {})
+            valid = report.get("language") == language and report.get("valid") is True and all(
+                checks.get(key) is True for key in ["brandTitle", "pageTitle", "localizedCTA", "systemBannerClear"])
+            attempts.append({"file": str(frame.relative_to(output)), "sha256": hashlib.sha256(content).hexdigest(),
+                             "valid": valid, "checks": checks})
+            consecutive = consecutive + 1 if valid else 0
+            summary.write_text(json.dumps({"language": language, "status": "observing", "attempts": attempts}, indent=2) + "\n")
+            print(f"{language} native frame {len(attempts)}: {json.dumps(checks)}; consecutive visible frames {consecutive}/2", flush=True)
+            if consecutive == 2:
+                executable = command("ps", "-p", pid, "-o", "command=", timeout=budget(15))
+                if "EXPilotMobile.app/EXPilotMobile" not in executable:
+                    raise RuntimeError("The application stopped before visible screenshot acceptance")
+                destination = output / ("ios-connections-" + language + ".png")
+                shutil.copyfile(frame, destination)
+                result = {"language": language, "status": "passed", "consecutiveVisibleFrames": consecutive,
+                          "finalScreenshot": destination.name, "sha256": hashlib.sha256(content).hexdigest(), "attempts": attempts}
+                summary.write_text(json.dumps(result, indent=2) + "\n")
+                return {"visibility": "passed", "consecutiveVisibleFrames": consecutive,
+                        "screenshot": destination.name, "sha256": result["sha256"]}
+            time.sleep(min(3, budget()))
+    except Exception as error:
+        summary.write_text(json.dumps({"language": language, "status": "failed", "error": str(error), "attempts": attempts}, indent=2) + "\n")
+        raise
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--app", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--revision", required=True)
+    parser.add_argument("--visibility-checker", type=Path, required=True)
     args = parser.parse_args()
+    if not args.visibility_checker.is_file():
+        parser.error("Compile scripts/mobile-ios-visibility.swift and pass its executable as --visibility-checker")
     args.output.mkdir(parents=True, exist_ok=False)
     runtimes = json.loads(simctl("list", "runtimes", "--json"))["runtimes"]
     types = json.loads(simctl("list", "devicetypes", "--json"))["devicetypes"]
@@ -122,11 +179,8 @@ def main() -> None:
             executable = command("ps", "-p", pid, "-o", "command=")
             if "EXPilotMobile.app/EXPilotMobile" not in executable:
                 raise RuntimeError("The installed simulator application did not remain running")
-            destination = args.output / ("ios-connections-" + language + ".png")
-            simctl("io", device, "screenshot", str(destination.resolve()))
-            if not destination.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
-                raise RuntimeError("Simulator screenshot is not a PNG")
-            launches.append({"language": language, "launch": "passed", "remainedRunning": True})
+            visible = visible_screenshot(device, language, pid, args.visibility_checker, args.output)
+            launches.append({"language": language, "launch": "passed", "remainedRunning": True, **visible})
         result = {"sourceRevision": args.revision, "platform": "ios-simulator", "runtime": runtime["identifier"],
                   "deviceType": phone["identifier"], "installed": True, "launches": launches,
                   "physicalDevice": "NOT_RUN", "liveProvider": "NOT_RUN", "remoteAuthenticatedTask": "NOT_RUN"}

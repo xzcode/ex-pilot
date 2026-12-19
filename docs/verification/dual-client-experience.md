@@ -110,6 +110,53 @@ The follow-up also cancels native reload/forget/disconnect confirmations when th
 its lifecycle context, extending the existing JavaScript-confirmation handling. Earlier in-progress
 core/desktop workflows canceled by a new source push are not counted as accepted final-source runs.
 
+### Third candidate CI findings
+
+Candidate [`1da6c7a893e139432189ac69d7a666891a3bfdce`](https://github.com/xzcode/ex-pilot/commit/1da6c7a893e139432189ac69d7a666891a3bfdce)
+has separate [core](https://github.com/xzcode/ex-pilot/actions/runs/50475453574),
+[desktop](https://github.com/xzcode/ex-pilot/actions/runs/50475453600) and
+[mobile](https://github.com/xzcode/ex-pilot/actions/runs/50475453604) runs.
+
+- Android compiled the actual application Kotlin and Java sources. Unit-test compilation then
+  found `Files.readString` / `writeString` unavailable in the Android compilation API. The fixture
+  now uses `readAllBytes` / `write` with explicit UTF-8 and retains all lifecycle assertions.
+  Gradle's `--continue` keeps independent diagnostics available after a failure; it still exits
+  nonzero and does not bypass any package or emulator gate.
+- iOS passed all seven policy tests, both actual Xcode builds, simulator installation and launch,
+  process-survival checks, and package identity/architecture verification. The first boot reached
+  `Finished` in 4 minutes 52 seconds. Its development and evidence archives were downloaded and
+  checked against GitHub's SHA-256 digests and the inner package manifest.
+- Visual inspection of those real iOS screenshots found a first-boot system notification covering
+  the English header and an incompletely rendered brand region in the Chinese frame. Successful
+  process launch therefore does not establish complete visual acceptance. The follow-up screenshot
+  gate requires two consecutive frames with the visible large brand title, localized page title
+  and action, and no observed system banner. Original early frames and recognition reports remain
+  diagnostic evidence, and a failure still blocks successful package publication.
+- The [Windows core job](https://github.com/xzcode/ex-pilot/actions/runs/50475453574/job/155745852301)
+  exposed a task-admission check using the stricter file-inspection entry point, whose file-identity
+  requirement is unavailable on Windows JDK 21. The fix extracts the existing local execution
+  grant checks and reuses them for remote preflight and dispatch admission, including current exact
+  authorization, canonical/protected paths and managed-worktree readiness. The dispatch lock,
+  interrupted-workspace guard and file API's fail-closed identity checks remain intact. Fourteen
+  focused submission, execution-lifecycle and file-authorization cases pass after the correction,
+  including missing/mismatched grants, a newly protected directory and revocation during admission.
+  Windows acceptance still requires the next source's real job.
+- Linux completed the real browser suite: 41 passed, four failed and one serial-dependent case did
+  not run. The trace showed the navigation helper reading an absent sidebar before asynchronous
+  entry loading, then closing the newly mounted, already-open pane. The helper now waits for its
+  real control before reading `aria-expanded`; visibility assertions remain required. The About
+  check now expects the actual schema 15. The remote lost-response fixture waits for the real
+  receipt-check button to become enabled before inspecting the captured response, rather than
+  treating the earlier pending banner as proof that the POST has completed. No fixed sleep,
+  retry, timeout increase or production request bypass was added.
+- Successful finder screenshots exposed a separate visual defect: the application status-bar CSS
+  also constrained nested dialog footers to 25 pixels and clipped their hints. The selector now
+  applies only to the application's own footer. Both desktop and mobile finder checks require
+  the complete hint area to fit without internal overflow. The mobile task composer was also
+  visually inspected at 390 × 448; its input and send action were fully visible.
+
+This candidate's individual successes do not replace the subsequent complete source gate.
+
 The fresh local workspace initially lacked a JDK/compiler. The restored toolchain uses the matching
 signed Debian `openjdk-21-jdk-headless` package, version `21.0.13.1+2-1~deb13u1`, SHA-256
 `25eb699c7897c0cd4c03460723c0e7d0b5a0faeb762628fce069bc452c1567d0`, and the checked-in Maven wrapper.

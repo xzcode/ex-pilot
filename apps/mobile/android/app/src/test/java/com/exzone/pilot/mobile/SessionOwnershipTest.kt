@@ -13,10 +13,10 @@ class SessionOwnershipTest {
         val directory = Files.createTempDirectory("ex-pilot-session-owner")
         val file = directory.resolve("origin")
         fun process() = SessionOwnership(
-            { if (Files.exists(file)) Files.readString(file).ifEmpty { null } else null },
+            { if (Files.exists(file)) String(Files.readAllBytes(file), Charsets.UTF_8).takeIf { it.isNotEmpty() } else null },
             { value ->
                 val temporary = directory.resolve("next")
-                Files.writeString(temporary, value ?: "")
+                Files.write(temporary, (value ?: "").toByteArray(Charsets.UTF_8))
                 Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
                 true
             }

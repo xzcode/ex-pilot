@@ -121,6 +121,10 @@ revision. Its jobs execute the following gates rather than treating source prese
   rejection before a WebView opens and captures the real connection/error screens.
 - iOS runs the Swift policy tests, compiles both Simulator and device targets, installs/launches
   the actual app in a newly created iPhone simulator and captures English/Chinese connection pages.
+  Apple Vision reads the original PNGs: the large brand title, localized page title and connection
+  action must be visible, with the observed system startup banner absent, in two consecutive frames
+  within 120 seconds per language. Early frames, recognition results and timeout details remain in
+  the evidence artifact. Final screenshots preserve the captured bytes without image modification.
   The owned simulator is shut down and deleted afterwards.
 - Evidence is uploaded separately from successful development packages. A failed gate does not
   produce a successful package artifact. Archive manifests distinguish Simulator and unsigned
@@ -139,3 +143,4 @@ WAN availability, physical-device interaction and app-store signing each retain 
 - [Android WebViewClient TLS handling](https://developer.android.com/reference/android/webkit/WebViewClient)
 - [Apple WKWebView navigation](https://developer.apple.com/documentation/webkit/wknavigationdelegate)
 - [Apple WKWebsiteDataStore](https://developer.apple.com/documentation/webkit/wkwebsitedatastore)
+- [Apple Vision text recognition](https://developer.apple.com/documentation/vision/vnrecognizetextrequest)

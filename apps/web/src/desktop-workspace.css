@@ -237,7 +237,7 @@ button.icon-button:hover,button.icon-button[aria-pressed=true] { color:var(--ink
 .appearance-page .preference-controls { align-items:flex-start; gap:24px; padding:22px 0; border-block:1px solid var(--line) }
 .appearance-page .preference-controls label { min-width:200px; font-size:13px; flex-direction:column; align-items:stretch; gap:9px }
 .layout-preference { display:flex; align-items:center; justify-content:space-between; gap:16px }.layout-preference button { font-size:12px }
-.desktop-workspace footer { height:25px; min-height:25px; flex:none; background:var(--side); padding:4px 14px; font-size:11px; border-top:1px solid var(--line) }
+.desktop-workspace>footer { height:25px; min-height:25px; flex:none; background:var(--side); padding:4px 14px; font-size:11px; border-top:1px solid var(--line) }
 .footer-version { opacity:.6; margin-left:4px }
 .sidebar-scrim { display:none }
 .appearance-dialog { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:16px; padding:28px; width:min(720px,calc(100vw - 32px)); max-height:calc(100dvh - 40px); overflow:auto; box-shadow:0 20px 80px #0004 }
@@ -270,7 +270,7 @@ button.icon-button:hover,button.icon-button[aria-pressed=true] { color:var(--ink
   .welcome-actions { grid-template-columns:1fr; gap:10px; margin-top:10px }.welcome-actions .welcome-card { padding:18px; gap:8px }.welcome-card>svg { width:20px; height:20px }.welcome-action { padding-top:5px }
   .management-page,.project-page { padding:20px 16px }.settings-header h2 { font-size:24px }.settings-navigation { gap:3px }.settings-navigation button { padding:7px; font-size:12px }
   .theme-options { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }.theme-sample { height:85px }.appearance-page .preference-controls { flex-direction:column; gap:16px }.appearance-page .preference-controls label { width:100%; min-width:0 }
-  .layout-preference { flex-wrap:wrap }.desktop-workspace footer { font-size:10px; padding-inline:10px }.jump-latest { margin-right:17px }
+  .layout-preference { flex-wrap:wrap }.desktop-workspace>footer { font-size:10px; padding-inline:10px }.jump-latest { margin-right:17px }
   .workspace-project-page .workspace-access-head { padding:16px }.workspace-access-head h2 { font-size:18px }
 }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto!important; animation:none!important; transition:none!important } }

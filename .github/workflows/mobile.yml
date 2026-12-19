@@ -59,7 +59,7 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
           python3 scripts/mobile-assets.py
       - name: Build APK and verify native connection policy
-        run: gradle --no-daemon --stacktrace -p apps/mobile/android clean testDebugUnitTest lintDebug assembleDebug
+        run: gradle --no-daemon --continue --stacktrace -p apps/mobile/android clean testDebugUnitTest lintDebug assembleDebug
       - name: Verify actual APK identity and signature
         run: >-
           python3 scripts/mobile-package.py android
@@ -117,6 +117,7 @@ jobs:
           python3 scripts/mobile-ios-smoke-test.py
           python3 scripts/mobile-assets.py --ios
           mkdir -p target/mobile-ios
+          xcrun swiftc scripts/mobile-ios-visibility.swift -framework Vision -o target/mobile-ios/visibility-check
       - name: Verify native connection policy
         run: |
           set -o pipefail
@@ -143,6 +144,7 @@ jobs:
           --app target/mobile-ios/simulator/Build/Products/Debug-iphonesimulator/EXPilotMobile.app
           --output target/mobile-ios/smoke
           --revision "$EX_PILOT_BUILD_REVISION"
+          --visibility-checker target/mobile-ios/visibility-check
       - name: Verify actual iOS identities and package separately
         run: >-
           python3 scripts/mobile-package.py ios

@@ -387,8 +387,9 @@ All three platforms execute the ten M9 HTTPS groups. The [M9 verification record
 retains exact source/tree equality, actual jobs, artifacts, fixture corrections and the macOS
 runner retries. [PR #8](https://github.com/xzcode/ex-pilot/pull/8), originally stacked on M8,
 is now merged into `master` through PR #12.
-M10 engineering automation is implemented below. Mobile support is responsive Web;
-public WAN deployment and live-provider acceptance remain separate.
+M10 engineering automation is implemented below. M9's accepted mobile scope was responsive Web;
+the current native-client track is described above. Public WAN deployment and live-provider
+acceptance remain separate.
 
 M10 adds an opt-in host catalog of fixed **build → test → review** pipelines, immutable execution
 plans, append-only human reviews and revision-checked milestone acceptance. Separate Git commit,
@@ -420,7 +421,7 @@ remain separate gates. M11 quality and productization is described above.
 | Optional Codex app-server, Claude Code stdio and OpenCode ACP adapters | Additional provider profiles |
 | Scoped file-change review, cancellation and linked retries | Broader tool execution and approval policies |
 | Managed worktrees, reviewed generated DAGs, dynamic assignment, explicit takeover and reviewed local Git integration | Remote Worker DAGs, unreviewed integration and automatic replay of uncertain effects |
-| Local Web console, native desktop packages with bundled Java and authenticated mobile Web supervision | Native mobile apps and hosted access services |
+| Local Web console, bundled-Java desktop packages, authenticated mobile Web and Android/iOS native client projects | Signed mobile distribution, physical-device acceptance and hosted access services |
 | Authenticated remote Workers, pinned TLS, explicit bindings, leases and retained uncertainty | Remote task graphs and broader Worker runtime profiles |
 | Fixed engineering pipelines, exact-source Git/CI/deployment actions and explicit milestone acceptance | Additional integration adapters and live account acceptance |
 | English/Chinese, system locale and four themes | Signed releases, updates and wider localization |
@@ -505,13 +506,16 @@ cannot use an ordinary detached retry/resume. See [multi-agent workflows](docs/m
 Enable the separate `execvori.access` HTTPS listener with a reviewed origin and private PKCS12
 identity. From the local console or CLI, issue a short-lived code naming a device, explicit project
 IDs and either read-only VIEWER or approval/cancellation OPERATOR access. Pair the intended browser
-at that origin; its credential stays in a Secure/HttpOnly/SameSite cookie. No remote device receives
-workspace-grant, task-start, retry/recovery or device-administration authority.
+at that origin; its credential stays in a Secure/HttpOnly/SameSite cookie. An operator device can
+start ordinary tasks and submit reviewed follow-ups only when its invitation explicitly includes
+the separate `allowTaskCreation` capability, which defaults to false. Existing grants retain their
+original scope. Workspace grants, detached retry/recovery and device administration remain local.
 
 The responsive console displays project/session/task navigation, exact approvals, retained logs,
 reconnecting SSE and text artifacts. Local device revocation and remote logout invalidate the
-server-side session. M7 graph cancellation and M10 engineering approval/cancellation stay local. Public networking, trusted certificates,
-native mobile apps and offline operation are separate from this profile.
+server-side session. M7 graph cancellation and M10 engineering approval/cancellation stay local.
+The [native Android/iOS clients](docs/mobile-client.md) connect to the same HTTPS task interface.
+Public networking, certificate provisioning and offline operation remain separate requirements.
 
 See [remote human access](docs/remote-access.md) and [ADR 0008](docs/adr/0008-authenticated-remote-supervision.md).
 
@@ -724,8 +728,9 @@ Use a local filesystem for the database. The management listener enforces loopba
 | `execvori-cli` | Local diagnostics plus HTTP control commands |
 
 The Web console and Tauri desktop share Vue 3 / TypeScript views, locales and themes. M8 delivers
-remote Workers and M9 adds authenticated multi-device/mobile Web supervision. Additional providers,
-native mobile applications and a general verification service remain later work.
+remote Workers and M9 adds authenticated multi-device/mobile Web supervision. The Android and iOS
+native clients reuse the authenticated HTTPS task views and own their connection/session lifecycle.
+Additional providers, signed mobile distribution and a general verification service remain later work.
 
 There is no arbitrary product-level project, session or task-count cap. Active execution has a configurable concurrency bound (default `4`), and request, event-page and provider-output sizes are bounded. One attempt owns a session at a time; workspace execution is also serialized to avoid overlapping writes.
 

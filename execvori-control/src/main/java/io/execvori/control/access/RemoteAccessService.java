@@ -308,7 +308,7 @@ public final class RemoteAccessService {
         if (executionStore.workflowOwnsSession(owner.id()) || executionStore.hasActiveWorkflow(owner.projectId()))
             throw new RemoteAccessException(409, "REMOTE_WORKFLOW_SUBMISSION_UNSUPPORTED",
                     "Use the local workflow controls for a workflow-owned session or active workflow");
-        try { executions.inspectWorkspace(owner.projectId(), path -> true); }
+        try { executions.requireWorkspaceAuthorization(owner.projectId()); }
         catch (WorkspaceAuthorizationException unavailable) {
             throw new RemoteAccessException(403, "REMOTE_WORKSPACE_AUTHORIZATION_REQUIRED",
                     "The local operator must authorize the current project workspace before remote submission");

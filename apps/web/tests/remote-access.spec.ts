@@ -379,6 +379,9 @@ test('a granted mobile device creates and reviews real tasks, keeps unknown subm
   })
   await phone.getByRole('button',{name:'Start task',exact:true}).click()
   await expect(phone.locator('.remote-pending-submission')).toBeVisible()
+  // The banner also appears while POST is in flight. Wait for the unknown-result read action,
+  // which becomes enabled only after the real successful response has been deliberately lost.
+  await expect(phone.getByRole('button',{name:'Check submission result',exact:true})).toBeEnabled()
   const receipt = await phone.evaluate(() => (window as Window & {acceptedRemoteTask?:RemoteTaskReceipt}).acceptedRemoteTask!)
   expect(receipt.found).toBe(true)
   const source = receipt.attempt!

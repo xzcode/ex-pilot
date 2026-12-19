@@ -21,9 +21,14 @@ type SettingsPage = keyof typeof settingsNames
 
 export async function showSidebar(page: Page) {
   const sidebar = page.locator('.sidebar')
-  if (!await sidebar.isVisible()) {
-    await page.locator('.topbar').getByRole('button', { name: /^(Toggle project sidebar|显示或隐藏项目侧栏)$/ }).click()
-  }
+  const toggle = page.locator('.topbar').getByRole('button', { name: /^(Toggle project sidebar|显示或隐藏项目侧栏)$/ })
+  // The console chooses and loads its local/remote entry asynchronously. Wait for
+  // the actual control before reading state, or a missing sidebar can be mistaken
+  // for a collapsed one and the first click closes the newly mounted desktop pane.
+  await expect(toggle).toBeVisible()
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   await expect(sidebar).toBeVisible()
 }
 
