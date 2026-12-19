@@ -1993,8 +1993,12 @@ public final class ExecutionService implements AutoCloseable {
     }
 
     private void appendText(UUID id, String text) {
-        store.append(id, UUID.randomUUID(), "stub", EventType.TEXT_DELTA, new EventPayload.TextDelta(text),
-                RunState.RUNNING, RunState.RUNNING, Instant.now());
+        synchronized (dispatchGate) {
+            ManagedRun current = requiredRun(id);
+            if (closing.get() || current.run().state().isTerminal()) return;
+            store.append(id, UUID.randomUUID(), "stub", EventType.TEXT_DELTA, new EventPayload.TextDelta(text),
+                    RunState.RUNNING, RunState.RUNNING, eventTime(current, Instant.now()));
+        }
     }
 
     private void cancelAfterInterruption(UUID id) {

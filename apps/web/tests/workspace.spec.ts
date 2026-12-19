@@ -218,6 +218,20 @@ test('mobile navigation and appearance keep the composer accessible without page
   await expect(page.getByRole('heading',{name:'设置',exact:true})).toBeVisible()
   await page.getByRole('button',{name:'返回对话',exact:true}).click()
   await expect(composer).toHaveValue('手机端草稿保留')
+  const send=page.locator('.composer-submit-tools>.primary')
+  await expect(send).toBeInViewport({ratio:1})
+  await expect(page.getByTestId('composer-agent-kind')).toBeInViewport({ratio:1})
+  await expect(page.locator('.prompt-welcome>img')).toBeInViewport({ratio:1})
+  // Growing the draft must not put its last line or the send control behind the footer.
+  await composer.fill(Array.from({length:16},(_,index)=>'第 '+(index+1)+' 行：保留完整输入区和发送操作。').join('\n'))
+  await expect(send).toBeInViewport({ratio:1})
+  await expect.poll(()=>page.locator('.composer').evaluate(element=>{
+    const draft=element.querySelector('textarea')!.getBoundingClientRect()
+    const tools=element.querySelector('.composer-bottom')!.getBoundingClientRect()
+    return draft.bottom<=tools.top+1
+  })).toBe(true)
+  await composer.fill('手机端草稿保留')
+  await expect(send).toBeInViewport({ratio:1})
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
   await page.screenshot({path:test.info().outputPath('workspace-mobile-zh.png')})
 })

@@ -1,5 +1,5 @@
 import { hideSidebar, openAppearance, closeAppearance, setPreferences } from './support/navigation'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -140,6 +140,15 @@ async function checkTheme(page: Page) {
   expect(contrast(colors['accent-ink'],colors.accent),'primary button text').toBeGreaterThanOrEqual(4.5)
 }
 
+async function checkAboutControls(dialog:Locator) {
+  // Do not scroll the controls into view: the header/footer must stay fully visible on their own.
+  const controls=dialog.locator('.about-heading button, .about-actions button')
+  await expect(controls).toHaveCount(3)
+  for(const control of await controls.all()) {
+    await expect(control).toBeInViewport({ratio:1})
+  }
+}
+
 test('local product information is fetched on demand, copies only declared metadata and stays usable in four themes and Chinese mobile', async ({page,context}) => {
   const errors: string[] = [], requests: string[] = []
   page.on('pageerror',error => errors.push(error.message))
@@ -153,6 +162,7 @@ test('local product information is fetched on demand, copies only declared metad
   let dialog = page.getByRole('dialog',{name:'About EX Pilot',exact:true})
   await expect(dialog.locator('[data-info="version"]')).toContainText('0.17.0')
   await expect(dialog.locator('[data-info="data"]')).toContainText('v14')
+  await checkAboutControls(dialog)
   expect(requests).toHaveLength(1)
   await expect(dialog.getByRole('button',{name:'Close About',exact:true})).toBeFocused()
   await page.keyboard.press('Shift+Tab')
@@ -184,6 +194,7 @@ test('local product information is fetched on demand, copies only declared metad
     await about.click()
     dialog = page.getByRole('dialog',{name:'About EX Pilot',exact:true})
     await expect(dialog.locator('[data-info="data"]')).toContainText('v14')
+    await checkAboutControls(dialog)
     await page.screenshot({path:test.info().outputPath('m11-about-en-' + theme + '.png'),fullPage:true})
     await page.keyboard.press('Escape')
   }
@@ -195,6 +206,11 @@ test('local product information is fetched on demand, copies only declared metad
   await expect(dialog.locator('[data-info="data"]')).toContainText('与当前应用兼容')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await checkAboutControls(dialog)
+  await dialog.locator('.about-summary summary').click()
+  await dialog.locator('.about-content').evaluate(element=>{element.scrollTop=element.scrollHeight})
+  await checkAboutControls(dialog)
+  await dialog.locator('.about-content').evaluate(element=>{element.scrollTop=0})
   await page.screenshot({path:test.info().outputPath('m11-about-zh-soft-mobile.png'),fullPage:true})
   await dialog.getByRole('button',{name:'关闭关于窗口',exact:true}).click()
   await expect(page.getByRole('button',{name:'关于',exact:true})).toBeFocused()

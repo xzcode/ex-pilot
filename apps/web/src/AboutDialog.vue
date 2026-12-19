@@ -58,6 +58,7 @@ onUnmounted(() => { disposed = true; abort.abort() })
 <template>
   <dialog ref="dialog" class="about-dialog" aria-labelledby="about-title" aria-describedby="about-note" :aria-busy="loading" @keydown="keepFocus" @close="emit('close')">
     <header class="about-heading"><div class="about-brand"><img :src="brandIcon" width="48" height="48" alt=""><div><p class="eyebrow">EX Pilot</p><h2 id="about-title">{{t('aboutTitle')}}</h2></div></div><button type="button" class="icon-button" :aria-label="t('aboutClose')" autofocus @click="dialog?.close()"><WorkspaceIcon name="close" /></button></header>
+    <div class="about-content">
     <p id="about-note" class="muted">{{t('aboutNote')}}</p>
     <p v-if="loading" class="about-status muted" role="status">{{t('busy')}}</p>
     <p v-if="failed" class="about-status about-error" role="alert">{{t('aboutLoadFailed')}}</p>
@@ -76,20 +77,28 @@ onUnmounted(() => { disposed = true; abort.abort() })
       <details class="about-summary" :open="copyFailed"><summary>{{t('aboutSummary')}}</summary><pre tabindex="0">{{summary}}</pre></details>
       <p class="muted">{{t('aboutPrivacy')}}</p>
     </template>
-    <p v-if="copied" class="about-copy-status" role="status">{{t('aboutCopied')}}</p>
-    <p v-if="copyFailed" class="about-copy-status" role="status">{{t('aboutCopyFailed')}}</p>
-    <div class="about-actions"><button type="button" class="primary" :disabled="!info || loading || failed" @click="copy">{{t('aboutCopy')}}</button><button type="button" :disabled="loading" @click="refresh">{{t('refresh')}}</button></div>
+    </div>
+    <div class="about-footer">
+      <p v-if="copied" class="about-copy-status" role="status">{{t('aboutCopied')}}</p>
+      <p v-if="copyFailed" class="about-copy-status" role="status">{{t('aboutCopyFailed')}}</p>
+      <div class="about-actions"><button type="button" class="primary" :disabled="!info || loading || failed" @click="copy">{{t('aboutCopy')}}</button><button type="button" :disabled="loading" @click="refresh">{{t('refresh')}}</button></div>
+    </div>
   </dialog>
 </template>
 <style scoped>
+.about-dialog[open]{display:flex;flex-direction:column;overflow:hidden;padding:0}
+.about-heading{flex:none;padding:24px 24px 14px;margin:0}
+.about-content{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 24px 20px}
+.about-footer{flex:none;padding:16px 24px;border-top:1px solid var(--line);background:var(--panel)}
+.about-footer .about-copy-status{margin:0 0 12px;font-size:12px;line-height:1.6}
 .about-brand{display:flex;align-items:center;gap:14px;min-width:0}
 .about-brand img{flex:none;object-fit:contain}
 .about-brand h2{margin-top:4px}
 .about-facts{padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--input);row-gap:14px}
 .about-facts code{font-size:11px;line-height:1.6}
-.about-actions{padding-top:18px;border-top:1px solid var(--line)}
+.about-actions{padding:0;margin:0;border:0}
 .about-actions button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px}
 .about-summary{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--input)}
 .about-summary summary{color:var(--ink)}
-@media(max-width:560px){.about-brand img{width:40px;height:40px}.about-brand{gap:10px}.about-facts{padding:12px}.about-actions{flex-wrap:wrap}}
+@media(max-width:560px){.about-heading{padding:18px 18px 14px}.about-content{padding:0 18px 18px}.about-footer{padding:14px 18px}.about-brand img{width:40px;height:40px}.about-brand{gap:10px}.about-facts{padding:12px}.about-actions{flex-wrap:wrap}}
 </style>
