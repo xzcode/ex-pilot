@@ -222,6 +222,17 @@ test('mobile navigation and appearance keep the composer accessible without page
   await expect(send).toBeInViewport({ratio:1})
   await expect(page.getByTestId('composer-agent-kind')).toBeInViewport({ratio:1})
   await expect(page.locator('.prompt-welcome>img')).toBeInViewport({ratio:1})
+  const reading=page.locator('.conversation-scroll')
+  await expect.poll(()=>reading.evaluate(element=>Math.round(element.scrollTop))).toBe(0)
+  // A welcome screen preserves explicit reading position, without transcript auto-follow.
+  await reading.evaluate(element=>{element.scrollTop=30})
+  await expect.poll(()=>reading.evaluate(element=>Math.round(element.scrollTop))).toBe(30)
+  await page.getByTestId('open-settings').click()
+  await page.getByRole('button',{name:'返回对话',exact:true}).click()
+  await expect.poll(()=>reading.evaluate(element=>Math.round(element.scrollTop))).toBe(30)
+  await expect(composer).toHaveValue('手机端草稿保留')
+  await reading.evaluate(element=>{element.scrollTop=0})
+  await expect(page.locator('.prompt-welcome>img')).toBeInViewport({ratio:1})
   // Growing the draft must not put its last line or the send control behind the footer.
   await composer.fill(Array.from({length:16},(_,index)=>'第 '+(index+1)+' 行：保留完整输入区和发送操作。').join('\n'))
   await expect(send).toBeInViewport({ratio:1})

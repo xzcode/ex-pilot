@@ -271,7 +271,7 @@ function composerKey(event:KeyboardEvent){
   if(canSubmitComposer.value)void submitRun()
 }
 function onConversationScroll(){const el=conversationScroll.value;if(el&&el.clientHeight>0)atConversationEnd.value=el.scrollHeight-el.scrollTop-el.clientHeight<80}
-function jumpToLatest(){const el=conversationScroll.value;if(el&&el.clientHeight>0){el.scrollTop=el.scrollHeight;atConversationEnd.value=true}}
+function jumpToLatest(){const el=conversationScroll.value;if(selected.value&&el&&el.clientHeight>0){el.scrollTop=el.scrollHeight;atConversationEnd.value=true}}
 watch(()=>[transcriptEvents.value.length,transcriptEvents.value.at(-1)?.payload.text,approvals.value.length],()=>{
   if(atConversationEnd.value)void nextTick(jumpToLatest)
 },{flush:'post'})
@@ -286,7 +286,8 @@ watch(()=>[managementView.value,projectView.value] as const,([view,page],[previo
       if(disposed||epoch!==runEpoch||sessionId!==session.value?.id)return
       const saved=hiddenConversation
       if(conversationScroll.value&&saved&&saved.sessionId===sessionId&&saved.runId===selected.value?.run.id){
-        conversationScroll.value.scrollTop=saved.atEnd?conversationScroll.value.scrollHeight:saved.scrollTop
+        // Only real transcripts follow their end; welcome pages retain their exact scroll position.
+        conversationScroll.value.scrollTop=saved.runId&&saved.atEnd?conversationScroll.value.scrollHeight:saved.scrollTop
         hiddenConversation=undefined
       }
       onConversationScroll()

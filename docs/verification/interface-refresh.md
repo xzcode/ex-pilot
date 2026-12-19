@@ -74,9 +74,39 @@ Four-theme workspace, chat, remote and management screenshots were inspected. Re
 boot/failure screens, software keyboards and a user's native desktop were not visually accepted by
 these screenshots. Corrected layout screenshots and full exact-source CI remain pending below.
 
+## Follow-up: rendered fixes and welcome-page scrolling
+
+The combined correction was committed as `f83179846dacc3aab0ca6e2edbaa5d3b84c2bdd8`, tree
+`a5d18cce89bf994e2631495dfae4ef38dd08c7c6`. Its
+[Native desktop packages 50440961333](https://github.com/xzcode/ex-pilot/actions/runs/50440961333)
+passed all four targets on attempt 1. Its Linux
+[Build and smoke job](https://github.com/xzcode/ex-pilot/actions/runs/50440961361/job/155636855197)
+passed 479 Java tests in 90 suites (zero failures/errors/skips) and all packaged smoke checks,
+but the browser suite finished 39/40. This is a failed complete browser result, not acceptance.
+
+The verified Linux evidence ZIP was artifact `17291201345`, 4,669,276 bytes, SHA-256
+`a68e99550264e6c4f144951a3b4075419d480968b7cd3b91344865a17246190e`.
+Actual white/black desktop and Chinese-mobile About screenshots confirmed full header/footer controls.
+Desktop conversation and Harness screenshots confirmed complete Agent/model and send controls.
+Their new boundary assertions passed. The mobile case passed send/Agent visibility, then failed
+the welcome icon's full-visibility assertion with intersection ratio `0.26923078298568726`;
+its later long-draft assertions had not yet run.
+
+The retained trace showed the empty `conversation-scroll` at `scrollTop=117` immediately after
+selecting a session, before opening settings, and at `77` after Chinese layout/return navigation.
+Clearing the selected run replaced empty event arrays and queued `jumpToLatest` after session setup's
+scroll restoration. That function did not require a selected run. Hidden-view restoration also used
+`atEnd=true` for a saved `runId=undefined`, incorrectly following the bottom of an empty welcome page.
+
+The final correction limits automatic end-follow to a selected run and limits hidden end restoration
+to a saved real run; an empty welcome page retains its exact saved offset. Epoch/session/run identity
+checks remain in place. The existing mobile case now also preserves an explicit 30px welcome reading
+offset across settings navigation, then checks the full icon and the original long-draft/send bounds.
+Existing real-conversation cases still verify their independent 140px reading position and end-follow.
+
 ## Acceptance status
 
-The corrections pass frontend type checking/production build and the targeted cancellation tests.
-Complete browser and four-target core/native checks must run on their combined follow-up commit;
-earlier or partial passes are not combined into final acceptance. No earlier milestone or real-model
-acceptance has been substituted. Native user-Mac interaction remains a separate gate.
+The latest welcome-scroll correction passes frontend type checking and production build.
+Complete browser and four-target core/native checks must run on its exact commit; earlier or partial
+passes are not combined into final acceptance. No earlier milestone or real-model acceptance has
+been substituted. Native user-Mac interaction remains a separate gate.
